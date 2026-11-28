@@ -86,7 +86,46 @@ export async function POST(request: Request) {
       return error ? databaseError(error) : NextResponse.json({ count: rows.length });
     }
     if (cmd.operation === "session") {
-      const { data, error } = await client.rpc("record_class_session", { p_session: cmd.session, p_topics: cmd.topics, p_subtopics: cmd.subtopics, p_roster: cmd.roster });
+      let assignmentId = cmd.session.staff_assignment_id;
+      if (!assignmentId && (cmd.session as {batch_id?:string}).batch_id) {
+        const batchId = (cmd.session as {batch_id?:string}).batch_id!;
+        const subjectId = (cmd.session as {subject_id?:string}).subject_id;
+        let query = client.from("staff_assignments").select("id").eq("batch_id", batchId).eq("institution_id", institution_id);
+        if (subjectId) query = query.eq("subject_id", subjectId);
+        const { data: existing } = await query.maybeSingle();
+        if (existing?.id) {
+          assignmentId = existing.id;
+        } else {
+          let subId = subjectId;
+          if (!subId) {
+            const { data: firstSub } = await client.from("subjects").select("id").eq("institution_id", institution_id).limit(1).maybeSingle();
+            subId = firstSub?.id;
+          }
+          if (subId) {
+            const staffId = (user as {staff_id?:string|null}).staff_id ?? null;
+            const { data: created } = await serviceDb().from("staff_assignments").insert({
+              institution_id,
+              batch_id: batchId,
+              subject_id: subId,
+              staff_id: staffId,
+              active: true
+            }).select("id").single();
+            if (created?.id) assignmentId = created.id;
+          }
+        }
+      }
+      if (!assignmentId) return fail("Could not determine teaching assignment for this batch.", 400);
+      const sessionPayload = {
+        ...cmd.session,
+        staff_assignment_id: assignmentId,
+        duration_minutes: cmd.session.duration_minutes || 45
+      };
+      const { data, error } = await client.rpc("record_class_session", {
+        p_session: sessionPayload,
+        p_topics: cmd.topics || [],
+        p_subtopics: cmd.subtopics || [],
+        p_roster: cmd.roster
+      });
       return error ? databaseError(error) : NextResponse.json({ id: data });
     }
     if (cmd.operation === "work-topics") {

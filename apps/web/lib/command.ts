@@ -16,8 +16,37 @@ export const scoreStatuses=["evaluated","absent","not_evaluated"] as const;
 const schema=z.discriminatedUnion("operation",[
   z.object({operation:z.literal("save"),module:z.string().max(60),id,values:z.record(z.string(),z.unknown()),create:z.boolean(),weeks:z.number().int().min(1).max(52).optional()}),
   z.object({operation:z.literal("import"),module:z.enum(["students","staff","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1).max(300)}),
-  z.object({operation:z.literal("session"),session:z.object({request_id:id,staff_assignment_id:id,timetable_id:id.nullish(),date,duration_minutes:z.number().int().min(1).max(1440),status:z.enum(["draft","completed"]),notes:note,revision:z.boolean(),actual_start:dateTime.nullish(),actual_end:dateTime.nullish()}),topics:z.array(id).max(500),subtopics:z.array(id).max(500),
-    roster:z.array(z.object({student_id:id,status:z.enum(statusAttendance).nullish(),remarks:note,attentiveness:z.enum(attentiveness).nullish(),participation:z.enum(participation).nullish(),understanding:z.enum(understanding).nullish(),observation:note,completed_classwork:z.boolean().optional(),needs_support:z.boolean().optional(),follow_up:z.boolean().optional()})).max(2000)}),
+  z.object({
+    operation:z.literal("session"),
+    session:z.object({
+      request_id:id,
+      staff_assignment_id:id.nullish(),
+      batch_id:id.nullish(),
+      subject_id:id.nullish(),
+      timetable_id:id.nullish(),
+      date,
+      duration_minutes:z.number().int().min(1).max(1440).optional(),
+      status:z.enum(["draft","completed"]),
+      notes:note,
+      revision:z.boolean().optional(),
+      actual_start:dateTime.nullish(),
+      actual_end:dateTime.nullish()
+    }),
+    topics:z.array(id).max(500).optional(),
+    subtopics:z.array(id).max(500).optional(),
+    roster:z.array(z.object({
+      student_id:id,
+      status:z.enum(statusAttendance).nullish(),
+      remarks:note,
+      attentiveness:z.enum(attentiveness).nullish(),
+      participation:z.enum(participation).nullish(),
+      understanding:z.enum(understanding).nullish(),
+      observation:note,
+      completed_classwork:z.boolean().optional(),
+      needs_support:z.boolean().optional(),
+      follow_up:z.boolean().optional()
+    })).max(2000)
+  }),
   z.object({operation:z.literal("work-topics"),kind:z.enum(["assignments","assessments"]),parent:id,topics:z.array(id).max(250),questions:z.array(z.object({question_number:z.number().int().positive().max(1000),topic_id:id.nullable(),max_marks:z.number().finite().positive().max(1000000)})).max(60)}),
   z.object({operation:z.literal("roster"),kind:z.enum(["marks","assignments"]),parent:id,draft:z.boolean(),rows:z.array(z.object({student_id:id,status:z.string(),marks:z.number().finite().min(0).max(1_000_000).nullable(),feedback:note,question_marks:z.record(id,z.number().finite().min(0).max(1000000).nullable()).optional()})).min(1).max(2000)}),
   z.object({operation:z.literal("invite"),id,connectExisting:z.boolean().optional()}),

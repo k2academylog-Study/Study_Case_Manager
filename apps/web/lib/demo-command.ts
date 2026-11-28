@@ -117,16 +117,30 @@ export function applyDemo(current:Data,command:Command):Data{
   }
   if(command.operation==="session"){
     const entry=command.session;
+    if(!entry.staff_assignment_id && (entry as {batch_id?:string}).batch_id){
+      const batchId=(entry as {batch_id?:string}).batch_id;
+      const found=rows("staff_assignments").find(a=>a.batch_id===batchId);
+      if(found){
+        entry.staff_assignment_id=found.id;
+      }else{
+        const newAsgnId=crypto.randomUUID();
+        const subId=(entry as {subject_id?:string}).subject_id??rows("subjects")[0]?.id??crypto.randomUUID();
+        rows("staff_assignments").push({id:newAsgnId,batch_id:batchId,subject_id:subId,active:true});
+        entry.staff_assignment_id=newAsgnId;
+      }
+    }
     const existing=rows("class_sessions").find(row=>row.request_id===entry.request_id || (entry.timetable_id&&row.timetable_id===entry.timetable_id));
     if(existing?.status==="completed"&&existing.request_id&&existing.request_id!==entry.request_id)throw new Error("This session has already been submitted.");
     const id=existing?.id??crypto.randomUUID();
-    upsert("class_sessions",{...stamp(),...entry,id});
+    upsert("class_sessions",{...stamp(),...entry,id,duration_minutes:entry.duration_minutes||45});
     for(const key of ["attendance_records","student_observations","session_topics","session_subtopics"])next[key]=rows(key).filter(row=>row.session_id!==id);
     for(const row of command.roster){
       if(row.status)rows("attendance_records").push({id:crypto.randomUUID(),session_id:id,student_id:row.student_id,status:row.status,remarks:row.remarks});
       rows("student_observations").push({id:crypto.randomUUID(),session_id:id,...row,remarks:row.observation});
     }
-    for(const [key,ids] of [["topic",command.topics],["subtopic",command.subtopics]] as const){
+    const topicsList=command.topics||[];
+    const subtopicsList=command.subtopics||[];
+    for(const [key,ids] of [["topic",topicsList],["subtopic",subtopicsList]] as const){
       for(const selected of ids){
         rows("session_"+key+"s").push({id:crypto.randomUUID(),session_id:id,[key+"_id"]:selected,revision:entry.revision});
         if(entry.status!=="completed"||entry.revision)continue;
