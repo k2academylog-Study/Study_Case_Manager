@@ -1,4 +1,5 @@
 alter table public.students add column if not exists stream text;
+grant select(stream) on public.students to authenticated;
 
 create or replace function public.save_student_profile(p_id uuid, p_value jsonb, p_create boolean)
 returns uuid language plpgsql security definer set search_path='' as $$

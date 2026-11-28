@@ -62,7 +62,10 @@ export async function loadData(route:string, options:DataOptions={}):Promise<Dat
       const {data,error}=privateProfile
         ? await user.client.rpc("read_student_profiles",{p_offset:start,p_limit:requested,p_id:studentId??null})
         : await query.range(start,start+requested-1);
-      if(error) throw new Error("Academic records could not be loaded.");
+      if(error) {
+        console.error("loadData error on table:", table, "error:", error);
+        throw new Error("Academic records could not be loaded: " + error.message);
+      }
       rows.push(...((data??[]) as unknown as Item[]));
       if(!Array.isArray(data)||data.length<requested)break;
     }
