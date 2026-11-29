@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, ChevronDown, ChevronRight, Trash2, Zap } from "lucide-react";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import { dateKey } from "@/lib/metrics";
@@ -1859,6 +1859,32 @@ export function AttendanceEditor({
   );
 }
 
+interface ClassBatchSession {
+  id: string;
+  session: Item;
+  date: string;
+  classId: string;
+  className: string;
+  batchId: string;
+  batchName: string;
+  subjectId: string;
+  subjectName: string;
+  staffId: string;
+  staffName: string;
+  duration: number;
+  actualStart?: string;
+  actualEnd?: string;
+  notes?: string;
+  totalStudents: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  attentiveCount: number;
+  submittedCount: number;
+  attendanceRate: number | null;
+  records: Item[];
+}
+
 export const SessionEditor = AttendanceEditor;
 
 export function SessionsPage({
@@ -1884,7 +1910,208 @@ export function SessionsPage({
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance"; label: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const entries = list(data, attendance ? "attendance_records" : "class_sessions").filter(row => !attendance || list(data, "class_sessions").some(s => s.id === row.session_id && s.status === "completed"));
+
+  // View mode switcher: Default to "class-batch" for attendance view
+  const [viewMode, setViewMode] = useState<"class-batch" | "student">(attendance ? "class-batch" : "class-batch");
+
+  // Filters for Class & Batch view
+  const [filterClass, setFilterClass] = useState<string>("");
+  const [filterBatch, setFilterBatch] = useState<string>("");
+  const [filterSubject, setFilterSubject] = useState<string>("");
+  const [filterDate, setFilterDate] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [page, setPage] = useState<number>(0);
+
+  // Inspection modal for viewing student roster of a class & batch session
+  const [inspectSession, setInspectSession] = useState<ClassBatchSession | null>(null);
+  const [inspectSearch, setInspectSearch] = useState<string>("");
+
+  const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+
+  // Compute Class & Batch Attendance Sessions
+  const classBatchSessions: ClassBatchSession[] = useMemo(() => {
+    const sessions = list(data, "class_sessions").filter(
+      s => s.status === "completed" || list(data, "attendance_records").some(r => r.session_id === s.id)
+    );
+    const classes = list(data, "classes");
+    const batches = list(data, "batches");
+    const subjects = list(data, "subjects");
+    const staffList = list(data, "staff");
+    const asgns = list(data, "staff_assignments");
+    const records = list(data, "attendance_records");
+
+    return sessions
+      .map(session => {
+        const asgn = asgns.find(a => a.id === session.staff_assignment_id);
+        const batchId = String(session.batch_id || asgn?.batch_id || "");
+        const batch = batches.find(b => b.id === batchId);
+        const classId = String(batch?.class_id || "");
+        const classObj = classes.find(c => c.id === classId);
+        const subjectId = String(session.subject_id || asgn?.subject_id || "");
+        const subject = subjects.find(s => s.id === subjectId);
+        const staffIdResolved = String(session.staff_id || asgn?.staff_id || "");
+        const staffMember = staffList.find(st => st.id === staffIdResolved);
+
+        const sessionRecords = records.filter(r => r.session_id === session.id);
+        const totalStudents = sessionRecords.length;
+        const presentCount = sessionRecords.filter(r => r.status === "present").length;
+        const absentCount = sessionRecords.filter(r => r.status === "absent").length;
+        const lateCount = sessionRecords.filter(r => r.status === "late").length;
+        const attentiveCount = sessionRecords.filter(r => r.attentive).length;
+        const submittedCount = sessionRecords.filter(r => r.assignment_submitted).length;
+        const attendanceRate = totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : null;
+
+        return {
+          id: String(session.id),
+          session,
+          date: String(session.date ?? ""),
+          classId,
+          className: String(classObj?.name ?? (classId ? "Class " + classId : "General Class")),
+          batchId,
+          batchName: String(batch?.name ?? (batchId ? "Batch " + batchId : "General Batch")),
+          subjectId,
+          subjectName: String(subject?.name ?? "General"),
+          staffId: staffIdResolved,
+          staffName: String(staffMember?.name ?? (userName && role === "staff" ? userName : "Assigned Staff")),
+          duration: Number(session.duration_minutes ?? 45),
+          actualStart: session.actual_start ? String(session.actual_start) : undefined,
+          actualEnd: session.actual_end ? String(session.actual_end) : undefined,
+          notes: session.notes ? String(session.notes) : undefined,
+          totalStudents,
+          presentCount,
+          absentCount,
+          lateCount,
+          attentiveCount,
+          submittedCount,
+          attendanceRate,
+          records: sessionRecords
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [data, role, userName]);
+
+  // Master lists for filters
+  const allClasses = useMemo(() => {
+    return list(data, "classes").sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }, [data]);
+
+  const availableBatches = useMemo(() => {
+    const batches = list(data, "batches");
+    if (!filterClass) return batches;
+    return batches.filter(b => b.class_id === filterClass);
+  }, [data, filterClass]);
+
+  const allSubjects = useMemo(() => {
+    return list(data, "subjects").sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }, [data]);
+
+  // Handle class filter switch: reset batch and page
+  const handleClassFilterChange = (newClass: string) => {
+    setFilterClass(newClass);
+    setFilterBatch("");
+    setPage(0);
+  };
+
+  // Filtered Sessions
+  const filteredSessions = useMemo(() => {
+    return classBatchSessions.filter(item => {
+      if (filterClass && item.classId !== filterClass) return false;
+      if (filterBatch && item.batchId !== filterBatch) return false;
+      if (filterSubject && item.subjectId !== filterSubject) return false;
+      if (filterDate && item.date !== filterDate) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matches =
+          item.className.toLowerCase().includes(q) ||
+          item.batchName.toLowerCase().includes(q) ||
+          item.subjectName.toLowerCase().includes(q) ||
+          item.staffName.toLowerCase().includes(q) ||
+          item.date.includes(q) ||
+          (item.notes && item.notes.toLowerCase().includes(q));
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [classBatchSessions, filterClass, filterBatch, filterSubject, filterDate, searchQuery]);
+
+  // KPI calculations for filtered data
+  const kpiStats = useMemo(() => {
+    const totalSessions = filteredSessions.length;
+    let totalMarks = 0;
+    let totalPresent = 0;
+    let totalAbsent = 0;
+    let totalLate = 0;
+    let totalAttentive = 0;
+    let totalSubmitted = 0;
+
+    for (const s of filteredSessions) {
+      totalMarks += s.totalStudents;
+      totalPresent += s.presentCount;
+      totalAbsent += s.absentCount;
+      totalLate += s.lateCount;
+      totalAttentive += s.attentiveCount;
+      totalSubmitted += s.submittedCount;
+    }
+
+    const avgRate = totalMarks > 0 ? Math.round((totalPresent / totalMarks) * 100) : 0;
+    const attentiveRate = totalMarks > 0 ? Math.round((totalAttentive / totalMarks) * 100) : 0;
+    const submissionRate = totalMarks > 0 ? Math.round((totalSubmitted / totalMarks) * 100) : 0;
+
+    return {
+      totalSessions,
+      totalMarks,
+      totalPresent,
+      totalAbsent,
+      totalLate,
+      avgRate,
+      attentiveRate,
+      submissionRate
+    };
+  }, [filteredSessions]);
+
+  // Batch summaries for quick filter pills
+  const batchSummaries = useMemo(() => {
+    const batches = list(data, "batches");
+    const classes = list(data, "classes");
+    const students = list(data, "students");
+
+    return batches
+      .filter(b => !filterClass || b.class_id === filterClass)
+      .map(b => {
+        const classObj = classes.find(c => c.id === b.class_id);
+        const enrolled = students.filter(s => s.batch_id === b.id).length;
+        const bSessions = classBatchSessions.filter(s => s.batchId === b.id);
+        let bPresent = 0;
+        let bTotal = 0;
+        for (const s of bSessions) {
+          bPresent += s.presentCount;
+          bTotal += s.totalStudents;
+        }
+        const avg = bTotal > 0 ? Math.round((bPresent / bTotal) * 100) : null;
+        return {
+          id: String(b.id),
+          name: String(b.name),
+          classId: String(b.class_id ?? ""),
+          className: String(classObj?.name ?? "Class"),
+          enrolled,
+          sessionCount: bSessions.length,
+          avgRate: avg
+        };
+      })
+      .filter(b => b.sessionCount > 0 || b.enrolled > 0)
+      .sort((a, b) => a.className.localeCompare(b.className) || a.name.localeCompare(b.name));
+  }, [data, filterClass, classBatchSessions]);
+
+  // Pagination
+  const pageSize = 15;
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pagedSessions = filteredSessions.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+
+  // Raw entries for student-level table view
+  const rawStudentEntries = list(data, attendance ? "attendance_records" : "class_sessions").filter(
+    row => !attendance || list(data, "class_sessions").some(s => s.id === row.session_id && s.status === "completed")
+  );
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -1894,6 +2121,9 @@ export function SessionsPage({
       await run({ operation: "delete", module: deleteTarget.module, id: deleteTarget.id });
       setNotice("Attendance record deleted successfully.");
       setDeleteTarget(null);
+      if (inspectSession?.id === deleteTarget.id) {
+        setInspectSession(null);
+      }
     } catch (err) {
       setNotice((err as Error).message);
     } finally {
@@ -1901,67 +2131,842 @@ export function SessionsPage({
     }
   };
 
+  const formatTimeDisplay = (session: ClassBatchSession) => {
+    if (session.actualStart && session.actualEnd) {
+      try {
+        const sTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(new Date(session.actualStart));
+        const eTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(new Date(session.actualEnd));
+        return `${sTime} – ${eTime} (${session.duration}m)`;
+      } catch {
+        return `${session.duration} mins`;
+      }
+    }
+    return `${session.duration} mins`;
+  };
+
+  const formatDateDisplay = (dateStr: string) => {
+    if (!dateStr) return "";
+    try {
+      const parts = dateStr.split("-");
+      if (parts.length === 3) {
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      }
+      return dateStr;
+    } catch {
+      return dateStr;
+    }
+  };
+
+  // Inspect student records filtered by search
+  const inspectedStudents = useMemo(() => {
+    if (!inspectSession) return [];
+    const allStudents = list(data, "students");
+    const q = inspectSearch.trim().toLowerCase();
+
+    return inspectSession.records
+      .map((rec, idx) => {
+        const student = allStudents.find(s => s.id === rec.student_id);
+        return {
+          id: String(rec.id),
+          index: idx + 1,
+          studentId: String(rec.student_id),
+          name: String(student?.name ?? "Student " + (idx + 1)),
+          admissionNumber: String(student?.admission_number ?? "—"),
+          status: String(rec.status ?? "present"),
+          attentive: Boolean(rec.attentive),
+          assignmentSubmitted: Boolean(rec.assignment_submitted),
+          remarks: String(rec.remarks ?? "")
+        };
+      })
+      .filter(s => !q || s.name.toLowerCase().includes(q) || s.admissionNumber.toLowerCase().includes(q));
+  }, [inspectSession, inspectSearch, data]);
+
   return (
     <>
       <PageHeading
         title={attendance ? "Attendance" : "Class sessions"}
-        detail={attendance ? "Daily attendance records with attentiveness and assignment submission status." : "Teaching sessions with conducted time, duration, and student attendance."}
+        detail={
+          attendance
+            ? "View and manage attendance by Class and Batch with real-time present, absent, attentiveness, and submission metrics."
+            : "Teaching sessions with conducted time, duration, and student attendance."
+        }
       >
-        {editable && <button className="button button-primary" onClick={() => setSelected(true)}><ClipboardCheck size={16} />{attendance ? "Mark attendance" : "Record session"}</button>}
+        {editable && (
+          <button className="button button-primary" onClick={() => setSelected(true)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <ClipboardCheck size={16} />
+            {attendance ? "Mark attendance" : "Record session"}
+          </button>
+        )}
       </PageHeading>
 
       {notice && <Notice type={notice.includes("successfully") ? "success" : "error"}>{notice}</Notice>}
 
-      <RecordTable
-        data={data}
-        items={entries}
-        columns={attendance ? ["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"] : ["date", "staff_assignment_id", "duration_minutes", "status", "notes"]}
-        renderAction={editable ? row => {
-          const targetSession = attendance ? list(data, "class_sessions").find(s => s.id === row.session_id) ?? null : row;
-          const sessionId = attendance ? String(row.session_id ?? "") : String(row.id ?? "");
-          const sessionDate = String(targetSession?.date ?? row.date ?? "");
-          return (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <button
-                type="button"
-                className="button button-secondary button-sm"
-                style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
-                onClick={() => {
-                  setSelected(targetSession);
-                }}
+      {/* View Switcher: By Class & Batch vs By Individual Student */}
+      {attendance && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+          <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0" }}>
+            <button
+              type="button"
+              onClick={() => { setViewMode("class-batch"); setPage(0); }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "7px 16px",
+                borderRadius: 6,
+                border: "none",
+                fontSize: ".86rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                background: viewMode === "class-batch" ? "#ffffff" : "transparent",
+                color: viewMode === "class-batch" ? "#4f46e5" : "#64748b",
+                boxShadow: viewMode === "class-batch" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                transition: "all 0.15s ease"
+              }}
+            >
+              <Users size={15} /> By Class & Batch
+            </button>
+            <button
+              type="button"
+              onClick={() => { setViewMode("student"); setPage(0); }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "7px 16px",
+                borderRadius: 6,
+                border: "none",
+                fontSize: ".86rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                background: viewMode === "student" ? "#ffffff" : "transparent",
+                color: viewMode === "student" ? "#4f46e5" : "#64748b",
+                boxShadow: viewMode === "student" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                transition: "all 0.15s ease"
+              }}
+            >
+              <User size={15} /> By Individual Student
+            </button>
+          </div>
+
+          <div style={{ fontSize: ".84rem", color: "#64748b" }}>
+            {viewMode === "class-batch" ? (
+              <span>Showing <strong>{filteredSessions.length}</strong> class & batch sessions</span>
+            ) : (
+              <span>Showing individual student records</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          VIEW 1: BY CLASS & BATCH (DEFAULT FOR ADMIN PORTAL)
+         ========================================================================= */}
+      {viewMode === "class-batch" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* Filter Toolbar */}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 10,
+              padding: "12px 16px",
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+              boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
+            }}
+          >
+            {/* Class Selector */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class:</span>
+              <select
+                value={filterClass}
+                onChange={e => handleClassFilterChange(e.target.value)}
+                style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
               >
-                <Edit3 size={13} /> Edit
-              </button>
+                <option value="">All Classes ({allClasses.length})</option>
+                {allClasses.map(c => (
+                  <option key={c.id} value={c.id}>{String(c.name)}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Batch Selector */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch:</span>
+              <select
+                value={filterBatch}
+                onChange={e => { setFilterBatch(e.target.value); setPage(0); }}
+                style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+              >
+                <option value="">{filterClass ? "All Batches in Class" : "All Batches"}</option>
+                {availableBatches.map(b => (
+                  <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Subject Selector */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject:</span>
+              <select
+                value={filterSubject}
+                onChange={e => { setFilterSubject(e.target.value); setPage(0); }}
+                style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+              >
+                <option value="">All Subjects</option>
+                {allSubjects.map(s => (
+                  <option key={s.id} value={s.id}>{String(s.name)}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date Picker */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Calendar size={14} style={{ color: "#64748b" }} />
+              <input
+                type="date"
+                value={filterDate}
+                onChange={e => { setFilterDate(e.target.value); setPage(0); }}
+                style={{ height: 34, padding: "0 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".84rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+              />
+              {filterDate && (
+                <button
+                  type="button"
+                  onClick={() => { setFilterDate(""); setPage(0); }}
+                  style={{ border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: ".8rem", padding: "2px 4px" }}
+                  title="Clear date"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {/* Search Input */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto", flex: "1 1 180px", maxWidth: 260 }}>
+              <div style={{ position: "relative", width: "100%" }}>
+                <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#94a3b8" }} />
+                <input
+                  type="text"
+                  placeholder="Search session, teacher…"
+                  value={searchQuery}
+                  onChange={e => { setSearchQuery(e.target.value); setPage(0); }}
+                  style={{ width: "100%", height: 34, padding: "0 10px 0 28px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".84rem" }}
+                />
+              </div>
+            </div>
+
+            {/* Reset Filters */}
+            {(filterClass || filterBatch || filterSubject || filterDate || searchQuery) && (
               <button
                 type="button"
-                className="button button-danger button-sm"
+                onClick={() => {
+                  setFilterClass("");
+                  setFilterBatch("");
+                  setFilterSubject("");
+                  setFilterDate("");
+                  setSearchQuery("");
+                  setPage(0);
+                }}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 4,
-                  padding: "4px 9px",
-                  fontSize: ".8rem",
+                  height: 34,
+                  padding: "0 10px",
                   borderRadius: 6,
-                  color: "#dc2626",
                   border: "1px solid #fecaca",
                   background: "#fff5f5",
+                  color: "#dc2626",
+                  fontSize: ".8rem",
+                  fontWeight: 600,
                   cursor: "pointer"
                 }}
-                onClick={() => {
-                  setDeleteTarget({
-                    id: sessionId || String(row.id),
-                    module: "class-sessions",
-                    label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
-                  });
+              >
+                <RotateCcw size={13} /> Reset
+              </button>
+            )}
+          </div>
+
+          {/* KPI Summary Cards */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Sessions Recorded</span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{kpiStats.totalSessions}</strong>
+                <span style={{ fontSize: ".78rem", color: "#64748b" }}>sessions</span>
+              </div>
+              <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching classes"}</small>
+            </div>
+
+            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Avg Attendance</span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                <strong style={{
+                  fontSize: "1.5rem",
+                  fontWeight: 800,
+                  color: kpiStats.avgRate >= 85 ? "#059669" : kpiStats.avgRate >= 75 ? "#d97706" : "#dc2626"
+                }}>
+                  {kpiStats.avgRate}%
+                </strong>
+                <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>avg present</span>
+              </div>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>{kpiStats.totalPresent} Present · {kpiStats.totalAbsent} Absent</small>
+            </div>
+
+            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Attentiveness</span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{kpiStats.attentiveRate}%</strong>
+                <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>observed</span>
+              </div>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Students rated attentive</small>
+            </div>
+
+            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Homework / Submissions</span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{kpiStats.submissionRate}%</strong>
+                <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>submitted</span>
+              </div>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Assignment submission rate</small>
+            </div>
+          </div>
+
+          {/* Quick Batch Filter Chips */}
+          {batchSummaries.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <Filter size={13} /> Filter Batch:
+              </span>
+              <button
+                type="button"
+                onClick={() => { setFilterBatch(""); setPage(0); }}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  fontSize: ".78rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  border: !filterBatch ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                  background: !filterBatch ? "#eef2ff" : "#fff",
+                  color: !filterBatch ? "#4338ca" : "#64748b"
                 }}
               >
-                <Trash2 size={13} /> Delete
+                All Batches
+              </button>
+              {batchSummaries.map(b => {
+                const isSelected = filterBatch === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => { setFilterBatch(isSelected ? "" : b.id); setPage(0); }}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      fontSize: ".78rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      border: isSelected ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                      background: isSelected ? "#eef2ff" : "#fff",
+                      color: isSelected ? "#4338ca" : "#334155",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5
+                    }}
+                  >
+                    <span>{b.className} · {b.name}</span>
+                    {b.avgRate !== null && (
+                      <span
+                        style={{
+                          fontSize: ".7rem",
+                          padding: "1px 5px",
+                          borderRadius: 4,
+                          background: b.avgRate >= 85 ? "#dcfce7" : b.avgRate >= 75 ? "#fef3c7" : "#fee2e2",
+                          color: b.avgRate >= 85 ? "#15803d" : b.avgRate >= 75 ? "#b45309" : "#b91c1c",
+                          fontWeight: 700
+                        }}
+                      >
+                        {b.avgRate}%
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Class & Batch Sessions Table */}
+          <div className="panel record-list" style={{ overflow: "hidden", background: "#ffffff", borderRadius: 10, border: "1px solid #e2e8f0" }}>
+            {pagedSessions.length > 0 ? (
+              <>
+                <div className="table-scroll">
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Date & Timing</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class & Batch</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject & Staff</th>
+                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Present</th>
+                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Absent</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attendance Rate</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attentiveness & Work</th>
+                        <th style={{ padding: "10px 14px", textAlign: "right", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedSessions.map(item => {
+                        const rate = item.attendanceRate ?? 0;
+                        const rateColor = rate >= 85 ? "#059669" : rate >= 75 ? "#d97706" : "#dc2626";
+                        const rateBg = rate >= 85 ? "#ecfdf5" : rate >= 75 ? "#fffbeb" : "#fef2f2";
+                        const rateBorder = rate >= 85 ? "#a7f3d0" : rate >= 75 ? "#fde68a" : "#fecaca";
+
+                        return (
+                          <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                            {/* Date & Time */}
+                            <td style={{ padding: "10px 14px", fontSize: ".86rem", verticalAlign: "middle" }}>
+                              <strong style={{ display: "block", color: "#0f172a" }}>{formatDateDisplay(item.date)}</strong>
+                              <small style={{ color: "#64748b", fontSize: ".76rem" }}>{formatTimeDisplay(item)}</small>
+                            </td>
+
+                            {/* Class & Batch */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", fontWeight: 700, fontSize: ".82rem", color: "#1e293b" }}>
+                                  {item.className}
+                                </span>
+                                <span style={{ padding: "2px 8px", borderRadius: 6, background: "#e0e7ff", fontWeight: 700, fontSize: ".82rem", color: "#4338ca" }}>
+                                  {item.batchName}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Subject & Staff */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                                  {item.subjectName}
+                                </span>
+                                <small style={{ color: "#475569", fontSize: ".78rem" }}>{item.staffName}</small>
+                              </div>
+                            </td>
+
+                            {/* Present Count */}
+                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                              <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#ecfdf5", color: "#047857", fontWeight: 700, fontSize: ".84rem" }}>
+                                {item.presentCount} / {item.totalStudents}
+                              </span>
+                            </td>
+
+                            {/* Absent Count */}
+                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                              {item.absentCount > 0 ? (
+                                <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#fef2f2", color: "#dc2626", fontWeight: 700, fontSize: ".84rem" }}>
+                                  {item.absentCount}
+                                </span>
+                              ) : (
+                                <span style={{ color: "#94a3b8", fontSize: ".82rem" }}>0</span>
+                              )}
+                              {item.lateCount > 0 && (
+                                <small style={{ display: "block", color: "#b45309", fontSize: ".72rem", marginTop: 2 }}>
+                                  +{item.lateCount} late
+                                </small>
+                              )}
+                            </td>
+
+                            {/* Attendance Rate Progress */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <div style={{ width: 65, height: 6, borderRadius: 999, background: "#e2e8f0", overflow: "hidden" }}>
+                                  <div
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, rate))}%`,
+                                      height: "100%",
+                                      background: rateColor,
+                                      borderRadius: 999
+                                    }}
+                                  />
+                                </div>
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    padding: "2px 7px",
+                                    borderRadius: 6,
+                                    fontSize: ".78rem",
+                                    fontWeight: 750,
+                                    background: rateBg,
+                                    color: rateColor,
+                                    border: `1px solid ${rateBorder}`
+                                  }}
+                                >
+                                  {rate}%
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Attentiveness & Work */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                <span style={{ fontSize: ".78rem", color: "#5b21b6", fontWeight: 600 }}>
+                                  {item.attentiveCount} attentive ({item.totalStudents > 0 ? Math.round((item.attentiveCount / item.totalStudents) * 100) : 0}%)
+                                </span>
+                                <small style={{ fontSize: ".75rem", color: "#1e40af" }}>
+                                  {item.submittedCount} submissions ({item.totalStudents > 0 ? Math.round((item.submittedCount / item.totalStudents) * 100) : 0}%)
+                                </small>
+                              </div>
+                            </td>
+
+                            {/* Actions */}
+                            <td style={{ padding: "10px 14px", textAlign: "right", verticalAlign: "middle" }}>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => { setInspectSession(item); setInspectSearch(""); }}
+                                  title="View student attendance roster"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    padding: "4px 8px",
+                                    borderRadius: 6,
+                                    border: "1px solid #cbd5e1",
+                                    background: "#ffffff",
+                                    color: "#334155",
+                                    fontSize: ".78rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  <Eye size={13} style={{ color: "#4f46e5" }} /> View Roster
+                                </button>
+
+                                {editable && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="button button-secondary button-sm"
+                                      style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: ".78rem", borderRadius: 6 }}
+                                      onClick={() => setSelected(item.session)}
+                                      title="Edit session attendance"
+                                    >
+                                      <Edit3 size={13} /> Edit
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      className="button button-danger button-sm"
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 3,
+                                        padding: "4px 8px",
+                                        fontSize: ".78rem",
+                                        borderRadius: 6,
+                                        color: "#dc2626",
+                                        border: "1px solid #fecaca",
+                                        background: "#fff5f5",
+                                        cursor: "pointer"
+                                      }}
+                                      onClick={() => {
+                                        setDeleteTarget({
+                                          id: item.id,
+                                          module: "class-sessions",
+                                          label: `${item.className} · ${item.batchName} on ${formatDateDisplay(item.date)}`
+                                        });
+                                      }}
+                                      title="Delete attendance session"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination */}
+                <div className="table-pagination" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderTop: "1px solid #e2e8f0" }}>
+                  <span style={{ fontSize: ".82rem", color: "#64748b" }}>
+                    Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, filteredSessions.length)} of {filteredSessions.length} sessions
+                  </span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="button button-ghost"
+                      onClick={() => setPage(currentPage - 1)}
+                      disabled={currentPage === 0}
+                      style={{ padding: "4px 10px", fontSize: ".82rem" }}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="button button-ghost"
+                      onClick={() => setPage(currentPage + 1)}
+                      disabled={currentPage + 1 >= totalPages}
+                      style={{ padding: "4px 10px", fontSize: ".82rem" }}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div style={{ padding: "40px 20px", textAlign: "center", color: "#64748b" }}>
+                <Users size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
+                <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No attendance sessions match the selected filters</p>
+                <small style={{ fontSize: ".85rem", color: "#64748b" }}>
+                  Try choosing a different class, batch, or date, or click &ldquo;Reset&rdquo; to view all sessions.
+                </small>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* =========================================================================
+           VIEW 2: BY INDIVIDUAL STUDENT (CLASSIC AUDIT LOG)
+           ========================================================================= */
+        <RecordTable
+          data={data}
+          items={rawStudentEntries}
+          columns={["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"]}
+          renderAction={editable ? row => {
+            const targetSession = list(data, "class_sessions").find(s => s.id === row.session_id) ?? null;
+            const sessionId = String(row.session_id ?? "");
+            const sessionDate = String(targetSession?.date ?? "");
+            return (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
+                  onClick={() => setSelected(targetSession)}
+                >
+                  <Edit3 size={13} /> Edit
+                </button>
+                <button
+                  type="button"
+                  className="button button-danger button-sm"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    padding: "4px 9px",
+                    fontSize: ".8rem",
+                    borderRadius: 6,
+                    color: "#dc2626",
+                    border: "1px solid #fecaca",
+                    background: "#fff5f5",
+                    cursor: "pointer"
+                  }}
+                  onClick={() => {
+                    setDeleteTarget({
+                      id: sessionId || String(row.id),
+                      module: "class-sessions",
+                      label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
+                    });
+                  }}
+                >
+                  <Trash2 size={13} /> Delete
+                </button>
+              </div>
+            );
+          } : undefined}
+        />
+      )}
+
+      {/* =========================================================================
+          MODAL 1: STUDENT ROSTER INSPECTION FOR A CLASS & BATCH SESSION
+         ========================================================================= */}
+      {inspectSession && (
+        <Modal
+          title={`Attendance Roster — ${inspectSession.className} · ${inspectSession.batchName}`}
+          close={() => setInspectSession(null)}
+          style={{ maxWidth: 840, width: "min(840px, calc(100% - 20px))", maxHeight: "92dvh" }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            {/* Session Metadata Header */}
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+              <div>
+                <strong style={{ fontSize: "1rem", color: "#0f172a" }}>{formatDateDisplay(inspectSession.date)}</strong>
+                <span style={{ fontSize: ".85rem", color: "#64748b", marginLeft: 8 }}>{formatTimeDisplay(inspectSession)}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#6d28d9", background: "#f5f3ff", padding: "1px 7px", borderRadius: 4 }}>
+                    {inspectSession.subjectName}
+                  </span>
+                  <span style={{ fontSize: ".8rem", color: "#475569" }}>
+                    Teacher: <strong>{inspectSession.staffName}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Roster KPI Pills */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ padding: "4px 9px", borderRadius: 6, background: "#ecfdf5", color: "#047857", fontWeight: 750, fontSize: ".82rem", border: "1px solid #a7f3d0" }}>
+                  {inspectSession.presentCount} Present
+                </span>
+                <span style={{ padding: "4px 9px", borderRadius: 6, background: inspectSession.absentCount > 0 ? "#fef2f2" : "#f8fafc", color: inspectSession.absentCount > 0 ? "#dc2626" : "#64748b", fontWeight: 750, fontSize: ".82rem", border: inspectSession.absentCount > 0 ? "1px solid #fecaca" : "1px solid #e2e8f0" }}>
+                  {inspectSession.absentCount} Absent
+                </span>
+                {inspectSession.lateCount > 0 && (
+                  <span style={{ padding: "4px 9px", borderRadius: 6, background: "#fffbeb", color: "#b45309", fontWeight: 750, fontSize: ".82rem", border: "1px solid #fde68a" }}>
+                    {inspectSession.lateCount} Late
+                  </span>
+                )}
+                <span style={{ padding: "4px 9px", borderRadius: 6, background: "#f5f3ff", color: "#7c3aed", fontWeight: 750, fontSize: ".82rem", border: "1px solid #ddd6fe" }}>
+                  {inspectSession.attendanceRate}% Rate
+                </span>
+              </div>
+            </div>
+
+            {/* Search Filter for Student Roster */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ position: "relative", flex: 1 }}>
+                <Search size={14} style={{ position: "absolute", left: 10, top: 10, color: "#94a3b8" }} />
+                <input
+                  type="text"
+                  placeholder="Filter student by name or admission number…"
+                  value={inspectSearch}
+                  onChange={e => setInspectSearch(e.target.value)}
+                  style={{ width: "100%", height: 34, padding: "0 10px 0 30px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".84rem" }}
+                />
+              </div>
+              {inspectSearch && (
+                <button
+                  type="button"
+                  onClick={() => setInspectSearch("")}
+                  style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#64748b", fontSize: ".8rem", cursor: "pointer" }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {/* Students Table */}
+            <div style={{ maxHeight: 380, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", position: "sticky", top: 0, zIndex: 2 }}>
+                    <th style={{ padding: "8px 12px", textAlign: "left", fontSize: ".8rem", fontWeight: 700, color: "#64748b", width: 40 }}>#</th>
+                    <th style={{ padding: "8px 12px", textAlign: "left", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Roll No</th>
+                    <th style={{ padding: "8px 12px", textAlign: "left", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Student Name</th>
+                    <th style={{ padding: "8px 12px", textAlign: "center", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Status</th>
+                    <th style={{ padding: "8px 12px", textAlign: "center", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Attentive</th>
+                    <th style={{ padding: "8px 12px", textAlign: "center", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Assignment</th>
+                    <th style={{ padding: "8px 12px", textAlign: "left", fontSize: ".8rem", fontWeight: 700, color: "#64748b" }}>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inspectedStudents.length > 0 ? (
+                    inspectedStudents.map(s => {
+                      const isPresent = s.status === "present";
+                      const isAbsent = s.status === "absent";
+                      const isLate = s.status === "late";
+
+                      return (
+                        <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <td style={{ padding: "8px 12px", fontSize: ".8rem", color: "#94a3b8" }}>{s.index}</td>
+                          <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: "#64748b" }}>{s.admissionNumber}</td>
+                          <td style={{ padding: "8px 12px", fontSize: ".86rem", fontWeight: 600, color: "#0f172a" }}>{s.name}</td>
+
+                          {/* Status */}
+                          <td style={{ padding: "8px 12px", textAlign: "center" }}>
+                            {isPresent ? (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", borderRadius: 999, background: "#ecfdf5", color: "#059669", fontWeight: 700, fontSize: ".76rem" }}>
+                                <Check size={12} strokeWidth={3} /> Present
+                              </span>
+                            ) : isAbsent ? (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", borderRadius: 999, background: "#fef2f2", color: "#dc2626", fontWeight: 700, fontSize: ".76rem" }}>
+                                <X size={12} strokeWidth={3} /> Absent
+                              </span>
+                            ) : isLate ? (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", borderRadius: 999, background: "#fffbeb", color: "#b45309", fontWeight: 700, fontSize: ".76rem" }}>
+                                Late
+                              </span>
+                            ) : (
+                              <span style={{ color: "#94a3b8", fontSize: ".8rem" }}>—</span>
+                            )}
+                          </td>
+
+                          {/* Attentive */}
+                          <td style={{ padding: "8px 12px", textAlign: "center" }}>
+                            {s.attentive ? (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#f5f3ff", color: "#7c3aed", fontWeight: 700, fontSize: ".74rem" }}>
+                                <Check size={11} strokeWidth={3} /> Attentive
+                              </span>
+                            ) : (
+                              <span style={{ color: "#cbd5e1" }}>—</span>
+                            )}
+                          </td>
+
+                          {/* Assignment */}
+                          <td style={{ padding: "8px 12px", textAlign: "center" }}>
+                            {s.assignmentSubmitted ? (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#eff6ff", color: "#2563eb", fontWeight: 700, fontSize: ".74rem" }}>
+                                <Check size={11} strokeWidth={3} /> Submitted
+                              </span>
+                            ) : (
+                              <span style={{ color: "#cbd5e1" }}>—</span>
+                            )}
+                          </td>
+
+                          {/* Remarks */}
+                          <td style={{ padding: "8px 12px", fontSize: ".8rem", color: "#475569" }}>
+                            {s.remarks || <span style={{ color: "#cbd5e1" }}>—</span>}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={7} style={{ padding: "24px 12px", textAlign: "center", color: "#94a3b8", fontSize: ".85rem" }}>
+                        No students found matching your search.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Modal Actions */}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
+              {editable && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    const sessionObj = inspectSession.session;
+                    setInspectSession(null);
+                    setSelected(sessionObj);
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: ".86rem" }}
+                >
+                  <Edit3 size={14} /> Edit This Attendance
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setInspectSession(null)}
+                style={{ padding: "8px 20px", borderRadius: 8, fontSize: ".86rem" }}
+              >
+                Close
               </button>
             </div>
-          );
-        } : undefined}
-      />
+          </div>
+        </Modal>
+      )}
 
+      {/* =========================================================================
+          MODAL 2: DELETE CONFIRMATION
+         ========================================================================= */}
       {deleteTarget && (
         <Modal
           title="Delete Attendance Record"
@@ -2017,6 +3022,9 @@ export function SessionsPage({
         </Modal>
       )}
 
+      {/* =========================================================================
+          MODAL 3: ATTENDANCE EDITOR (MARK / EDIT ATTENDANCE)
+         ========================================================================= */}
       {selected && (
         <Modal
           title={selected === true ? "Mark Attendance" : "Edit Attendance"}
