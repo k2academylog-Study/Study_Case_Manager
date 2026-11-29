@@ -38,6 +38,8 @@ const schema=z.discriminatedUnion("operation",[
       student_id:id,
       status:z.enum(statusAttendance).nullish(),
       remarks:note,
+      attentive:z.boolean().optional(),
+      assignment_submitted:z.boolean().optional(),
       attentiveness:z.enum(attentiveness).nullish(),
       participation:z.enum(participation).nullish(),
       understanding:z.enum(understanding).nullish(),

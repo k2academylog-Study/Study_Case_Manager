@@ -135,7 +135,7 @@ export function applyDemo(current:Data,command:Command):Data{
     upsert("class_sessions",{...stamp(),...entry,id,duration_minutes:entry.duration_minutes||45});
     for(const key of ["attendance_records","student_observations","session_topics","session_subtopics"])next[key]=rows(key).filter(row=>row.session_id!==id);
     for(const row of command.roster){
-      if(row.status)rows("attendance_records").push({id:crypto.randomUUID(),session_id:id,student_id:row.student_id,status:row.status,remarks:row.remarks});
+      if(row.status)rows("attendance_records").push({id:crypto.randomUUID(),session_id:id,student_id:row.student_id,status:row.status,remarks:row.remarks,attentive:row.attentive??false,assignment_submitted:row.assignment_submitted??false});
       rows("student_observations").push({id:crypto.randomUUID(),session_id:id,...row,remarks:row.observation});
     }
     const topicsList=command.topics||[];

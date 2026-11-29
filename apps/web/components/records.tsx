@@ -528,6 +528,8 @@ export function recordValue(data:Data,row:Item,column:string){
     return <span title={String(value)}>{items.slice(0,2).join(", ")} <span style={{fontSize:".75rem",color:"var(--purple-dark)",fontWeight:600}}>+{items.length-2} more</span></span>;
   }
   if(referenceColumns[column])return rowName(data,referenceColumns[column],value);
+  if(column==="attentive")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"#1d4ed8",fontWeight:600,fontSize:".8rem",background:"#eff6ff",padding:"2px 8px",borderRadius:6,border:"1px solid #bfdbfe"}}>Attentive</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;
+  if(column==="assignment_submitted")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"#7c3aed",fontWeight:600,fontSize:".8rem",background:"#f5f3ff",padding:"2px 8px",borderRadius:6,border:"1px solid #ddd6fe"}}>Submitted</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;
   if(column==="active")return <Status value={value?"active":"inactive"}/>;
   if(column==="status"||column.endsWith("_status"))return <Status value={value}/>;
   if(column==="completion"&&value!=null)return String(value)+"%";
