@@ -1908,6 +1908,7 @@ export function SessionsPage({
 }) {
   const isAdmin = role === "admin";
   const canEdit = editable && !(attendance && isAdmin);
+  const canDelete = editable && !(attendance && isAdmin);
   const [selected, setSelected] = useState<Item | true | null>(create && canEdit ? true : null);
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance"; label: string } | null>(null);
@@ -2658,7 +2659,7 @@ export function SessionsPage({
                                   </button>
                                 )}
 
-                                {editable && (
+                                {canDelete && (
                                   <button
                                     type="button"
                                     className="button button-danger button-sm"
@@ -2739,7 +2740,7 @@ export function SessionsPage({
           data={data}
           items={rawStudentEntries}
           columns={["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"]}
-          renderAction={editable ? row => {
+          renderAction={canEdit || canDelete ? row => {
             const targetSession = list(data, "class_sessions").find(s => s.id === row.session_id) ?? null;
             const sessionId = String(row.session_id ?? "");
             const sessionDate = String(targetSession?.date ?? "");
@@ -2755,31 +2756,33 @@ export function SessionsPage({
                     <Edit3 size={13} /> Edit
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="button button-danger button-sm"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                    padding: "4px 9px",
-                    fontSize: ".8rem",
-                    borderRadius: 6,
-                    color: "#dc2626",
-                    border: "1px solid #fecaca",
-                    background: "#fff5f5",
-                    cursor: "pointer"
-                  }}
-                  onClick={() => {
-                    setDeleteTarget({
-                      id: sessionId || String(row.id),
-                      module: "class-sessions",
-                      label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
-                    });
-                  }}
-                >
-                  <Trash2 size={13} /> Delete
-                </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="button button-danger button-sm"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: "4px 9px",
+                      fontSize: ".8rem",
+                      borderRadius: 6,
+                      color: "#dc2626",
+                      border: "1px solid #fecaca",
+                      background: "#fff5f5",
+                      cursor: "pointer"
+                    }}
+                    onClick={() => {
+                      setDeleteTarget({
+                        id: sessionId || String(row.id),
+                        module: "class-sessions",
+                        label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
+                      });
+                    }}
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                )}
               </div>
             );
           } : undefined}
