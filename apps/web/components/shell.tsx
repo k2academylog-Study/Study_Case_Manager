@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Activity, Bell, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronsLeft, ChevronsRight, ClipboardCheck, ClipboardList, FileCheck2, Files, GraduationCap, History, LayoutDashboard, ListChecks, LogOut, Menu, MessageSquareText, Settings2, Sparkles, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
 import { Initials } from "./ui";
+import { SessionKeeper } from "./session-keeper";
 import { signOut } from "@/app/auth/actions";
 import type { Role } from "@/lib/catalog";
 
@@ -45,6 +46,7 @@ export function Shell({role,route,demo,institution,name,children}:{role:Role;rou
       {open&&!collapsed&&<div className="side-sub">{links.map(nav)}</div>}</>:<Link className={"side-link "+(isActive?"active":"")} aria-current={isActive?"page":undefined} title={title} href={base+"/"+slug} onClick={()=>setMobile(false)}><Icon size={19}/><span>{title}</span></Link>}</div>;
   }
   return <div className={"workspace "+(collapsed?"sidebar-collapsed":"")}>
+    <SessionKeeper demo={demo} />
     {mobile&&<button className="mobile-scrim" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
     <aside className={"sidebar "+(mobile?"sidebar-open":"")}>
       <div className="sidebar-brand"><Brand dark compact={collapsed}/><button className="sidebar-mobile-close" aria-label="Close navigation" onClick={()=>setMobile(false)}><X size={20}/></button></div>

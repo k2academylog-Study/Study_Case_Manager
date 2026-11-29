@@ -11,7 +11,7 @@ export default async function Page({params,searchParams}:{params:Promise<{role:s
   const route=path.join("/");
   if((role!=="admin"&&role!=="staff")||!validRoute(role,route))notFound();
   const user=await actor();
-  if(!user||user.role!==role)redirect("/"+role+"/login");
+  if(!user||(user.role!==role&&user.role!=="admin"))redirect("/"+role+"/login");
   if(role==="staff"&&user.mustChangePassword)redirect("/staff/set-password");
   const data=await loadData(route);
   const institution=String(list(data,"institution_settings")[0]?.institution_name??list(data,"institutions")[0]?.name??"Institution workspace");

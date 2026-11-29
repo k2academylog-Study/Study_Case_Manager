@@ -84,6 +84,17 @@ export const actor = cache(async () => {
     }
   } catch {}
 
+  // 1b. If token just expired, allow reading claims so session can survive and refresh
+  if (!userId) {
+    try {
+      const { data: expiredClaims, error: expErr } = await client.auth.getClaims(undefined, { allowExpired: true });
+      if (!expErr && expiredClaims?.claims?.sub) {
+        userId = String(expiredClaims.claims.sub);
+        userMeta = (expiredClaims.claims.user_metadata as Record<string, unknown>) ?? {};
+      }
+    } catch {}
+  }
+
   // 2. If claims was not available, try getSession
   if (!userId) {
     try {

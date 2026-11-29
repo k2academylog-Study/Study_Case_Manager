@@ -6,7 +6,7 @@ export default async function Page({params}:{params:Promise<{role:string}>}){
   const {role}=await params;
   if(role!=="admin"&&role!=="staff")notFound();
   const user = await actor();
-  if(user && user.role === role) {
+  if(user && (user.role === role || user.role === "admin")) {
     redirect("/" + role + "/dashboard");
   }
   return <AuthForm mode={role} configured={configured()}/>;
