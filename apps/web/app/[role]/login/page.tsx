@@ -1,8 +1,13 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
-import { configured } from "@/lib/supabase";
+import { actor, configured } from "@/lib/supabase";
+
 export default async function Page({params}:{params:Promise<{role:string}>}){
   const {role}=await params;
   if(role!=="admin"&&role!=="staff")notFound();
+  const user = await actor();
+  if(user && user.role === role) {
+    redirect("/" + role + "/dashboard");
+  }
   return <AuthForm mode={role} configured={configured()}/>;
 }

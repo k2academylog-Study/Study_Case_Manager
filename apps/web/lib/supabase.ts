@@ -12,10 +12,10 @@ export async function db() {
   if (!configured()) throw new Error("Supabase is not configured.");
   const jar=await cookies();
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-    cookieOptions:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production" && !process.env.NEXT_PUBLIC_APP_URL?.startsWith("http://localhost")},
+    cookieOptions:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production" && appUrl().startsWith("https://")},
     cookies:{
       getAll:()=>jar.getAll(),
-      setAll(items){ try{ for(const item of items) jar.set(item.name,item.value,item.options); } catch { /* Proxy refreshes cookies for Server Components. */ } },
+      setAll(items){ try{ for(const item of items) jar.set(item.name,item.value,item.options); } catch { /* Middleware refreshes cookies for Server Components. */ } },
     },
   });
 }
@@ -45,17 +45,17 @@ export async function staffAuthAccount(email:string) {
 export const actor=cache(async()=>{
   if(!configured()) return null;
   const client=await db();
-  const {data:claims,error}=await client.auth.getClaims();
-  if(error || !claims?.claims.sub) return null;
+  const {data:userData,error:userError}=await client.auth.getUser();
+  if(userError || !userData?.user) return null;
   const {data}=await client.rpc("current_actor").maybeSingle();
   const membership=data as {institution_id:string;role:Role;staff_id:string|null;display_name:string}|null;
   const jar=await cookies();
   const passwordUpdated=jar.get("scm-password-updated")?.value==="1";
   const mustChangeCookie=jar.get("scm-must-change-password")?.value==="1";
-  const rawMeta=(claims.claims as Record<string,unknown>)?.user_metadata;
+  const rawMeta=userData.user.user_metadata;
   const isMetaFlagged=Boolean(rawMeta && typeof rawMeta==="object" && (rawMeta as Record<string,unknown>).must_change_password===true);
   const mustChangePassword=!passwordUpdated && (mustChangeCookie || isMetaFlagged);
-  return membership ? {...membership,userId:String(claims.claims.sub),client,mustChangePassword} : null;
+  return membership ? {...membership,userId:userData.user.id,client,mustChangePassword} : null;
 });
 export async function apiAllowed(client:Awaited<ReturnType<typeof db>>,route:string){
   const {data,error}=await client.rpc("consume_api_quota",{p_route:route});
