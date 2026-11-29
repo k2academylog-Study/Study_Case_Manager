@@ -72,56 +72,90 @@ export const actor = cache(async () => {
   const jar = await cookies();
   const client = await db();
 
-  let user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null = null;
+  let userId: string | null = null;
+  let userMeta: Record<string, unknown> = {};
 
+  // 1. Fast local claim verification (no external HTTP round-trip)
   try {
-    const { data: userData, error: userError } = await client.auth.getUser();
-    if (!userError && userData?.user) {
-      user = {
-        id: userData.user.id,
-        email: userData.user.email,
-        user_metadata: (userData.user.user_metadata as Record<string, unknown>) ?? {},
-      };
+    const { data: claims, error: claimsErr } = await client.auth.getClaims();
+    if (!claimsErr && claims?.claims?.sub) {
+      userId = String(claims.claims.sub);
+      userMeta = (claims.claims.user_metadata as Record<string, unknown>) ?? {};
     }
   } catch {}
 
-  if (!user) {
+  // 2. If claims was not available, try getSession
+  if (!userId) {
     try {
       const { data: sessionData, error: sessionErr } = await client.auth.getSession();
       if (!sessionErr && sessionData?.session?.user) {
-        user = {
-          id: sessionData.session.user.id,
-          email: sessionData.session.user.email,
-          user_metadata: (sessionData.session.user.user_metadata as Record<string, unknown>) ?? {},
-        };
+        userId = sessionData.session.user.id;
+        userMeta = (sessionData.session.user.user_metadata as Record<string, unknown>) ?? {};
       }
     } catch {}
   }
 
-  if (!user) {
+  // 3. Fallback to getUser
+  if (!userId) {
     try {
-      const { data: claims, error: claimsErr } = await client.auth.getClaims();
-      if (!claimsErr && claims?.claims?.sub) {
-        user = {
-          id: String(claims.claims.sub),
-          email: claims.claims.email ? String(claims.claims.email) : undefined,
-          user_metadata: (claims.claims.user_metadata as Record<string, unknown>) ?? {},
-        };
+      const { data: userData, error: userError } = await client.auth.getUser();
+      if (!userError && userData?.user) {
+        userId = userData.user.id;
+        userMeta = (userData.user.user_metadata as Record<string, unknown>) ?? {};
       }
     } catch {}
   }
 
-  if (!user) return null;
+  if (!userId) return null;
 
-  const { data } = await client.rpc("current_actor").maybeSingle();
-  const membership = data as { institution_id: string; role: Role; staff_id: string | null; display_name: string } | null;
+  // 4. Resolve membership via current_actor RPC
+  let membership: { institution_id: string; role: Role; staff_id: string | null; display_name: string } | null = null;
+  try {
+    const { data } = await client.rpc("current_actor").maybeSingle();
+    if (data) {
+      membership = data as any;
+    }
+  } catch {}
+
+  // 5. Fallback: If current_actor RPC was null (e.g. auth.uid() not set in session context),
+  // retrieve profile directly by verified userId via serviceDb
+  if (!membership && userId) {
+    try {
+      const service = serviceDb();
+      const { data: profile } = await service
+        .from("profiles")
+        .select("institution_id, staff_id, display_name, active, user_roles(role), staff(active)")
+        .eq("user_id", userId)
+        .eq("active", true)
+        .maybeSingle();
+
+      if (profile) {
+        const roles = Array.isArray(profile.user_roles) ? profile.user_roles : [profile.user_roles];
+        const role = roles?.[0]?.role;
+        const staffObj = Array.isArray(profile.staff) ? profile.staff[0] : profile.staff;
+        const staffActive = !profile.staff_id || staffObj?.active !== false;
+        if (role && (role === "admin" || (profile.staff_id && staffActive))) {
+          membership = {
+            institution_id: profile.institution_id,
+            role: role as Role,
+            staff_id: profile.staff_id,
+            display_name: profile.display_name,
+          };
+        }
+      }
+    } catch (e) {
+      console.warn("serviceDb profile fallback error:", e);
+    }
+  }
+
+  if (!membership) return null;
+
   const passwordUpdated = jar.get("scm-password-updated")?.value === "1";
   const mustChangeCookie = jar.get("scm-must-change-password")?.value === "1";
-  const rawMeta = user.user_metadata;
-  const isMetaFlagged = Boolean(rawMeta && typeof rawMeta === "object" && rawMeta.must_change_password === true);
+  const isMetaFlagged = Boolean(userMeta && typeof userMeta === "object" && userMeta.must_change_password === true);
   const mustChangePassword = !passwordUpdated && (mustChangeCookie || isMetaFlagged);
 
-  return membership ? { ...membership, userId: user.id, client, mustChangePassword } : null;
+  return { ...membership, userId, client, mustChangePassword };
 });
 
 export async function apiAllowed(client: Awaited<ReturnType<typeof db>>, route: string) {

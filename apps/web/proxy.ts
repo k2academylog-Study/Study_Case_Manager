@@ -38,9 +38,14 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Calling getUser triggers session validation and refresh, persisting renewed tokens to cookies
+  // Only refresh when the token is missing or expiring within 60 seconds
   try {
-    await client.auth.getUser();
+    const { data: claims } = await client.auth.getClaims();
+    const exp = claims?.claims?.exp;
+    const now = Math.floor(Date.now() / 1000);
+    if (!exp || exp - now < 60) {
+      await client.auth.getUser();
+    }
   } catch {}
 
   response.headers.set("Cache-Control", "private, no-store");
@@ -49,6 +54,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/admin/:path*",
+    "/staff/:path*",
+    "/auth/:path*",
+    "/api/:path*",
   ],
 };
