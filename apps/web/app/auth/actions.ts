@@ -20,9 +20,10 @@ export async function signIn(role:"admin"|"staff", _state:Result, data:FormData)
   }
   const user = authData?.user;
   const jar = await cookies();
+  const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");
   if(role === "staff" && user?.user_metadata?.must_change_password) {
     jar.delete("scm-password-updated");
-    jar.set("scm-must-change-password","1",{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production" && !appUrl().startsWith("http://localhost"),maxAge:3600,path:"/"});
+    jar.set("scm-must-change-password","1",{httpOnly:true,sameSite:"lax",secure:isSecure,maxAge:3600,path:"/"});
     redirect("/staff/set-password");
   } else {
     jar.delete("scm-must-change-password");
@@ -56,11 +57,12 @@ export async function setFirstTimePassword(_state:Result, data:FormData):Promise
   }
 
   const jar = await cookies();
+  const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");
   jar.delete("scm-must-change-password");
   jar.set("scm-password-updated", "1", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production" && !appUrl().startsWith("http://localhost"),
+    secure: isSecure,
     maxAge: 86400 * 30,
     path: "/"
   });

@@ -5,36 +5,43 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
+    request,
   });
   if (!url || !key) return response;
 
+  const isSecure = process.env.NODE_ENV === "production" || request.nextUrl.protocol === "https:";
+
   const client = createServerClient(url, key, {
     cookieOptions: {
+      path: "/",
       httpOnly: true,
       sameSite: "lax",
-      secure: request.nextUrl.protocol === "https:",
+      secure: isSecure,
     },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(items) {
-        for (const item of items) {
-          request.cookies.set(item.name, item.value);
-        }
+        items.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({
           request,
         });
-        for (const item of items) {
-          response.cookies.set(item.name, item.value, item.options);
-        }
+        items.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, {
+            ...options,
+            path: "/",
+            sameSite: "lax",
+            httpOnly: true,
+            secure: isSecure,
+          })
+        );
       },
     },
   });
 
   // Calling getUser triggers session validation and refresh, persisting renewed tokens to cookies
-  await client.auth.getUser();
+  try {
+    await client.auth.getUser();
+  } catch {}
 
   response.headers.set("Cache-Control", "private, no-store");
   return response;

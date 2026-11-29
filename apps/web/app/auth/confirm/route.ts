@@ -11,8 +11,9 @@ export async function GET(request:NextRequest){
     const {error}=token && (type==="recovery" || type==="invite")?
       await client.auth.verifyOtp({token_hash:token,type}):await client.auth.exchangeCodeForSession(code!);
     if(!error){
+      const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https:");
       const response=NextResponse.redirect(new URL("/reset-password",appUrl()));
-      response.cookies.set("scm-recovery","approved",{httpOnly:true,sameSite:"lax",secure:appUrl().startsWith("https:"),maxAge:600,path:"/"});
+      response.cookies.set("scm-recovery","approved",{httpOnly:true,sameSite:"lax",secure:isSecure,maxAge:600,path:"/"});
       response.headers.set("Cache-Control","no-store");
       return response;
     }
