@@ -595,8 +595,94 @@ export function AttendanceEditor({
     status?: "present" | "absent" | "late";
     attentive?: boolean;
     assignment_submitted?: boolean;
+    is_late_submission?: boolean;
     remarks?: string;
   };
+
+  // Selected Assignment in Attendance (Separate Assignment Section)
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>("");
+  const [allowLateSubmission, setAllowLateSubmission] = useState<boolean>(false);
+
+  // All assignments available for this batch & subject
+  const batchAssignments = useMemo(() => {
+    if (!selectedBatch) return [];
+    const staffAsgns = list(data, "staff_assignments").filter(a => a.batch_id === selectedBatch);
+    const asgnIds = new Set(staffAsgns.map(a => a.id));
+    const allAssignments = list(data, "assignments").filter(a => asgnIds.has(String(a.staff_assignment_id)));
+
+    return allAssignments
+      .filter(a => {
+        if (!selectedSubject) return true;
+        const parentStaffAsgn = staffAsgns.find(sa => sa.id === a.staff_assignment_id);
+        return !parentStaffAsgn?.subject_id || parentStaffAsgn.subject_id === selectedSubject;
+      })
+      .sort((a, b) => String(b.due_on ?? "").localeCompare(String(a.due_on ?? "")));
+  }, [data, selectedBatch, selectedSubject]);
+
+  // Past-due assignments (due_on < day)
+  const pastDueAssignments = useMemo(() => {
+    return batchAssignments.filter(a => String(a.due_on) < day);
+  }, [batchAssignments, day]);
+
+  // Active assignments (due_on >= day)
+  const activeAssignments = useMemo(() => {
+    return batchAssignments.filter(a => String(a.due_on) >= day);
+  }, [batchAssignments, day]);
+
+  // Visible assignments in dropdown
+  // Requirement: "after due date the assignment should not appear in the attandance section"
+  // When allowLateSubmission is checked: staff can select past-due assignments to mark as late submission
+  const visibleAssignments = useMemo(() => {
+    return allowLateSubmission ? batchAssignments : activeAssignments;
+  }, [allowLateSubmission, batchAssignments, activeAssignments]);
+
+  const selectedAssignment = useMemo(() => {
+    return batchAssignments.find(a => a.id === selectedAssignmentId) ?? null;
+  }, [batchAssignments, selectedAssignmentId]);
+
+  const isCurrentAssignmentPastDue = useMemo(() => {
+    if (!selectedAssignment) return false;
+    return String(selectedAssignment.due_on) < day;
+  }, [selectedAssignment, day]);
+
+  // If batch changes, reset selected assignment if not in new batch
+  useEffect(() => {
+    if (selectedAssignmentId && !batchAssignments.some(a => a.id === selectedAssignmentId)) {
+      setSelectedAssignmentId("");
+    }
+  }, [selectedBatch, batchAssignments, selectedAssignmentId]);
+
+  // If allowLateSubmission is turned off and the selected assignment is past due, reset selection
+  useEffect(() => {
+    if (!allowLateSubmission && selectedAssignmentId && pastDueAssignments.some(a => a.id === selectedAssignmentId)) {
+      setSelectedAssignmentId("");
+    }
+  }, [allowLateSubmission, pastDueAssignments, selectedAssignmentId]);
+
+  // Pre-fill assignment submissions if existing submissions exist for selected assignment
+  useEffect(() => {
+    if (selectedAssignmentId) {
+      const existingSubs = list(data, "assignment_submissions").filter(
+        sub => sub.assignment_id === selectedAssignmentId
+      );
+      if (existingSubs.length > 0) {
+        setRoster(prev => {
+          const next = { ...prev };
+          for (const sub of existingSubs) {
+            const studentId = String(sub.student_id);
+            const isSub = sub.status === "submitted" || sub.status === "late" || sub.status === "evaluated";
+            const isLate = sub.status === "late";
+            next[studentId] = {
+              ...next[studentId],
+              assignment_submitted: isSub,
+              is_late_submission: isLate
+            };
+          }
+          return next;
+        });
+      }
+    }
+  }, [selectedAssignmentId, data]);
 
   const [roster, setRoster] = useState<Record<string, StudentAttendanceState>>(() => {
     const rows: Record<string, StudentAttendanceState> = {};
@@ -606,6 +692,7 @@ export function AttendanceEditor({
           status: rec.status as any,
           attentive: Boolean(rec.attentive ?? rec.status === "present"),
           assignment_submitted: Boolean(rec.assignment_submitted),
+          is_late_submission: Boolean(String(rec.remarks ?? "").toLowerCase().includes("late")),
           remarks: String(rec.remarks ?? "")
         };
       }
@@ -625,6 +712,7 @@ export function AttendanceEditor({
               status: rec.status as any,
               attentive: Boolean(rec.attentive ?? rec.status === "present"),
               assignment_submitted: Boolean(rec.assignment_submitted),
+              is_late_submission: Boolean(String(rec.remarks ?? "").toLowerCase().includes("late")),
               remarks: String(rec.remarks ?? "")
             };
           }
@@ -645,6 +733,8 @@ export function AttendanceEditor({
   const lateCount = students.filter(s => roster[s.id]?.status === "late").length;
   const attentiveCount = students.filter(s => roster[s.id]?.attentive).length;
   const submittedCount = students.filter(s => roster[s.id]?.assignment_submitted).length;
+  const assignmentSubmittedCount = submittedCount;
+  const assignmentLateCount = students.filter(s => roster[s.id]?.assignment_submitted && roster[s.id]?.is_late_submission).length;
   const unmarkedCount = students.filter(s => !roster[s.id]?.status).length;
 
   const markAllPresent = () => {
@@ -671,7 +761,8 @@ export function AttendanceEditor({
             ...current,
             status: "absent",
             attentive: false,
-            assignment_submitted: false
+            assignment_submitted: false,
+            is_late_submission: false
           }
         };
       }
@@ -705,14 +796,63 @@ export function AttendanceEditor({
     }));
   };
 
-  const toggleAssignmentSubmitted = (studentId: string) => {
-    setRoster(prev => ({
-      ...prev,
-      [studentId]: {
-        ...prev[studentId],
-        assignment_submitted: !prev[studentId]?.assignment_submitted
+  const toggleStudentAssignmentSubmission = (studentId: string) => {
+    if (!selectedAssignmentId) return;
+
+    setRoster(prev => {
+      const current = prev[studentId];
+      const currentlySubmitted = Boolean(current?.assignment_submitted);
+
+      if (currentlySubmitted) {
+        return {
+          ...prev,
+          [studentId]: {
+            ...current,
+            assignment_submitted: false,
+            is_late_submission: false
+          }
+        };
+      } else {
+        return {
+          ...prev,
+          [studentId]: {
+            ...current,
+            assignment_submitted: true,
+            is_late_submission: isCurrentAssignmentPastDue
+          }
+        };
       }
-    }));
+    });
+  };
+
+  const markAllAssignmentsSubmitted = () => {
+    if (!selectedAssignmentId) return;
+    setRoster(prev => {
+      const next = { ...prev };
+      for (const s of students) {
+        next[s.id] = {
+          ...next[s.id],
+          assignment_submitted: true,
+          is_late_submission: isCurrentAssignmentPastDue
+        };
+      }
+      return next;
+    });
+  };
+
+  const clearAllAssignmentSubmissions = () => {
+    if (!selectedAssignmentId) return;
+    setRoster(prev => {
+      const next = { ...prev };
+      for (const s of students) {
+        next[s.id] = {
+          ...next[s.id],
+          assignment_submitted: false,
+          is_late_submission: false
+        };
+      }
+      return next;
+    });
   };
 
   const setStudentRemarks = (studentId: string, remarks: string) => {
@@ -795,16 +935,45 @@ export function AttendanceEditor({
         },
         topics: Array.from(selectedTopicIds),
         subtopics: Array.from(selectedSubtopicIds),
-        roster: students.map(s => ({
-          student_id: s.id,
-          status: (roster[s.id]?.status ?? "present") as any,
-          attentive: Boolean(roster[s.id]?.attentive),
-          assignment_submitted: Boolean(roster[s.id]?.assignment_submitted),
-          remarks: roster[s.id]?.remarks || null,
-          attentiveness: roster[s.id]?.attentive ? "attentive" : "not_observed",
-          completed_classwork: Boolean(roster[s.id]?.assignment_submitted)
-        }))
+        roster: students.map(s => {
+          const isSub = selectedAssignmentId ? Boolean(roster[s.id]?.assignment_submitted) : false;
+          const isLate = Boolean(roster[s.id]?.is_late_submission || (isSub && isCurrentAssignmentPastDue));
+          return {
+            student_id: s.id,
+            status: (roster[s.id]?.status ?? "present") as any,
+            attentive: Boolean(roster[s.id]?.attentive),
+            assignment_submitted: isSub,
+            remarks: roster[s.id]?.remarks || (isSub && isLate ? `Late submission for ${selectedAssignment?.title || "assignment"}` : null),
+            attentiveness: roster[s.id]?.attentive ? "attentive" : "not_observed",
+            completed_classwork: isSub
+          };
+        })
       });
+
+      // Synchronize assignment submissions if an assignment was chosen
+      if (selectedAssignmentId) {
+        try {
+          await run({
+            operation: "roster",
+            kind: "assignments",
+            parent: selectedAssignmentId,
+            draft: false,
+            rows: students.map(s => {
+              const isSub = Boolean(roster[s.id]?.assignment_submitted);
+              const isLate = Boolean(roster[s.id]?.is_late_submission || (isSub && isCurrentAssignmentPastDue));
+              return {
+                student_id: s.id,
+                status: isSub ? (isLate ? "late" : "submitted") : "not_submitted",
+                marks: null,
+                feedback: isLate ? "Late submission recorded during class session" : null
+              };
+            })
+          });
+        } catch (err) {
+          console.error("Assignment submission sync notice:", err);
+        }
+      }
+
       close();
     } catch (err) {
       setNotice((err as Error).message);
@@ -1475,7 +1644,236 @@ export function AttendanceEditor({
 
       {selectedBatch ? (
         students.length > 0 ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {/* =========================================================================
+                SEPARATE SECTION: CLASS ASSIGNMENT & SUBMISSION TRACKING
+               ========================================================================= */}
+            <div style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+              padding: "14px 16px",
+              background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fffbeb" : "#f5f3ff") : "#f8fafc",
+              border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "1.5px solid #fde68a" : "1.5px solid #ddd6fe") : "1px solid #e2e8f0",
+              borderRadius: 10,
+              transition: "all 0.2s ease"
+            }}>
+              {/* Header row */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 8,
+                    background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fef3c7" : "#ede9fe") : "#f1f5f9",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#64748b"
+                  }}>
+                    <ClipboardList size={18} />
+                  </div>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: ".92rem", fontWeight: 800, color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "#5b21b6") : "#1e293b" }}>
+                      Assignment & Submission Tracking
+                    </h4>
+                    <p style={{ margin: "2px 0 0 0", fontSize: ".78rem", color: "#64748b" }}>
+                      Select an assignment given to this batch to record student submissions. The submission box remains locked if no assignment is selected.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Late submission toggle (reveals past-due assignments) */}
+                {pastDueAssignments.length > 0 && (
+                  <label style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "6px 12px",
+                    borderRadius: 8,
+                    border: allowLateSubmission ? "1.5px solid #f59e0b" : "1px solid #cbd5e1",
+                    background: allowLateSubmission ? "#fef3c7" : "#fff",
+                    color: allowLateSubmission ? "#b45309" : "#475569",
+                    fontSize: ".8rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                    userSelect: "none"
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={allowLateSubmission}
+                      onChange={e => {
+                        const checked = e.target.checked;
+                        setAllowLateSubmission(checked);
+                        if (!checked && selectedAssignmentId && pastDueAssignments.some(a => a.id === selectedAssignmentId)) {
+                          setSelectedAssignmentId("");
+                        }
+                      }}
+                      style={{ width: 14, height: 14, accentColor: "#d97706", cursor: "pointer" }}
+                    />
+                    <span>Allow Late Submissions ({pastDueAssignments.length} past-due)</span>
+                  </label>
+                )}
+              </div>
+
+              {/* Controls row */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 320px" }}>
+                  <label style={{ fontSize: ".84rem", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
+                    Assignment Given:
+                  </label>
+                  <select
+                    value={selectedAssignmentId}
+                    onChange={e => setSelectedAssignmentId(e.target.value)}
+                    disabled={!selectedBatch}
+                    style={{
+                      flex: 1,
+                      height: 38,
+                      padding: "0 12px",
+                      borderRadius: 8,
+                      border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "2px solid #d97706" : "2px solid #7c3aed") : "1px solid #cbd5e1",
+                      background: "#fff",
+                      fontSize: ".86rem",
+                      fontWeight: 600,
+                      color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "#5b21b6") : "#0f172a",
+                      cursor: selectedBatch ? "pointer" : "not-allowed"
+                    }}
+                  >
+                    <option value="">-- No Assignment Selected (Submissions Locked) --</option>
+                    {visibleAssignments.map(a => {
+                      const isPast = String(a.due_on) < day;
+                      return (
+                        <option key={a.id} value={a.id}>
+                          {String(a.title)} {isPast ? `(⚠️ Past Due: ${a.due_on} — Late Submission)` : `(Due: ${a.due_on})`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {/* Quick actions if assignment is selected */}
+                {selectedAssignment && (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={markAllAssignmentsSubmitted}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        padding: "7px 12px",
+                        borderRadius: 7,
+                        border: isCurrentAssignmentPastDue ? "1px solid #d97706" : "1px solid #7c3aed",
+                        background: isCurrentAssignmentPastDue ? "#fffbeb" : "#f5f3ff",
+                        color: isCurrentAssignmentPastDue ? "#b45309" : "#6d28d9",
+                        fontSize: ".8rem",
+                        fontWeight: 700,
+                        cursor: "pointer"
+                      }}
+                    >
+                      {isCurrentAssignmentPastDue ? <Clock size={13} /> : <Check size={13} />}
+                      {isCurrentAssignmentPastDue ? "Mark All Late" : "Mark All Submitted"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearAllAssignmentSubmissions}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        padding: "7px 12px",
+                        borderRadius: 7,
+                        border: "1px solid #cbd5e1",
+                        background: "#fff",
+                        color: "#64748b",
+                        fontSize: ".8rem",
+                        fontWeight: 600,
+                        cursor: "pointer"
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Assignment Status Banner */}
+              {!selectedAssignment ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#f1f5f9", borderRadius: 7, fontSize: ".8rem", color: "#64748b" }}>
+                  <Info size={15} style={{ flexShrink: 0, color: "#64748b" }} />
+                  <span>
+                    No assignment selected. The <strong>Assignment</strong> submission box in the student list below is disabled and locked. Select an assignment above to enable submission marking.
+                  </span>
+                </div>
+              ) : (
+                <div style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "10px 14px",
+                  background: "#fff",
+                  border: isCurrentAssignmentPastDue ? "1px solid #fde68a" : "1px solid #e9d5ff",
+                  borderRadius: 8
+                }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    {assignmentTypeBadge(parseAssignmentMeta(selectedAssignment).kind)}
+                    <strong style={{ fontSize: ".88rem", color: "#0f172a" }}>
+                      {String(selectedAssignment.title)}
+                    </strong>
+                    <span style={{ fontSize: ".8rem", color: "#64748b" }}>
+                      Assigned: {String(selectedAssignment.assigned_on)}
+                    </span>
+                    <span style={{ fontSize: ".8rem", color: "#64748b" }}>•</span>
+                    <span style={{ fontSize: ".8rem", color: "#64748b" }}>
+                      Due: {String(selectedAssignment.due_on)}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {isCurrentAssignmentPastDue ? (
+                      <span style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        background: "#fffbeb",
+                        color: "#b45309",
+                        border: "1px solid #fde68a",
+                        fontSize: ".76rem",
+                        fontWeight: 750
+                      }}>
+                        <AlertTriangle size={12} /> Past Due (Late Submission Mode)
+                      </span>
+                    ) : (
+                      <span style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        background: "#f0fdf4",
+                        color: "#15803d",
+                        border: "1px solid #bbf7d0",
+                        fontSize: ".76rem",
+                        fontWeight: 750
+                      }}>
+                        <CheckCircle2 size={12} /> Active (Due {String(selectedAssignment.due_on)})
+                      </span>
+                    )}
+
+                    <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#334155" }}>
+                      {assignmentSubmittedCount} / {students.length} Submitted
+                      {assignmentLateCount > 0 && ` (${assignmentLateCount} Late)`}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Summary & Search Header */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: ".84rem" }}>
@@ -1484,7 +1882,11 @@ export function AttendanceEditor({
                 <span style={{ color: "#dc2626", fontWeight: 600 }}>Absent: <strong>{absentCount}</strong></span>
                 <span style={{ color: "#d97706", fontWeight: 600 }}>Late: <strong>{lateCount}</strong></span>
                 <span style={{ color: "#2563eb", fontWeight: 600 }}>Attentive: <strong>{attentiveCount}</strong></span>
-                <span style={{ color: "#7c3aed", fontWeight: 600 }}>Submitted: <strong>{submittedCount}</strong></span>
+                <span style={{ color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#94a3b8", fontWeight: 600 }}>
+                  Submitted: <strong>{assignmentSubmittedCount}</strong>
+                  {assignmentLateCount > 0 && <span style={{ color: "#d97706", fontSize: ".76rem", marginLeft: 4 }}>({assignmentLateCount} Late)</span>}
+                  {!selectedAssignmentId && <span style={{ color: "#94a3b8", fontSize: ".74rem", marginLeft: 4 }}>(Locked)</span>}
+                </span>
                 {unmarkedCount > 0 && <span style={{ color: "#e11d48", fontWeight: 600 }}>Unmarked: <strong>{unmarkedCount}</strong></span>}
               </div>
 
@@ -1554,8 +1956,29 @@ export function AttendanceEditor({
                   <Sparkles size={15} strokeWidth={2.5} /> Attentive
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#7c3aed", fontWeight: 700 }}>
-                  <FileCheck size={15} strokeWidth={2.5} /> Assignment
+                <div style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 5,
+                  color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#94a3b8",
+                  fontWeight: 700
+                }}>
+                  <FileCheck size={15} strokeWidth={2.5} />
+                  <span>Assignment</span>
+                  {!selectedAssignmentId && (
+                    <span style={{
+                      fontSize: ".68rem",
+                      background: "#f1f5f9",
+                      color: "#64748b",
+                      padding: "1px 5px",
+                      borderRadius: 4,
+                      fontWeight: 700,
+                      border: "1px solid #cbd5e1"
+                    }}>
+                      Locked
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1568,6 +1991,7 @@ export function AttendanceEditor({
                   const isLate = currentStatus === "late";
                   const isAttentive = Boolean(roster[student.id]?.attentive);
                   const isSubmitted = Boolean(roster[student.id]?.assignment_submitted);
+                  const isStudentLateSubmission = Boolean(roster[student.id]?.is_late_submission || (isSubmitted && isCurrentAssignmentPastDue));
                   const rollCode = student.admission_number || `ST${1001 + idx}`;
 
                   return (
@@ -1692,28 +2116,86 @@ export function AttendanceEditor({
                         </button>
                       </div>
 
-                      {/* Assignment Submitted Checkbox Button (Purple) */}
-                      <div style={{ display: "flex", justifyContent: "center" }}>
-                        <button
-                          type="button"
-                          onClick={() => toggleAssignmentSubmitted(student.id)}
-                          title={"Toggle Assignment Submitted for " + student.name}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: 6,
-                            border: isSubmitted ? "2px solid #7c3aed" : "2px solid #cbd5e1",
-                            background: isSubmitted ? "#7c3aed" : "#fff",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                            boxShadow: isSubmitted ? "0 2px 4px rgba(124,58,237,0.3)" : "none"
-                          }}
-                        >
-                          {isSubmitted && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
-                        </button>
+                      {/* Assignment Submitted Column (Disabled if no assignment, marks Late if past due) */}
+                      <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+                        {!selectedAssignmentId ? (
+                          <button
+                            type="button"
+                            disabled={true}
+                            title="No assignment selected. Select an assignment in the Assignment Tracking section above to enable marking."
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 4,
+                              padding: "5px 12px",
+                              borderRadius: 6,
+                              border: "1.5px dashed #cbd5e1",
+                              background: "#f8fafc",
+                              color: "#94a3b8",
+                              fontSize: ".78rem",
+                              fontWeight: 600,
+                              cursor: "not-allowed",
+                              opacity: 0.65,
+                              userSelect: "none"
+                            }}
+                          >
+                            <Square size={13} /> Locked
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => toggleStudentAssignmentSubmission(student.id)}
+                            title={
+                              isSubmitted
+                                ? (isStudentLateSubmission ? "Marked Late Submission (click to remove)" : "Marked Submitted (click to remove)")
+                                : (isCurrentAssignmentPastDue ? "Click to mark Late Submission" : "Click to mark Submitted")
+                            }
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 5,
+                              padding: "5px 12px",
+                              borderRadius: 6,
+                              fontSize: ".8rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              transition: "all 0.15s ease",
+                              border: isSubmitted
+                                ? (isStudentLateSubmission ? "1.5px solid #d97706" : "1.5px solid #7c3aed")
+                                : "1.5px solid #cbd5e1",
+                              background: isSubmitted
+                                ? (isStudentLateSubmission ? "#fffbeb" : "#f5f3ff")
+                                : "#ffffff",
+                              color: isSubmitted
+                                ? (isStudentLateSubmission ? "#b45309" : "#6d28d9")
+                                : "#64748b",
+                              boxShadow: isSubmitted
+                                ? (isStudentLateSubmission ? "0 1px 3px rgba(217,119,6,0.2)" : "0 1px 3px rgba(124,58,237,0.2)")
+                                : "none"
+                            }}
+                          >
+                            {isSubmitted ? (
+                              isStudentLateSubmission ? (
+                                <>
+                                  <Clock size={13} strokeWidth={2.5} style={{ color: "#d97706" }} />
+                                  Late
+                                </>
+                              ) : (
+                                <>
+                                  <Check size={14} strokeWidth={3} style={{ color: "#7c3aed" }} />
+                                  Submitted
+                                </>
+                              )
+                            ) : (
+                              <>
+                                <Square size={13} style={{ color: "#94a3b8" }} />
+                                Not Submitted
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1874,7 +2356,7 @@ export const parseAssignmentMeta = (item?: Item | null) => {
         if (Array.isArray(parsed.subtopic_ids)) subtopicIds = parsed.subtopic_ids.map(String);
         if (parsed.details !== undefined) detailsText = String(parsed.details);
       }
-    } catch {}
+    } catch { }
   }
 
   const desc = String(item?.description ?? "").toLowerCase();
@@ -2218,8 +2700,8 @@ export function ClassSessionAssignmentEditor({
     try {
       const targetAsgn = list(data, "staff_assignments").find(
         a => (!selectedStaffId || a.staff_id === selectedStaffId) &&
-             a.batch_id === selectedBatch &&
-             (!selectedSubject || a.subject_id === selectedSubject)
+          a.batch_id === selectedBatch &&
+          (!selectedSubject || a.subject_id === selectedSubject)
       ) ?? list(data, "staff_assignments").find(a => a.batch_id === selectedBatch);
 
       if (!targetAsgn) {
@@ -2280,7 +2762,7 @@ export function ClassSessionAssignmentEditor({
                 feedback: null
               }))
             });
-          } catch {}
+          } catch { }
         }
       }
 
@@ -4295,9 +4777,15 @@ export function SessionsPage({
 
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {s.assignmentSubmitted ? (
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#eff6ff", color: "#2563eb", fontWeight: 700, fontSize: ".74rem" }}>
-                                <Check size={11} strokeWidth={3} /> Submitted
-                              </span>
+                              s.remarks?.toLowerCase().includes("late") ? (
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a", fontWeight: 700, fontSize: ".74rem" }}>
+                                  <Clock size={11} strokeWidth={2.5} /> Late
+                                </span>
+                              ) : (
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#eff6ff", color: "#2563eb", fontWeight: 700, fontSize: ".74rem" }}>
+                                  <Check size={11} strokeWidth={3} /> Submitted
+                                </span>
+                              )
                             ) : (
                               <span style={{ color: "#cbd5e1" }}>—</span>
                             )}

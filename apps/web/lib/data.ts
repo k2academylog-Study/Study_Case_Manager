@@ -14,8 +14,8 @@ const studentTables=new Set(["student_enrollments","attendance_records","student
 const base=["institutions","institution_settings","classes","batches","subjects","academic_years","staff","staff_assignments","role_permissions"];
 const records=["students","student_enrollments","timetable_entries","class_sessions","attendance_records","student_observations","session_topics","session_subtopics","assignments","assignment_submissions","assessments","assessment_scores","syllabi","chapters","topics","subtopics","topic_progress","syllabus_targets","calendar_events","notifications"];
 const usages:Record<string,string[]>={
-  students:["students","student_enrollments"],staff:["staff"],"class-sessions":["students","student_enrollments","timetable_entries","class_sessions","attendance_records","student_observations","session_topics","session_subtopics","syllabi","chapters","topics","subtopics"],
-  attendance:["students","student_enrollments","timetable_entries","class_sessions","attendance_records","student_observations","session_topics","session_subtopics","syllabi","chapters","topics","subtopics"],
+  students:["students","student_enrollments"],staff:["staff"],"class-sessions":["students","student_enrollments","timetable_entries","class_sessions","attendance_records","student_observations","session_topics","session_subtopics","syllabi","chapters","topics","subtopics","assignments","assignment_submissions","assignment_topics"],
+  attendance:["students","student_enrollments","timetable_entries","class_sessions","attendance_records","student_observations","session_topics","session_subtopics","syllabi","chapters","topics","subtopics","assignments","assignment_submissions","assignment_topics"],
   "student-observations":["students","class_sessions","student_observations"],
   syllabus:["syllabi","chapters","topics","subtopics","topic_progress","syllabus_targets"],
   assignments:["assignments","assignment_submissions","student_enrollments","students","assignment_topics","syllabi","chapters","topics"],
