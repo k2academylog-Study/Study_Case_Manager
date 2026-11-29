@@ -72,6 +72,14 @@ export function applyDemo(current:Data,command:Command):Data{
       next["subtopics"]=rows("subtopics").filter(s=>!topicIds.includes(String(s.topic_id)));
     }else if(command.module==="topics"){
       next["subtopics"]=rows("subtopics").filter(s=>s.topic_id!==command.id);
+    }else if(command.module==="class-sessions"){
+      next["class_sessions"]=rows("class_sessions").filter(s=>s.id!==command.id);
+      next["attendance_records"]=rows("attendance_records").filter(r=>r.session_id!==command.id);
+      next["student_observations"]=rows("student_observations").filter(o=>o.session_id!==command.id);
+      next["session_topics"]=rows("session_topics").filter(t=>t.session_id!==command.id);
+      next["session_subtopics"]=rows("session_subtopics").filter(st=>st.session_id!==command.id);
+    }else if(command.module==="attendance"){
+      next["attendance_records"]=rows("attendance_records").filter(r=>r.id!==command.id);
     }else if(command.module==="staff"){
       const asgnIds = rows("staff_assignments").filter(a=>a.staff_id===command.id).map(a=>a.id);
       next["staff"]=rows("staff").filter(s=>s.id!==command.id);

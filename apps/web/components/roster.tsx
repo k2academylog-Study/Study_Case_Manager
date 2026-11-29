@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, ChevronDown, ChevronRight, Trash2, Zap } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import { dateKey } from "@/lib/metrics";
@@ -292,13 +292,25 @@ export function AttendanceEditor({
     } catch { return ""; }
   };
 
-  const now = new Date();
-  const currentLocalTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(now);
-  const initialStart = entry?.actual_start ? extractTime(entry.actual_start) : (entry ? "09:00" : currentLocalTime);
+  const getNowInTimezone = () => {
+    const d = new Date();
+    return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(d);
+  };
+
+  const currentLocalTime = getNowInTimezone();
+  const initialStart = entry?.actual_start ? extractTime(entry.actual_start) : currentLocalTime;
   const initialEnd = entry?.actual_end ? extractTime(entry.actual_end) : addMinutesToTime(initialStart, duration);
 
   const [startTime, setStartTime] = useState(initialStart);
   const [endTime, setEndTime] = useState(initialEnd);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const setCurrentTimeToNow = () => {
+    const nowTime = getNowInTimezone();
+    setStartTime(nowTime);
+    setEndTime(addMinutesToTime(nowTime, duration));
+  };
   const [notes, setNotes] = useState(String(entry?.notes ?? ""));
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -713,6 +725,21 @@ export function AttendanceEditor({
     }));
   };
 
+  const handleDeleteSession = async () => {
+    if (!activeSessionId) return;
+    setDeleteBusy(true);
+    setNotice("");
+    try {
+      await run({ operation: "delete", module: "class-sessions", id: String(activeSessionId) });
+      close();
+    } catch (err) {
+      setNotice((err as Error).message);
+      setShowDeleteConfirm(false);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   async function submit() {
     setNotice("");
     if (!selectedBatch) {
@@ -742,8 +769,10 @@ export function AttendanceEditor({
         ? String(existingSessionForBatchDay.staff_assignment_id)
         : (assignment?.id ?? null);
 
-      const actual_start = startTime ? (localTime(`${day}T${startTime}`, timezone) || null) : null;
-      const actual_end = endTime ? (localTime(`${day}T${endTime}`, timezone) || null) : null;
+      const effectiveStart = startTime || getNowInTimezone();
+      const effectiveEnd = endTime || addMinutesToTime(effectiveStart, duration);
+      const actual_start = localTime(`${day}T${effectiveStart}`, timezone) || new Date().toISOString();
+      const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date(Date.now() + duration * 60000).toISOString();
 
       const finalNotes = notes.trim()
         ? (taughtSummary ? `${taughtSummary} — ${notes.trim()}` : notes.trim())
@@ -959,6 +988,33 @@ export function AttendanceEditor({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: ".82rem", color: "#475569" }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "3px 8px", borderRadius: 6, color: "#065f46", fontSize: ".76rem", fontWeight: 600 }}>
+            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981", display: "inline-block" }}></span>
+            <span>Current: {currentLocalTime} ({timezone})</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={setCurrentTimeToNow}
+            title="Detect and record current real time"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "4px 9px",
+              borderRadius: 6,
+              border: "1px solid #c7d2fe",
+              background: "#eef2ff",
+              color: "#4338ca",
+              fontSize: ".78rem",
+              fontWeight: 600,
+              cursor: "pointer",
+              transition: "all 0.15s ease"
+            }}
+          >
+            <Zap size={12} style={{ color: "#4f46e5" }} /> Set to Now
+          </button>
+
           <span style={{ fontWeight: 600 }}>Time:</span>
           <input
             type="time"
@@ -1692,13 +1748,88 @@ export function AttendanceEditor({
 
       {notice && <Notice type="error">{notice}</Notice>}
 
-      {/* Footer Actions (Image 2 style: Cancel + Purple Save Attendance button) */}
-      <div className="form-actions" style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 6 }}>
+      {/* Delete Confirmation Banner */}
+      {showDeleteConfirm && (
+        <div style={{
+          padding: 16,
+          background: "#fef2f2",
+          border: "1.5px solid #f87171",
+          borderRadius: 10,
+          display: "flex",
+          flexDirection: "column",
+          gap: 10
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#991b1b", fontWeight: 700 }}>
+            <AlertCircle size={20} />
+            <span>Confirm Deletion of Attendance Record</span>
+          </div>
+          <p style={{ margin: 0, fontSize: ".88rem", color: "#7f1d1d", lineHeight: 1.5 }}>
+            Are you sure you want to delete the attendance record for <strong>{day}</strong>? This will permanently delete all student attendance marks, attentiveness, and topic coverage recorded for this session.
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 4 }}>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setShowDeleteConfirm(false)}
+              disabled={deleteBusy}
+              style={{ padding: "6px 14px", fontSize: ".85rem" }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteSession}
+              disabled={deleteBusy}
+              style={{
+                padding: "6px 16px",
+                borderRadius: 6,
+                fontWeight: 600,
+                fontSize: ".85rem",
+                background: "#dc2626",
+                color: "#fff",
+                border: "none",
+                cursor: deleteBusy ? "not-allowed" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5
+              }}
+            >
+              <Trash2 size={14} /> {deleteBusy ? "Deleting..." : "Permanently Delete"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Footer Actions (Image 2 style: Delete Record on Left + Cancel + Purple Save Attendance button on Right) */}
+      <div className="form-actions" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
+        {activeSessionId && !showDeleteConfirm && (
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            disabled={busy || deleteBusy}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "9px 18px",
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: ".88rem",
+              color: "#dc2626",
+              background: "#fff5f5",
+              border: "1px solid #fecaca",
+              cursor: busy || deleteBusy ? "not-allowed" : "pointer",
+              marginRight: "auto"
+            }}
+          >
+            <Trash2 size={15} /> Delete Session
+          </button>
+        )}
         <button
           type="button"
           className="button button-secondary"
           onClick={close}
-          disabled={busy}
+          disabled={busy || deleteBusy}
           style={{ padding: "9px 24px", borderRadius: 8, fontWeight: 600, fontSize: ".9rem" }}
         >
           Cancel
@@ -1706,7 +1837,7 @@ export function AttendanceEditor({
         <button
           type="button"
           onClick={submit}
-          disabled={busy || !selectedBatch || students.length === 0}
+          disabled={busy || deleteBusy || !selectedBatch || students.length === 0}
           style={{
             padding: "9px 28px",
             borderRadius: 8,
@@ -1715,8 +1846,8 @@ export function AttendanceEditor({
             background: "#4f46e5",
             color: "#ffffff",
             border: "none",
-            cursor: busy || !selectedBatch || students.length === 0 ? "not-allowed" : "pointer",
-            opacity: busy || !selectedBatch || students.length === 0 ? 0.6 : 1,
+            cursor: busy || deleteBusy || !selectedBatch || students.length === 0 ? "not-allowed" : "pointer",
+            opacity: busy || deleteBusy || !selectedBatch || students.length === 0 ? 0.6 : 1,
             boxShadow: "0 2px 6px rgba(79,70,229,0.35)",
             transition: "all 0.15s ease"
           }}
@@ -1751,7 +1882,24 @@ export function SessionsPage({
 }) {
   const [selected, setSelected] = useState<Item | true | null>(create && editable ? true : null);
   const [notice, setNotice] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance"; label: string } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const entries = list(data, attendance ? "attendance_records" : "class_sessions").filter(row => !attendance || list(data, "class_sessions").some(s => s.id === row.session_id && s.status === "completed"));
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    setNotice("");
+    try {
+      await run({ operation: "delete", module: deleteTarget.module, id: deleteTarget.id });
+      setNotice("Attendance record deleted successfully.");
+      setDeleteTarget(null);
+    } catch (err) {
+      setNotice((err as Error).message);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   return (
     <>
@@ -1762,26 +1910,112 @@ export function SessionsPage({
         {editable && <button className="button button-primary" onClick={() => setSelected(true)}><ClipboardCheck size={16} />{attendance ? "Mark attendance" : "Record session"}</button>}
       </PageHeading>
 
-      {notice && <Notice type="success">{notice}</Notice>}
+      {notice && <Notice type={notice.includes("successfully") ? "success" : "error"}>{notice}</Notice>}
 
       <RecordTable
         data={data}
         items={entries}
         columns={attendance ? ["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"] : ["date", "staff_assignment_id", "duration_minutes", "status", "notes"]}
-        renderAction={editable ? row => (
-          <button
-            type="button"
-            className="button button-secondary button-sm"
-            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
-            onClick={() => {
-              const targetSession = attendance ? list(data, "class_sessions").find(s => s.id === row.session_id) ?? null : row;
-              setSelected(targetSession);
-            }}
-          >
-            <Edit3 size={13} /> Edit
-          </button>
-        ) : undefined}
+        renderAction={editable ? row => {
+          const targetSession = attendance ? list(data, "class_sessions").find(s => s.id === row.session_id) ?? null : row;
+          const sessionId = attendance ? String(row.session_id ?? "") : String(row.id ?? "");
+          const sessionDate = String(targetSession?.date ?? row.date ?? "");
+          return (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
+                onClick={() => {
+                  setSelected(targetSession);
+                }}
+              >
+                <Edit3 size={13} /> Edit
+              </button>
+              <button
+                type="button"
+                className="button button-danger button-sm"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "4px 9px",
+                  fontSize: ".8rem",
+                  borderRadius: 6,
+                  color: "#dc2626",
+                  border: "1px solid #fecaca",
+                  background: "#fff5f5",
+                  cursor: "pointer"
+                }}
+                onClick={() => {
+                  setDeleteTarget({
+                    id: sessionId || String(row.id),
+                    module: "class-sessions",
+                    label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
+                  });
+                }}
+              >
+                <Trash2 size={13} /> Delete
+              </button>
+            </div>
+          );
+        } : undefined}
       />
+
+      {deleteTarget && (
+        <Modal
+          title="Delete Attendance Record"
+          close={() => !deleteBusy && setDeleteTarget(null)}
+          style={{ maxWidth: 480 }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px", background: "#fef2f2", border: "1px solid #fee2e2", borderRadius: 8 }}>
+              <AlertCircle size={22} style={{ color: "#dc2626", flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: ".92rem", color: "#991b1b" }}>
+                  Confirm Deletion
+                </p>
+                <p style={{ margin: "4px 0 0 0", fontSize: ".84rem", color: "#7f1d1d", lineHeight: 1.5 }}>
+                  Are you sure you want to delete the attendance record for <strong>{deleteTarget.label}</strong>?
+                  This will permanently remove all student attendance marks, attentiveness ratings, and topic coverage for this session.
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleteBusy}
+                style={{ padding: "8px 18px", borderRadius: 6, fontSize: ".86rem" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleteBusy}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 20px",
+                  borderRadius: 6,
+                  fontWeight: 600,
+                  fontSize: ".86rem",
+                  background: "#dc2626",
+                  color: "#ffffff",
+                  border: "none",
+                  cursor: deleteBusy ? "not-allowed" : "pointer"
+                }}
+              >
+                <Trash2 size={14} /> {deleteBusy ? "Deleting..." : "Delete Record"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {selected && (
         <Modal

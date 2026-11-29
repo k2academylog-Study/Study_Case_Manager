@@ -268,10 +268,49 @@ export async function POST(request: Request) {
       return error ? databaseError(error) : NextResponse.json({ count: cmd.rows.length });
     }
     if (cmd.operation === "delete") {
-      if (!admin) return fail("This operation requires administrator approval.", 403);
+      const isAttendanceDelete = cmd.module === "class-sessions" || cmd.module === "attendance";
+      if (!admin && !isAttendanceDelete) return fail("This operation requires administrator approval.", 403);
       const module = modules[cmd.module];
       if (!module) return fail("Invalid module.", 400);
       const service = serviceDb();
+
+      if (cmd.module === "class-sessions") {
+        if (!admin && user.staff_id) {
+          const { data: sessionData } = await service
+            .from("class_sessions")
+            .select("id, staff_assignment_id, institution_id")
+            .eq("id", cmd.id)
+            .eq("institution_id", institution_id)
+            .maybeSingle();
+
+          if (!sessionData) return fail("Session record not found.", 404);
+
+          if (sessionData.staff_assignment_id) {
+            const { data: asgn } = await service
+              .from("staff_assignments")
+              .select("staff_id")
+              .eq("id", sessionData.staff_assignment_id)
+              .maybeSingle();
+            if (asgn && asgn.staff_id && asgn.staff_id !== user.staff_id) {
+              return fail("You can only delete attendance sessions you conducted.", 403);
+            }
+          }
+        }
+
+        // Cascade delete all child attendance and topic records
+        await service.from("attendance_records").delete().eq("session_id", cmd.id);
+        await service.from("student_observations").delete().eq("session_id", cmd.id);
+        await service.from("session_topics").delete().eq("session_id", cmd.id);
+        await service.from("session_subtopics").delete().eq("session_id", cmd.id);
+        const { error } = await service.from("class_sessions").delete().eq("id", cmd.id).eq("institution_id", institution_id);
+        return error ? databaseError(error) : NextResponse.json({ deleted: true });
+      }
+
+      if (cmd.module === "attendance") {
+        const { error } = await service.from("attendance_records").delete().eq("id", cmd.id);
+        return error ? databaseError(error) : NextResponse.json({ deleted: true });
+      }
+
       if (cmd.module === "chapters") {
         const { data: topics } = await service.from("topics").select("id").eq("chapter_id", cmd.id).eq("institution_id", institution_id);
         if (topics && topics.length > 0) {
