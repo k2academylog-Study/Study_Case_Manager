@@ -1906,7 +1906,9 @@ export function SessionsPage({
   staffId?: string | null;
   userName?: string;
 }) {
-  const [selected, setSelected] = useState<Item | true | null>(create && editable ? true : null);
+  const isAdmin = role === "admin";
+  const canEdit = editable && !(attendance && isAdmin);
+  const [selected, setSelected] = useState<Item | true | null>(create && canEdit ? true : null);
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance"; label: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -2192,7 +2194,7 @@ export function SessionsPage({
             : "Teaching sessions with conducted time, duration, and student attendance."
         }
       >
-        {editable && (
+        {canEdit && (
           <button className="button button-primary" onClick={() => setSelected(true)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <ClipboardCheck size={16} />
             {attendance ? "Mark attendance" : "Record session"}
@@ -2644,45 +2646,45 @@ export function SessionsPage({
                                   <Eye size={13} style={{ color: "#4f46e5" }} /> View Roster
                                 </button>
 
-                                {editable && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="button button-secondary button-sm"
-                                      style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: ".78rem", borderRadius: 6 }}
-                                      onClick={() => setSelected(item.session)}
-                                      title="Edit session attendance"
-                                    >
-                                      <Edit3 size={13} /> Edit
-                                    </button>
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    className="button button-secondary button-sm"
+                                    style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: ".78rem", borderRadius: 6 }}
+                                    onClick={() => setSelected(item.session)}
+                                    title="Edit session attendance"
+                                  >
+                                    <Edit3 size={13} /> Edit
+                                  </button>
+                                )}
 
-                                    <button
-                                      type="button"
-                                      className="button button-danger button-sm"
-                                      style={{
-                                        display: "inline-flex",
-                                        alignItems: "center",
-                                        gap: 3,
-                                        padding: "4px 8px",
-                                        fontSize: ".78rem",
-                                        borderRadius: 6,
-                                        color: "#dc2626",
-                                        border: "1px solid #fecaca",
-                                        background: "#fff5f5",
-                                        cursor: "pointer"
-                                      }}
-                                      onClick={() => {
-                                        setDeleteTarget({
-                                          id: item.id,
-                                          module: "class-sessions",
-                                          label: `${item.className} · ${item.batchName} on ${formatDateDisplay(item.date)}`
-                                        });
-                                      }}
-                                      title="Delete attendance session"
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </>
+                                {editable && (
+                                  <button
+                                    type="button"
+                                    className="button button-danger button-sm"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 3,
+                                      padding: "4px 8px",
+                                      fontSize: ".78rem",
+                                      borderRadius: 6,
+                                      color: "#dc2626",
+                                      border: "1px solid #fecaca",
+                                      background: "#fff5f5",
+                                      cursor: "pointer"
+                                    }}
+                                    onClick={() => {
+                                      setDeleteTarget({
+                                        id: item.id,
+                                        module: "class-sessions",
+                                        label: `${item.className} · ${item.batchName} on ${formatDateDisplay(item.date)}`
+                                      });
+                                    }}
+                                    title="Delete attendance session"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
                                 )}
                               </div>
                             </td>
@@ -2743,14 +2745,16 @@ export function SessionsPage({
             const sessionDate = String(targetSession?.date ?? "");
             return (
               <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <button
-                  type="button"
-                  className="button button-secondary button-sm"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
-                  onClick={() => setSelected(targetSession)}
-                >
-                  <Edit3 size={13} /> Edit
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="button button-secondary button-sm"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
+                    onClick={() => setSelected(targetSession)}
+                  >
+                    <Edit3 size={13} /> Edit
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button button-danger button-sm"
@@ -2937,7 +2941,7 @@ export function SessionsPage({
 
             {/* Modal Actions */}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
-              {editable && (
+              {canEdit && (
                 <button
                   type="button"
                   className="button button-secondary"
