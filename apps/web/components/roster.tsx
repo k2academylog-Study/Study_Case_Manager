@@ -2713,8 +2713,8 @@ export function ClassSessionAssignmentEditor({
 
       const assignmentValues = {
         title: title.trim(),
-        staff_assignment_id: targetAsgn.id,
-        assigned_on: assignedDate,
+        staff_assignment_id: entry?.staff_assignment_id ? String(entry.staff_assignment_id) : targetAsgn.id,
+        assigned_on: entry?.assigned_on ? String(entry.assigned_on).slice(0, 10) : assignedDate,
         due_on: submissionDate,
         max_marks: maxMarks ? Number(maxMarks) : null,
         description: instructions.trim() ? `[${kindLabel}] ${instructions.trim()}` : `[${kindLabel}] Class session assignment`,

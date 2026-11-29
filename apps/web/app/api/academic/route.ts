@@ -5,12 +5,13 @@ import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/su
 import { sendStaffInviteEmail } from "@/lib/email";
 
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
-function databaseError(error: { code?: string; message?: string }) {
+function databaseError(error: { code?: string; message?: string; details?: string; hint?: string }) {
+  console.error("[api/academic databaseError]:", error);
   if (error.code === "P0001") return fail(error.message ?? "The change failed validation.");
   if (error.code === "23505") return fail("A matching record already exists.", 409);
   if (error.code === "23514") return fail("A value failed the academic validation rules.");
   if (error.code === "42501" || error.code === "23503") return fail("The selected record is unavailable.", 403);
-  return fail("The database could not save this change.", 500);
+  return fail(error.message || "The database could not save this change.", 500);
 }
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
