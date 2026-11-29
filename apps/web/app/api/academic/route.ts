@@ -86,56 +86,98 @@ export async function POST(request: Request) {
       return error ? databaseError(error) : NextResponse.json({ count: rows.length });
     }
     if (cmd.operation === "session") {
-      let assignmentId = cmd.session.staff_assignment_id;
-      const batchId = (cmd.session as {batch_id?:string}).batch_id;
-      const subjectId = (cmd.session as {subject_id?:string}).subject_id;
+      let assignmentId = cmd.session.staff_assignment_id ? String(cmd.session.staff_assignment_id) : null;
+      const batchId = (cmd.session as {batch_id?:string}).batch_id ? String((cmd.session as {batch_id?:string}).batch_id) : null;
+      const rawSubject = (cmd.session as {subject_id?:string}).subject_id ? String((cmd.session as {subject_id?:string}).subject_id).trim() : null;
       const userStaffId = (user as {staff_id?:string|null}).staff_id ?? null;
       const isAdmin = user.role === "admin";
+      const targetStaffId = (isAdmin && (cmd.session as {staff_id?:string}).staff_id)
+        ? String((cmd.session as {staff_id?:string}).staff_id)
+        : userStaffId;
       const service = serviceDb();
 
-      // If user is staff and assignmentId was provided, verify it belongs to this staff member (required by can_teach)
-      if (assignmentId && userStaffId) {
+      // Resolve subject ID if provided (support UUID, custom name, or "name:..." prefix)
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      let resolvedSubjectId: string | null = null;
+      if (rawSubject) {
+        if (uuidRegex.test(rawSubject)) {
+          const { data: sub } = await service.from("subjects")
+            .select("id")
+            .eq("institution_id", institution_id)
+            .eq("id", rawSubject)
+            .maybeSingle();
+          if (sub?.id) resolvedSubjectId = sub.id;
+        }
+        if (!resolvedSubjectId) {
+          const cleanName = rawSubject.replace(/^name:/i, "").trim();
+          if (cleanName) {
+            const { data: matchedSub } = await service.from("subjects")
+              .select("id")
+              .eq("institution_id", institution_id)
+              .ilike("name", cleanName)
+              .maybeSingle();
+            if (matchedSub?.id) {
+              resolvedSubjectId = matchedSub.id;
+            } else {
+              const { data: newSub } = await service.from("subjects").insert({
+                institution_id,
+                name: cleanName,
+                description: `${cleanName} subject`
+              }).select("id").maybeSingle();
+              if (newSub?.id) resolvedSubjectId = newSub.id;
+            }
+          }
+        }
+      }
+
+      // If assignmentId was provided, verify it matches target staff, batch, and resolved subject
+      if (assignmentId) {
         const { data: chk } = await service.from("staff_assignments")
-          .select("id")
+          .select("id, staff_id, subject_id, batch_id")
           .eq("id", assignmentId)
           .eq("institution_id", institution_id)
-          .eq("staff_id", userStaffId)
           .maybeSingle();
-        if (!chk) assignmentId = null; // Re-resolve for current staff member
+        if (
+          !chk ||
+          (targetStaffId && chk.staff_id !== targetStaffId) ||
+          (resolvedSubjectId && chk.subject_id !== resolvedSubjectId) ||
+          (batchId && chk.batch_id !== batchId)
+        ) {
+          assignmentId = null; // Re-resolve so assignment matches the selected teacher, subject, and batch
+        }
       }
 
       // If assignmentId is not resolved yet, locate or auto-provision an assignment for this batch
       if (!assignmentId && batchId) {
-        // Step 1: Search for an existing active assignment for this batch
-        // Priority 1: If staff is logged in, find an assignment matching this staff member and batch
-        if (userStaffId) {
+        // Step 1: Search for an existing active assignment for this teacher, batch, and subject
+        if (targetStaffId) {
           let query = service.from("staff_assignments")
             .select("id")
             .eq("institution_id", institution_id)
             .eq("batch_id", batchId)
-            .eq("staff_id", userStaffId)
+            .eq("staff_id", targetStaffId)
             .eq("active", true);
-          if (subjectId) query = query.eq("subject_id", subjectId);
+          if (resolvedSubjectId) query = query.eq("subject_id", resolvedSubjectId);
           const { data: staffAsgns } = await query.limit(1);
           if (staffAsgns?.[0]?.id) assignmentId = staffAsgns[0].id;
         }
 
-        // Priority 2: If admin is logged in, admin can teach any assignment in this institution
+        // Step 2: If admin is recording and not found yet, check any assignment for this batch
         if (!assignmentId && isAdmin) {
           let query = service.from("staff_assignments")
             .select("id")
             .eq("institution_id", institution_id)
             .eq("batch_id", batchId)
             .eq("active", true);
-          if (subjectId) query = query.eq("subject_id", subjectId);
+          if (resolvedSubjectId) query = query.eq("subject_id", resolvedSubjectId);
           const { data: anyAsgns } = await query.limit(1);
           if (anyAsgns?.[0]?.id) assignmentId = anyAsgns[0].id;
         }
 
-        // Step 2: If no suitable assignment exists, automatically provision one
+        // Step 3: If no suitable assignment exists, automatically provision one
         if (!assignmentId) {
           // Resolve or auto-create a subject
-          let subId = subjectId;
+          let subId = resolvedSubjectId;
           if (!subId) {
             const { data: existingSubs } = await service.from("subjects")
               .select("id")
@@ -144,52 +186,48 @@ export async function POST(request: Request) {
             if (existingSubs?.[0]?.id) {
               subId = existingSubs[0].id;
             } else {
-              // Create default "General" subject if institution has no subjects yet
               const { data: newSub } = await service.from("subjects").insert({
                 institution_id,
                 name: "General",
                 description: "General academic subjects"
               }).select("id").maybeSingle();
-              subId = newSub?.id;
+              subId = newSub?.id ?? null;
             }
           }
 
           // Resolve or auto-create a staff record
-          let targetStaffId = userStaffId;
-          if (!targetStaffId) {
-            // Admin is recording: pick an active staff member in the institution
+          let finalStaffId = targetStaffId;
+          if (!finalStaffId) {
             const { data: existingStaff } = await service.from("staff")
               .select("id")
               .eq("institution_id", institution_id)
               .eq("active", true)
               .limit(1);
             if (existingStaff?.[0]?.id) {
-              targetStaffId = existingStaff[0].id;
+              finalStaffId = existingStaff[0].id;
             } else {
-              // Create an Administrator staff record if none exists
               const { data: newStaff } = await service.from("staff").insert({
                 institution_id,
                 name: user.display_name || "Administrator",
                 employment_status: "employed",
                 active: true
               }).select("id").maybeSingle();
-              targetStaffId = newStaff?.id ?? null;
+              finalStaffId = newStaff?.id ?? null;
             }
           }
 
-          if (subId && targetStaffId) {
+          if (subId && finalStaffId) {
             const { data: created } = await service.from("staff_assignments").insert({
               institution_id,
               batch_id: batchId,
               subject_id: subId,
-              staff_id: targetStaffId,
+              staff_id: finalStaffId,
               active: true
             }).select("id").maybeSingle();
 
             if (created?.id) {
               assignmentId = created.id;
             } else {
-              // In case assignment was concurrently created, fetch it
               const { data: fallback } = await service.from("staff_assignments")
                 .select("id")
                 .eq("institution_id", institution_id)
@@ -205,6 +243,7 @@ export async function POST(request: Request) {
       const sessionPayload = {
         ...cmd.session,
         staff_assignment_id: assignmentId,
+        subject_id: resolvedSubjectId || cmd.session.subject_id || null,
         duration_minutes: cmd.session.duration_minutes || 45
       };
       const { data, error } = await client.rpc("record_class_session", {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen } from "lucide-react";
-import { label, list, rowName, type Data, type Item } from "@/lib/catalog";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User } from "lucide-react";
+import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import { dateKey } from "@/lib/metrics";
 import { readSpreadsheet } from "@/lib/spreadsheet";
@@ -30,22 +30,242 @@ function addMinutesToTime(time24: string, mins: number) {
   return `${String(newH).padStart(2, "0")}:${String(newM).padStart(2, "0")}`;
 }
 
-export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;run:RunCommand;close:()=>void}){
-  const timezone=String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata");
-  const todaysDate=dateKey(new Date(),timezone);
+export function AttendanceEditor({
+  data,
+  entry,
+  run,
+  close,
+  role = "staff",
+  staffId = null,
+  userName = ""
+}: {
+  data: Data;
+  entry?: Item;
+  run: RunCommand;
+  close: () => void;
+  role?: Role;
+  staffId?: string | null;
+  userName?: string;
+}) {
+  const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+  const todaysDate = dateKey(new Date(), timezone);
+  const isAdmin = role === "admin";
+  const allStaff = useMemo(() => list(data, "staff").filter(s => s.active !== false), [data]);
 
-  const initialAssignmentId=String(entry?.staff_assignment_id??"");
-  const initialAssignment=list(data,"staff_assignments").find(a=>a.id===initialAssignmentId);
-  const initialBatchId=String(entry?.batch_id??initialAssignment?.batch_id??"");
-  const initialBatch=list(data,"batches").find(b=>b.id===initialBatchId);
-  const initialClassId=String(initialBatch?.class_id??list(data,"classes")[0]?.id??"");
-  const initialSubjectId=String(initialAssignment?.subject_id??list(data,"subjects")[0]?.id??"");
+  // Initial staff assignment and teacher
+  const initialAssignmentId = String(entry?.staff_assignment_id ?? "");
+  const initialAssignment = useMemo(() => list(data, "staff_assignments").find(a => a.id === initialAssignmentId), [data, initialAssignmentId]);
+  const initialTeacherId = useMemo(() => {
+    if (initialAssignment?.staff_id) return String(initialAssignment.staff_id);
+    if (staffId) return staffId;
+    return allStaff[0]?.id ?? "";
+  }, [initialAssignment, staffId, allStaff]);
 
-  const [selectedClass,setSelectedClass]=useState(initialClassId);
-  const [selectedBatch,setSelectedBatch]=useState(initialBatchId);
-  const [selectedSubject,setSelectedSubject]=useState(initialSubjectId);
-  const [day,setDay]=useState(String(entry?.date??todaysDate));
-  const [duration,setDuration]=useState<number>(Number(entry?.duration_minutes??45));
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(initialTeacherId);
+  const currentStaff = useMemo(() => {
+    return allStaff.find(s => s.id === selectedStaffId) ?? (staffId ? allStaff.find(s => s.id === staffId) : allStaff[0]);
+  }, [allStaff, selectedStaffId, staffId]);
+
+  // Subjects handled by the current staff member (from staff.handled_subjects and staff_assignments)
+  const handledSubjects = useMemo(() => {
+    const catalogSubjects = list(data, "subjects");
+    const assignments = currentStaff
+      ? list(data, "staff_assignments").filter(a => a.staff_id === currentStaff.id && a.active !== false)
+      : [];
+
+    const handledRaw = String(currentStaff?.handled_subjects ?? "");
+    const handledNames = handledRaw.split(",").map(s => s.trim()).filter(Boolean);
+    const assignedSubIds = new Set(assignments.map(a => a.subject_id).filter(Boolean));
+
+    const listResult: { id: string; name: string }[] = [];
+    const seen = new Set<string>();
+
+    for (const sub of catalogSubjects) {
+      const name = String(sub.name ?? "").trim();
+      if (!name) continue;
+      const isHandled = handledNames.some(h => h.toLowerCase() === name.toLowerCase());
+      const isAssigned = assignedSubIds.has(sub.id);
+      if (isHandled || isAssigned) {
+        if (!seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          listResult.push({ id: sub.id, name });
+        }
+      }
+    }
+
+    for (const hName of handledNames) {
+      if (!seen.has(hName.toLowerCase())) {
+        seen.add(hName.toLowerCase());
+        const matchedCat = catalogSubjects.find(s => String(s.name ?? "").trim().toLowerCase() === hName.toLowerCase());
+        listResult.push({ id: matchedCat?.id ?? ("name:" + hName), name: hName });
+      }
+    }
+
+    if (listResult.length === 0) {
+      for (const sub of catalogSubjects) {
+        const name = String(sub.name ?? "").trim();
+        if (name && !seen.has(name.toLowerCase())) {
+          seen.add(name.toLowerCase());
+          listResult.push({ id: sub.id, name });
+        }
+      }
+    }
+
+    return listResult;
+  }, [currentStaff, data]);
+
+  // Other catalog subjects outside allocated list
+  const otherSubjects = useMemo(() => {
+    const handledNames = new Set(handledSubjects.map(s => s.name.toLowerCase()));
+    return list(data, "subjects")
+      .filter(s => s.name && !handledNames.has(String(s.name).toLowerCase()))
+      .map(s => ({ id: s.id, name: String(s.name) }));
+  }, [handledSubjects, data]);
+
+  const initialSubjectId = useMemo(() => {
+    if (entry?.subject_id) return String(entry.subject_id);
+    if (initialAssignment?.subject_id) return String(initialAssignment.subject_id);
+    return handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "";
+  }, [entry, initialAssignment, handledSubjects, data]);
+
+  const [selectedSubject, setSelectedSubject] = useState(initialSubjectId);
+
+  useEffect(() => {
+    if (handledSubjects.length > 0) {
+      const isValid = handledSubjects.some(s => s.id === selectedSubject) || otherSubjects.some(s => s.id === selectedSubject);
+      if (!isValid) {
+        setSelectedSubject(handledSubjects[0].id);
+      }
+    }
+  }, [handledSubjects, otherSubjects, selectedSubject]);
+
+  // Active assignments for this teacher and subject to cascade to respective classes and batches
+  const selectedSubjectObj = useMemo(() => {
+    return handledSubjects.find(s => s.id === selectedSubject) || list(data, "subjects").find(s => s.id === selectedSubject);
+  }, [handledSubjects, selectedSubject, data]);
+
+  const teacherAssignmentsForSubject = useMemo(() => {
+    if (!currentStaff) return [];
+    return list(data, "staff_assignments").filter(a => {
+      if (a.staff_id !== currentStaff.id || a.active === false) return false;
+      if (!selectedSubject) return true;
+      if (a.subject_id === selectedSubject) return true;
+      const subName = list(data, "subjects").find(s => s.id === a.subject_id)?.name;
+      return subName && selectedSubjectObj?.name && String(subName).toLowerCase() === String(selectedSubjectObj.name).toLowerCase();
+    });
+  }, [currentStaff, selectedSubject, selectedSubjectObj, data]);
+
+  const assignedBatchIds = useMemo(() => {
+    return new Set(teacherAssignmentsForSubject.map(a => a.batch_id).filter(Boolean));
+  }, [teacherAssignmentsForSubject]);
+
+  const assignedClassIds = useMemo(() => {
+    const allBatches = list(data, "batches");
+    return new Set(
+      allBatches.filter(b => assignedBatchIds.has(b.id)).map(b => b.class_id).filter(Boolean)
+    );
+  }, [assignedBatchIds, data]);
+
+  const initialBatchId = String(entry?.batch_id ?? initialAssignment?.batch_id ?? "");
+  const initialBatch = list(data, "batches").find(b => b.id === initialBatchId);
+  const initialClassId = String(initialBatch?.class_id ?? list(data, "classes")[0]?.id ?? "");
+
+  const [selectedClass, setSelectedClass] = useState(initialClassId);
+  const [selectedBatch, setSelectedBatch] = useState(initialBatchId);
+  const [day, setDay] = useState(String(entry?.date ?? todaysDate));
+  const [duration, setDuration] = useState<number>(Number(entry?.duration_minutes ?? 45));
+
+  // Handler when subject is switched -> auto-select respective class and batch
+  const handleSubjectChange = (newSubjectId: string) => {
+    setSelectedSubject(newSubjectId);
+
+    const newSubObj = handledSubjects.find(s => s.id === newSubjectId) || list(data, "subjects").find(s => s.id === newSubjectId);
+    const subAsgns = currentStaff ? list(data, "staff_assignments").filter(a => {
+      if (a.staff_id !== currentStaff.id || a.active === false) return false;
+      if (!newSubjectId) return true;
+      if (a.subject_id === newSubjectId) return true;
+      const subName = list(data, "subjects").find(s => s.id === a.subject_id)?.name;
+      return subName && newSubObj?.name && String(subName).toLowerCase() === String(newSubObj.name).toLowerCase();
+    }) : [];
+
+    const newAssignedBatchIds = new Set(subAsgns.map(a => a.batch_id).filter(Boolean));
+    const newAssignedClassIds = new Set(list(data, "batches").filter(b => newAssignedBatchIds.has(b.id)).map(b => b.class_id).filter(Boolean));
+
+    if (newAssignedClassIds.size > 0) {
+      if (!newAssignedClassIds.has(selectedClass)) {
+        const firstAssignedClass = list(data, "classes").find(c => newAssignedClassIds.has(c.id))?.id;
+        if (firstAssignedClass) {
+          setSelectedClass(firstAssignedClass);
+          const firstAssignedBatch = list(data, "batches").find(b => b.class_id === firstAssignedClass && newAssignedBatchIds.has(b.id))?.id
+            ?? list(data, "batches").find(b => b.class_id === firstAssignedClass)?.id;
+          if (firstAssignedBatch) {
+            setSelectedBatch(firstAssignedBatch);
+          }
+        }
+      } else {
+        const batchesOfClass = list(data, "batches").filter(b => b.class_id === selectedClass);
+        const assignedBatchInClass = batchesOfClass.find(b => newAssignedBatchIds.has(b.id))?.id;
+        if (assignedBatchInClass && !newAssignedBatchIds.has(selectedBatch)) {
+          setSelectedBatch(assignedBatchInClass);
+        }
+      }
+    }
+  };
+
+  // Handler when admin switches staff member
+  const handleStaffChange = (newStaffId: string) => {
+    setSelectedStaffId(newStaffId);
+    const newStaff = allStaff.find(s => s.id === newStaffId);
+    const newStaffRaw = String(newStaff?.handled_subjects ?? "");
+    const newStaffHandled = newStaffRaw.split(",").map(s => s.trim()).filter(Boolean);
+    const catalogSubjects = list(data, "subjects");
+    const matched = catalogSubjects.find(s => newStaffHandled.some(h => h.toLowerCase() === String(s.name).toLowerCase()));
+    if (matched) {
+      handleSubjectChange(matched.id);
+    } else if (newStaffHandled.length > 0) {
+      handleSubjectChange("name:" + newStaffHandled[0]);
+    }
+  };
+
+  // Sorted classes (assigned classes for this subject appear first)
+  const sortedClasses = useMemo(() => {
+    const allClasses = list(data, "classes");
+    if (assignedClassIds.size === 0) return allClasses;
+    return [...allClasses].sort((a, b) => {
+      const aAssigned = assignedClassIds.has(a.id);
+      const bAssigned = assignedClassIds.has(b.id);
+      if (aAssigned && !bAssigned) return -1;
+      if (!aAssigned && bAssigned) return 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [assignedClassIds, data]);
+
+  const classBatches = list(data, "batches").filter(b => !selectedClass || b.class_id === selectedClass);
+
+  // Sorted batches (assigned batches for this subject appear first)
+  const sortedBatches = useMemo(() => {
+    if (assignedBatchIds.size === 0) return classBatches;
+    return [...classBatches].sort((a, b) => {
+      const aAssigned = assignedBatchIds.has(a.id);
+      const bAssigned = assignedBatchIds.has(b.id);
+      if (aAssigned && !bAssigned) return -1;
+      if (!aAssigned && bAssigned) return 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [classBatches, assignedBatchIds]);
+
+  // Initial selection of assigned class if not set
+  useEffect(() => {
+    if (!entry && assignedClassIds.size > 0 && (!selectedClass || !assignedClassIds.has(selectedClass))) {
+      const firstClass = sortedClasses.find(c => assignedClassIds.has(c.id))?.id;
+      if (firstClass) {
+        setSelectedClass(firstClass);
+        const firstBatch = list(data, "batches").find(b => b.class_id === firstClass && assignedBatchIds.has(b.id))?.id
+          ?? list(data, "batches").find(b => b.class_id === firstClass)?.id;
+        if (firstBatch) setSelectedBatch(firstBatch);
+      }
+    }
+  }, [entry, assignedClassIds, assignedBatchIds]);
   
   const extractTime=(datetimeStr:unknown)=>{
     if(!datetimeStr)return "";
@@ -68,8 +288,6 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
   const [query,setQuery]=useState("");
   const [request]=useState(String(entry?.request_id??crypto.randomUUID()));
 
-  const classBatches=list(data,"batches").filter(b=>!selectedClass||b.class_id===selectedClass);
-
   useEffect(()=>{
     if(selectedClass){
       const valid=classBatches.some(b=>b.id===selectedBatch);
@@ -77,7 +295,7 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
         setSelectedBatch(classBatches[0]?.id??"");
       }
     }
-  },[selectedClass]);
+  },[selectedClass, classBatches, selectedBatch]);
 
   // Keep end time in sync when duration or start time changes
   const handleDurationChange=(newDuration:number)=>{
@@ -278,7 +496,7 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
     setBusy(true);
     try{
       const assignment=list(data,"staff_assignments").find(
-        a=>a.batch_id===selectedBatch&&(!selectedSubject||a.subject_id===selectedSubject)
+        a=>(!currentStaff||a.staff_id===currentStaff.id)&&a.batch_id===selectedBatch&&(!selectedSubject||a.subject_id===selectedSubject)
       );
 
       const targetAssignmentId = existingSessionForBatchDay?.staff_assignment_id
@@ -295,6 +513,7 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
           staff_assignment_id:targetAssignmentId,
           batch_id:selectedBatch,
           subject_id:selectedSubject||null,
+          staff_id:currentStaff?.id||staffId||null,
           date:day,
           duration_minutes:duration,
           actual_start,
@@ -330,30 +549,115 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
 
   return (
     <div className="attendance-card" style={{display:"flex",flexDirection:"column",gap:16,background:"#fff",borderRadius:12}}>
-      {/* Top Filter Bar (matching Image 2) */}
+      {/* Top Filter Bar (matching Image 2 with Allocated Subject & Cascade) */}
       <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,padding:"14px 16px",background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10}}>
-        {/* Class selector */}
+        {/* If Admin: Staff selector */}
+        {isAdmin && allStaff.length > 0 && (
+          <div style={{display:"flex",alignItems:"center",gap:6}}>
+            <User size={15} style={{color:"#4f46e5"}}/>
+            <span style={{fontSize:".85rem",fontWeight:600,color:"#475569"}}>Teacher:</span>
+            <select
+              value={selectedStaffId}
+              onChange={e => handleStaffChange(e.target.value)}
+              style={{height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontWeight:600,fontSize:".88rem",color:"#0f172a",cursor:"pointer"}}
+            >
+              {allStaff.map(s => (
+                <option key={s.id} value={s.id}>
+                  {String(s.name)} {s.handled_subjects ? `(${s.handled_subjects})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Allocated Subject Display / Selector */}
+        <div style={{display:"flex",alignItems:"center",gap:6}}>
+          <BookOpen size={16} style={{color:"#7c3aed"}}/>
+          <span style={{fontSize:".85rem",fontWeight:600,color:"#475569"}}>Subject:</span>
+          {handledSubjects.length > 1 ? (
+            <select
+              value={selectedSubject}
+              onChange={e => handleSubjectChange(e.target.value)}
+              style={{
+                height:38,
+                padding:"0 14px",
+                borderRadius:8,
+                border:"2px solid #7c3aed",
+                background:"#f5f3ff",
+                fontWeight:700,
+                fontSize:".9rem",
+                color:"#5b21b6",
+                minWidth:160,
+                cursor:"pointer"
+              }}
+            >
+              <option value="">Select Subject ({handledSubjects.length} allocated)</option>
+              {handledSubjects.map(s => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+              {otherSubjects.length > 0 && (
+                <optgroup label="Other subjects">
+                  {otherSubjects.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          ) : handledSubjects.length === 1 ? (
+            <div style={{display:"inline-flex",alignItems:"center",gap:6,height:38,padding:"0 14px",borderRadius:8,border:"1.5px solid #7c3aed",background:"#f5f3ff",fontWeight:700,fontSize:".9rem",color:"#5b21b6"}}>
+              <span>{handledSubjects[0].name}</span>
+              <span style={{fontSize:".75rem",padding:"2px 7px",background:"#ede9fe",borderRadius:4,color:"#6d28d9",fontWeight:600}}>Allocated</span>
+            </div>
+          ) : (
+            <select
+              value={selectedSubject}
+              onChange={e => handleSubjectChange(e.target.value)}
+              style={{height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontSize:".88rem",fontWeight:600,color:"#334155"}}
+            >
+              <option value="">Select Subject</option>
+              {list(data,"subjects").map(s => (
+                <option key={s.id} value={s.id}>{String(s.name)}</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* Respective Class selector */}
         <div style={{display:"flex",alignItems:"center",gap:6}}>
           <select
             value={selectedClass}
-            onChange={e=>setSelectedClass(e.target.value)}
-            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:130,cursor:"pointer"}}
+            onChange={e => setSelectedClass(e.target.value)}
+            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:140,cursor:"pointer"}}
           >
             <option value="">Select Class</option>
-            {list(data,"classes").map(c=><option key={c.id} value={c.id}>{String(c.name)}</option>)}
+            {sortedClasses.map(c => {
+              const isAssigned = assignedClassIds.has(c.id);
+              return (
+                <option key={c.id} value={c.id}>
+                  {isAssigned ? `★ ${c.name} (Assigned)` : String(c.name)}
+                </option>
+              );
+            })}
           </select>
         </div>
 
-        {/* Batch selector */}
+        {/* Respective Batch selector */}
         <div style={{display:"flex",alignItems:"center",gap:6}}>
           <select
             value={selectedBatch}
-            onChange={e=>setSelectedBatch(e.target.value)}
+            onChange={e => setSelectedBatch(e.target.value)}
             disabled={!selectedClass}
-            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:selectedClass?"#fff":"#f1f5f9",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:130,cursor:selectedClass?"pointer":"not-allowed"}}
+            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:selectedClass?"#fff":"#f1f5f9",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:140,cursor:selectedClass?"pointer":"not-allowed"}}
           >
-            <option value="">{selectedClass?"Select Batch":"Select Class first"}</option>
-            {classBatches.map(b=><option key={b.id} value={b.id}>{String(b.name)}</option>)}
+            <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
+            {sortedBatches.map(b => {
+              const isAssigned = assignedBatchIds.has(b.id);
+              return (
+                <option key={b.id} value={b.id}>
+                  {isAssigned ? `★ Batch ${b.name} (Assigned)` : `Batch ${b.name}`}
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -369,20 +673,6 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
             style={{border:"none",outline:"none",fontSize:".88rem",fontWeight:600,color:"#0f172a",background:"transparent",cursor:"pointer"}}
           />
         </div>
-
-        {/* Optional Subject */}
-        {list(data,"subjects").length>0&&(
-          <div style={{display:"flex",alignItems:"center",gap:6}}>
-            <select
-              value={selectedSubject}
-              onChange={e=>setSelectedSubject(e.target.value)}
-              style={{height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontSize:".85rem",color:"#334155"}}
-            >
-              <option value="">Subject: All / General</option>
-              {list(data,"subjects").map(s=><option key={s.id} value={s.id}>{String(s.name)}</option>)}
-            </select>
-          </div>
-        )}
       </div>
 
       {/* Teaching Duration & Time Row (Conducted Minutes) */}
@@ -764,7 +1054,25 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
 
 export const SessionEditor = AttendanceEditor;
 
-export function SessionsPage({data,attendance,run,create,editable=true}:{data:Data;attendance:boolean;run:RunCommand;create:boolean;editable?:boolean}){
+export function SessionsPage({
+  data,
+  attendance,
+  run,
+  create,
+  editable = true,
+  role = "staff",
+  staffId = null,
+  userName = ""
+}: {
+  data: Data;
+  attendance: boolean;
+  run: RunCommand;
+  create: boolean;
+  editable?: boolean;
+  role?: Role;
+  staffId?: string | null;
+  userName?: string;
+}) {
   const [selected,setSelected]=useState<Item|true|null>(create&&editable?true:null);
   const [notice,setNotice]=useState("");
   const entries=list(data,attendance?"attendance_records":"class_sessions").filter(row=>!attendance||list(data,"class_sessions").some(s=>s.id===row.session_id&&s.status==="completed"));
@@ -809,6 +1117,9 @@ export function SessionsPage({data,attendance,run,create,editable=true}:{data:Da
             entry={selected===true?undefined:selected}
             run={run}
             close={()=>setSelected(null)}
+            role={role}
+            staffId={staffId}
+            userName={userName}
           />
         </Modal>
       )}

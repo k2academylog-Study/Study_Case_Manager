@@ -49,4 +49,34 @@ describe("workspace integrity",()=>{
     const event=data.timetable_entries[0];
     expect(()=>applyDemo(data,{operation:"save",module:"timetable",id:crypto.randomUUID(),create:true,values:event})).toThrow("conflicts");
   });
+  it("records attendance session with handled subject and attentive/submitted status",()=>{
+    const data=demoData("2026-11-27");
+    const batch=data.batches[0];
+    const student=data.students.find(s=>s.batch_id===batch.id)!;
+    const reqId=crypto.randomUUID();
+    const result=applyDemo(data,{
+      operation:"session",
+      session:{
+        request_id:reqId,
+        batch_id:batch.id,
+        subject_id:"name:Physics",
+        date:"2026-11-27",
+        duration_minutes:45,
+        status:"completed"
+      },
+      roster:[{
+        student_id:student.id,
+        status:"present",
+        attentive:true,
+        assignment_submitted:true
+      }]
+    });
+    const session=result.class_sessions.find(cs=>cs.request_id===reqId);
+    expect(session).toBeDefined();
+    const savedRec=result.attendance_records.find(r=>r.session_id===session?.id&&r.student_id===student.id);
+    expect(savedRec).toBeDefined();
+    expect(savedRec?.attentive).toBe(true);
+    expect(savedRec?.assignment_submitted).toBe(true);
+    expect(result.subjects.some(s=>s.name==="Physics")).toBe(true);
+  });
 });

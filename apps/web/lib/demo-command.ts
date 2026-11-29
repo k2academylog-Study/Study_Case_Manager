@@ -124,7 +124,19 @@ export function applyDemo(current:Data,command:Command):Data{
         entry.staff_assignment_id=found.id;
       }else{
         const newAsgnId=crypto.randomUUID();
-        const subId=(entry as {subject_id?:string}).subject_id??rows("subjects")[0]?.id??crypto.randomUUID();
+        let subId=(entry as {subject_id?:string}).subject_id;
+        if(subId && String(subId).startsWith("name:")){
+          const cleanName = String(subId).replace(/^name:/, "").trim();
+          const foundSub = rows("subjects").find(s => String(s.name).toLowerCase() === cleanName.toLowerCase());
+          if (foundSub) {
+            subId = foundSub.id;
+          } else {
+            const newSubId = crypto.randomUUID();
+            rows("subjects").push({ id: newSubId, name: cleanName });
+            subId = newSubId;
+          }
+        }
+        subId = subId ?? rows("subjects")[0]?.id ?? crypto.randomUUID();
         rows("staff_assignments").push({id:newAsgnId,batch_id:batchId,subject_id:subId,active:true});
         entry.staff_assignment_id=newAsgnId;
       }

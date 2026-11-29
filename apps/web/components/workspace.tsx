@@ -23,7 +23,7 @@ import { Empty, Notice, PageHeading } from "./ui";
 const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), { ssr: false, loading: () => <div className="skeleton" aria-label="Loading calendar" /> });
 
 type Query = { create?: string; student?: string; campaign?: string; report?: string; recipient?: string };
-export function Workspace({ role, route, demo = false, source, name, institution, online = false, query }: { role: Role; route: string; demo?: boolean; source: Data; name: string; institution: string; online?: boolean; query: Query }) {
+export function Workspace({ role, route, demo = false, source, name, institution, online = false, query, staffId }: { role: Role; route: string; demo?: boolean; source: Data; name: string; institution: string; online?: boolean; query: Query; staffId?: string | null }) {
   const base = (demo ? "/demo" : "") + "/" + role;
   const router = useRouter();
   const [local, setLocal] = useState<Data>(source);
@@ -117,7 +117,7 @@ export function Workspace({ role, route, demo = false, source, name, institution
       page = <><PageHeading title={(entry ? "Edit " : "Add ") + noun} detail={entry ? "Update the profile and enrollment or employment status." : "Create a new institutional record."}><Link className="button button-secondary" href={back}>Back</Link></PageHeading><div className="panel padded-panel"><RecordForm module={first} entry={entry} data={data} run={run} cancel={() => router.push(back)} onDone={() => router.push(base + "/" + first)} /></div></>;
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
   } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
-  else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={permitted("record_sessions")} />;
+  else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
   else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent enabled={enabled} base={base} role={role} />;
