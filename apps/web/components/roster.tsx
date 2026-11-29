@@ -281,6 +281,10 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
         a=>a.batch_id===selectedBatch&&(!selectedSubject||a.subject_id===selectedSubject)
       );
 
+      const targetAssignmentId = existingSessionForBatchDay?.staff_assignment_id
+        ? String(existingSessionForBatchDay.staff_assignment_id)
+        : (assignment?.id ?? null);
+
       const actual_start=startTime?(localTime(`${day}T${startTime}`,timezone)||null):null;
       const actual_end=endTime?(localTime(`${day}T${endTime}`,timezone)||null):null;
 
@@ -288,7 +292,7 @@ export function AttendanceEditor({data,entry,run,close}:{data:Data;entry?:Item;r
         operation:"session",
         session:{
           request_id:existingSessionForBatchDay?.request_id?String(existingSessionForBatchDay.request_id):request,
-          staff_assignment_id:assignment?.id??null,
+          staff_assignment_id:targetAssignmentId,
           batch_id:selectedBatch,
           subject_id:selectedSubject||null,
           date:day,

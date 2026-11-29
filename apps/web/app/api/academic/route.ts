@@ -87,33 +87,120 @@ export async function POST(request: Request) {
     }
     if (cmd.operation === "session") {
       let assignmentId = cmd.session.staff_assignment_id;
-      if (!assignmentId && (cmd.session as {batch_id?:string}).batch_id) {
-        const batchId = (cmd.session as {batch_id?:string}).batch_id!;
-        const subjectId = (cmd.session as {subject_id?:string}).subject_id;
-        let query = client.from("staff_assignments").select("id").eq("batch_id", batchId).eq("institution_id", institution_id);
-        if (subjectId) query = query.eq("subject_id", subjectId);
-        const { data: existing } = await query.maybeSingle();
-        if (existing?.id) {
-          assignmentId = existing.id;
-        } else {
+      const batchId = (cmd.session as {batch_id?:string}).batch_id;
+      const subjectId = (cmd.session as {subject_id?:string}).subject_id;
+      const userStaffId = (user as {staff_id?:string|null}).staff_id ?? null;
+      const isAdmin = user.role === "admin";
+      const service = serviceDb();
+
+      // If user is staff and assignmentId was provided, verify it belongs to this staff member (required by can_teach)
+      if (assignmentId && userStaffId) {
+        const { data: chk } = await service.from("staff_assignments")
+          .select("id")
+          .eq("id", assignmentId)
+          .eq("institution_id", institution_id)
+          .eq("staff_id", userStaffId)
+          .maybeSingle();
+        if (!chk) assignmentId = null; // Re-resolve for current staff member
+      }
+
+      // If assignmentId is not resolved yet, locate or auto-provision an assignment for this batch
+      if (!assignmentId && batchId) {
+        // Step 1: Search for an existing active assignment for this batch
+        // Priority 1: If staff is logged in, find an assignment matching this staff member and batch
+        if (userStaffId) {
+          let query = service.from("staff_assignments")
+            .select("id")
+            .eq("institution_id", institution_id)
+            .eq("batch_id", batchId)
+            .eq("staff_id", userStaffId)
+            .eq("active", true);
+          if (subjectId) query = query.eq("subject_id", subjectId);
+          const { data: staffAsgns } = await query.limit(1);
+          if (staffAsgns?.[0]?.id) assignmentId = staffAsgns[0].id;
+        }
+
+        // Priority 2: If admin is logged in, admin can teach any assignment in this institution
+        if (!assignmentId && isAdmin) {
+          let query = service.from("staff_assignments")
+            .select("id")
+            .eq("institution_id", institution_id)
+            .eq("batch_id", batchId)
+            .eq("active", true);
+          if (subjectId) query = query.eq("subject_id", subjectId);
+          const { data: anyAsgns } = await query.limit(1);
+          if (anyAsgns?.[0]?.id) assignmentId = anyAsgns[0].id;
+        }
+
+        // Step 2: If no suitable assignment exists, automatically provision one
+        if (!assignmentId) {
+          // Resolve or auto-create a subject
           let subId = subjectId;
           if (!subId) {
-            const { data: firstSub } = await client.from("subjects").select("id").eq("institution_id", institution_id).limit(1).maybeSingle();
-            subId = firstSub?.id;
+            const { data: existingSubs } = await service.from("subjects")
+              .select("id")
+              .eq("institution_id", institution_id)
+              .limit(1);
+            if (existingSubs?.[0]?.id) {
+              subId = existingSubs[0].id;
+            } else {
+              // Create default "General" subject if institution has no subjects yet
+              const { data: newSub } = await service.from("subjects").insert({
+                institution_id,
+                name: "General",
+                description: "General academic subjects"
+              }).select("id").maybeSingle();
+              subId = newSub?.id;
+            }
           }
-          if (subId) {
-            const staffId = (user as {staff_id?:string|null}).staff_id ?? null;
-            const { data: created } = await serviceDb().from("staff_assignments").insert({
+
+          // Resolve or auto-create a staff record
+          let targetStaffId = userStaffId;
+          if (!targetStaffId) {
+            // Admin is recording: pick an active staff member in the institution
+            const { data: existingStaff } = await service.from("staff")
+              .select("id")
+              .eq("institution_id", institution_id)
+              .eq("active", true)
+              .limit(1);
+            if (existingStaff?.[0]?.id) {
+              targetStaffId = existingStaff[0].id;
+            } else {
+              // Create an Administrator staff record if none exists
+              const { data: newStaff } = await service.from("staff").insert({
+                institution_id,
+                name: user.display_name || "Administrator",
+                employment_status: "employed",
+                active: true
+              }).select("id").maybeSingle();
+              targetStaffId = newStaff?.id ?? null;
+            }
+          }
+
+          if (subId && targetStaffId) {
+            const { data: created } = await service.from("staff_assignments").insert({
               institution_id,
               batch_id: batchId,
               subject_id: subId,
-              staff_id: staffId,
+              staff_id: targetStaffId,
               active: true
-            }).select("id").single();
-            if (created?.id) assignmentId = created.id;
+            }).select("id").maybeSingle();
+
+            if (created?.id) {
+              assignmentId = created.id;
+            } else {
+              // In case assignment was concurrently created, fetch it
+              const { data: fallback } = await service.from("staff_assignments")
+                .select("id")
+                .eq("institution_id", institution_id)
+                .eq("batch_id", batchId)
+                .limit(1);
+              if (fallback?.[0]?.id) assignmentId = fallback[0].id;
+            }
           }
         }
       }
+
       if (!assignmentId) return fail("Could not determine teaching assignment for this batch.", 400);
       const sessionPayload = {
         ...cmd.session,
