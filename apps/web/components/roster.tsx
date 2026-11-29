@@ -111,6 +111,19 @@ export function AttendanceEditor({
       }
     }
 
+    // Prioritize specific subjects (Mathematics, Physics, etc.) over generic placeholders like 'General'
+    listResult.sort((a, b) => {
+      const aIsGeneral = a.name.toLowerCase() === "general";
+      const bIsGeneral = b.name.toLowerCase() === "general";
+      if (aIsGeneral && !bIsGeneral) return 1;
+      if (!aIsGeneral && bIsGeneral) return -1;
+      const aInHandled = handledNames.some(h => h.toLowerCase() === a.name.toLowerCase());
+      const bInHandled = handledNames.some(h => h.toLowerCase() === b.name.toLowerCase());
+      if (aInHandled && !bInHandled) return -1;
+      if (!aInHandled && bInHandled) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
     return listResult;
   }, [currentStaff, data]);
 
@@ -119,13 +132,15 @@ export function AttendanceEditor({
     const handledNames = new Set(handledSubjects.map(s => s.name.toLowerCase()));
     return list(data, "subjects")
       .filter(s => s.name && !handledNames.has(String(s.name).toLowerCase()))
-      .map(s => ({ id: s.id, name: String(s.name) }));
+      .map(s => ({ id: s.id, name: String(s.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [handledSubjects, data]);
 
   const initialSubjectId = useMemo(() => {
     if (entry?.subject_id) return String(entry.subject_id);
     if (initialAssignment?.subject_id) return String(initialAssignment.subject_id);
-    return handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "";
+    const nonGeneral = handledSubjects.find(s => s.name.toLowerCase() !== "general");
+    return nonGeneral?.id ?? handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "";
   }, [entry, initialAssignment, handledSubjects, data]);
 
   const [selectedSubject, setSelectedSubject] = useState(initialSubjectId);
@@ -178,6 +193,8 @@ export function AttendanceEditor({
   // Handler when subject is switched -> auto-select respective class and batch
   const handleSubjectChange = (newSubjectId: string) => {
     setSelectedSubject(newSubjectId);
+    setSelectedTopicIds(new Set());
+    setSelectedSubtopicIds(new Set());
 
     const newSubObj = handledSubjects.find(s => s.id === newSubjectId) || list(data, "subjects").find(s => s.id === newSubjectId);
     const subAsgns = currentStaff ? list(data, "staff_assignments").filter(a => {
@@ -326,35 +343,50 @@ export function AttendanceEditor({
 
   const activeSessionId = existingSessionForBatchDay?.id ?? entry?.id;
 
-  // Matching syllabi for the selected class & subject
+  const selectedSubjectName = useMemo(() => {
+    if (!selectedSubject) return "";
+    if (selectedSubjectObj?.name) return String(selectedSubjectObj.name).trim();
+    if (selectedSubject.startsWith("name:")) return selectedSubject.replace(/^name:/, "").trim();
+    return "";
+  }, [selectedSubject, selectedSubjectObj]);
+
+  const selectedClassObj = useMemo(() => {
+    return list(data, "classes").find(c => c.id === selectedClass);
+  }, [data, selectedClass]);
+
+  // Strictly match syllabi for the chosen subject and class
   const currentSyllabi = useMemo(() => {
     const allSyllabi = list(data, "syllabi");
-    if (!selectedSubject && !selectedClass) return allSyllabi;
-    return allSyllabi.filter(s => {
-      const matchClass = !selectedClass || s.class_id === selectedClass;
-      const matchSubject = !selectedSubject || s.subject_id === selectedSubject ||
-        (selectedSubjectObj?.name && String(list(data, "subjects").find(sub => sub.id === s.subject_id)?.name).toLowerCase() === String(selectedSubjectObj.name).toLowerCase());
-      return matchClass && matchSubject;
-    });
-  }, [data, selectedClass, selectedSubject, selectedSubjectObj]);
+    if (!selectedSubject && !selectedSubjectName) return [];
 
-  const subjectSyllabi = useMemo(() => {
-    if (currentSyllabi.length > 0) return currentSyllabi;
-    const allSyllabi = list(data, "syllabi");
-    if (!selectedSubject) return allSyllabi;
-    return allSyllabi.filter(s => {
-      return s.subject_id === selectedSubject ||
-        (selectedSubjectObj?.name && String(list(data, "subjects").find(sub => sub.id === s.subject_id)?.name).toLowerCase() === String(selectedSubjectObj.name).toLowerCase());
-    });
-  }, [currentSyllabi, data, selectedSubject, selectedSubjectObj]);
+    const isSyllabusForSubject = (s: Item) => {
+      if (selectedSubject && s.subject_id === selectedSubject) return true;
+      const subObj = list(data, "subjects").find(sub => sub.id === s.subject_id);
+      const subName = String(subObj?.name ?? "").trim().toLowerCase();
+      const targetName = selectedSubjectName.toLowerCase();
+      if (targetName && subName === targetName) return true;
+      if (targetName && String(s.name ?? "").toLowerCase().includes(targetName)) return true;
+      return false;
+    };
 
-  const syllabusIds = useMemo(() => new Set(subjectSyllabi.map(s => s.id)), [subjectSyllabi]);
+    // 1. Match both class AND subject
+    if (selectedClass) {
+      const classAndSubject = allSyllabi.filter(s => s.class_id === selectedClass && isSyllabusForSubject(s));
+      if (classAndSubject.length > 0) return classAndSubject;
+    }
+
+    // 2. If no class-specific curriculum exists, match subject syllabi
+    return allSyllabi.filter(s => isSyllabusForSubject(s));
+  }, [data, selectedClass, selectedSubject, selectedSubjectName]);
 
   const matchingChapters = useMemo(() => {
+    if (currentSyllabi.length === 0) return [];
+    const syllabusIds = new Set(currentSyllabi.map(s => String(s.id)));
     const allChapters = list(data, "chapters");
-    const filtered = allChapters.filter(c => syllabusIds.size === 0 ? true : syllabusIds.has(String(c.syllabus_id)));
+    // Strictly filter chapters that belong to the matched syllabi only
+    const filtered = allChapters.filter(c => syllabusIds.has(String(c.syllabus_id)));
     return filtered.sort((a, b) => Number(a.position ?? 1) - Number(b.position ?? 1));
-  }, [data, syllabusIds]);
+  }, [currentSyllabi, data]);
 
   const chapterTopicsMap = useMemo(() => {
     const map: Record<string, Item[]> = {};
@@ -396,15 +428,15 @@ export function AttendanceEditor({
   });
 
   const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => {
-    return new Set(matchingChapters.map(c => c.id));
+    return new Set(matchingChapters.slice(0, 1).map(c => c.id));
   });
 
   const [topicSearch, setTopicSearch] = useState("");
   const [showTopicSelector, setShowTopicSelector] = useState(true);
 
-  // Update expanded chapters whenever matching chapters change
+  // Update expanded chapters whenever matching chapters change: expand first chapter by default
   useEffect(() => {
-    setExpandedChapters(new Set(matchingChapters.map(c => c.id)));
+    setExpandedChapters(new Set(matchingChapters.slice(0, 1).map(c => c.id)));
   }, [matchingChapters]);
 
   // Sync selected topics and subtopics when editing an existing session
@@ -1055,7 +1087,7 @@ export function AttendanceEditor({
                 />
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -1094,21 +1126,45 @@ export function AttendanceEditor({
                 >
                   Clear
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (expandedChapters.size === matchingChapters.length) {
+                      setExpandedChapters(new Set());
+                    } else {
+                      setExpandedChapters(new Set(matchingChapters.map(c => c.id)));
+                    }
+                  }}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 4,
+                    border: "1px solid #e2e8f0",
+                    background: "#fff",
+                    fontSize: ".75rem",
+                    color: "#0369a1",
+                    cursor: "pointer"
+                  }}
+                >
+                  {expandedChapters.size === matchingChapters.length ? "Collapse All" : "Expand All"}
+                </button>
               </div>
             </div>
 
-            {/* Checklist Tree */}
+            {/* Checklist Tree with smooth, dedicated vertical scroll and overscroll containment */}
             {filteredChapters.length > 0 ? (
               <div style={{
-                maxHeight: 280,
+                maxHeight: 380,
                 overflowY: "auto",
-                border: "1px solid #e2e8f0",
+                overscrollBehavior: "contain",
+                scrollbarWidth: "thin",
+                scrollbarColor: "#94a3b8 #f1f5f9",
+                border: "1.5px solid #cbd5e1",
                 borderRadius: 8,
-                background: "#fafafa",
-                padding: "6px 8px",
+                background: "#f8fafc",
+                padding: "8px",
                 display: "flex",
                 flexDirection: "column",
-                gap: 6
+                gap: 8
               }}>
                 {filteredChapters.map(chapter => {
                   const topics = chapterTopicsMap[chapter.id] ?? [];
@@ -1328,7 +1384,7 @@ export function AttendanceEditor({
               </div>
             ) : (
               <div style={{
-                padding: "16px 12px",
+                padding: "18px 14px",
                 textAlign: "center",
                 background: "#fafafa",
                 border: "1px dashed #cbd5e1",
@@ -1336,7 +1392,7 @@ export function AttendanceEditor({
                 color: "#64748b",
                 fontSize: ".84rem"
               }}>
-                No chapters found for this subject. Create chapters under <strong>Curriculum &rarr; Chapters</strong> to select with checkboxes.
+                No chapters found for <strong>{selectedSubjectName || "this subject"}</strong>{selectedClassObj?.name ? <span> in <strong>{String(selectedClassObj.name)}</strong></span> : ""}. Select a subject and class with curriculum, or manage chapters under <strong>Curriculum &rarr; Chapters</strong>.
               </div>
             )}
 
@@ -1731,6 +1787,7 @@ export function SessionsPage({
         <Modal
           title={selected === true ? "Mark Attendance" : "Edit Attendance"}
           close={() => setSelected(null)}
+          style={{ maxWidth: 860, width: "min(860px, calc(100% - 20px))", maxHeight: "92dvh" }}
         >
           <AttendanceEditor
             data={data}

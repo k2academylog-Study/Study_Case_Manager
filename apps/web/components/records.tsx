@@ -12,10 +12,10 @@ import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { Button } from "./ui/button";
 
 export type RunCommand=(command:Command)=>Promise<unknown>;
-export function Modal({title,children,close}:{title:string;children:ReactNode;close:()=>void}){
+export function Modal({title,children,close,style}:{title:string;children:ReactNode;close:()=>void;style?:React.CSSProperties}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{ref.current?.showModal();},[]);
-  return <dialog ref={ref} className="modal" onCancel={close} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={close}><X size={20}/></button></div>{children}</dialog>;
+  return <dialog ref={ref} className="modal" style={style} onCancel={close} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={close}><X size={20}/></button></div>{children}</dialog>;
 }
 export function StaffInvite({staff,base,run,entry,autoOpen=false,onClose}:{staff:Item[];base:string;run:RunCommand;entry?:Item;autoOpen?:boolean;onClose?:()=>void}){
   const [open,setOpen]=useState(autoOpen);
