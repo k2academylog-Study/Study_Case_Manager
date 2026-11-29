@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User } from "lucide-react";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, ChevronDown, ChevronRight } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import { dateKey } from "@/lib/metrics";
@@ -9,15 +9,15 @@ import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
 
-export function eligibleRoster(data:Data,assignmentOrBatchId:unknown,day?:string){
+export function eligibleRoster(data: Data, assignmentOrBatchId: unknown, day?: string) {
   if (!assignmentOrBatchId) return [];
-  const asgn=list(data,"staff_assignments").find(r=>r.id===assignmentOrBatchId);
-  const batch=asgn ? asgn.batch_id : assignmentOrBatchId;
-  const eligible=new Set(list(data,"student_enrollments").filter(r=>r.batch_id===batch&&(!day||String(r.starts_on)<=day)&&(!r.ends_on||!day||String(r.ends_on)>=day)).map(r=>r.student_id));
-  return list(data,"students").filter(row=>row.active!==false&&(row.batch_id===batch||eligible.has(row.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const asgn = list(data, "staff_assignments").find(r => r.id === assignmentOrBatchId);
+  const batch = asgn ? asgn.batch_id : assignmentOrBatchId;
+  const eligible = new Set(list(data, "student_enrollments").filter(r => r.batch_id === batch && (!day || String(r.starts_on) <= day) && (!r.ends_on || !day || String(r.ends_on) >= day)).map(r => r.student_id));
+  return list(data, "students").filter(row => row.active !== false && (row.batch_id === batch || eligible.has(row.id))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
-function KindSelect({value,onChange,options,name,blank="Select"}:{value?:string;onChange:(value:string)=>void;options:readonly string[];name:string;blank?:string}){
-  return <select aria-label={name} value={value??""} onChange={e=>onChange(e.target.value)}><option value="">{blank}</option>{options.map(v=><option value={v} key={v}>{label(v)}</option>)}</select>;
+function KindSelect({ value, onChange, options, name, blank = "Select" }: { value?: string; onChange: (value: string) => void; options: readonly string[]; name: string; blank?: string }) {
+  return <select aria-label={name} value={value ?? ""} onChange={e => onChange(e.target.value)}><option value="">{blank}</option>{options.map(v => <option value={v} key={v}>{label(v)}</option>)}</select>;
 }
 
 function addMinutesToTime(time24: string, mins: number) {
@@ -266,96 +266,303 @@ export function AttendanceEditor({
       }
     }
   }, [entry, assignedClassIds, assignedBatchIds]);
-  
-  const extractTime=(datetimeStr:unknown)=>{
-    if(!datetimeStr)return "";
-    try{
-      const d=new Date(String(datetimeStr));
-      return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:timezone}).format(d);
-    }catch{return "";}
+
+  const extractTime = (datetimeStr: unknown) => {
+    if (!datetimeStr) return "";
+    try {
+      const d = new Date(String(datetimeStr));
+      return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(d);
+    } catch { return ""; }
   };
 
-  const now=new Date();
-  const currentLocalTime=new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:timezone}).format(now);
-  const initialStart=entry?.actual_start?extractTime(entry.actual_start):(entry?"09:00":currentLocalTime);
-  const initialEnd=entry?.actual_end?extractTime(entry.actual_end):addMinutesToTime(initialStart,duration);
+  const now = new Date();
+  const currentLocalTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(now);
+  const initialStart = entry?.actual_start ? extractTime(entry.actual_start) : (entry ? "09:00" : currentLocalTime);
+  const initialEnd = entry?.actual_end ? extractTime(entry.actual_end) : addMinutesToTime(initialStart, duration);
 
-  const [startTime,setStartTime]=useState(initialStart);
-  const [endTime,setEndTime]=useState(initialEnd);
-  const [notes,setNotes]=useState(String(entry?.notes??""));
-  const [notice,setNotice]=useState("");
-  const [busy,setBusy]=useState(false);
-  const [query,setQuery]=useState("");
-  const [request]=useState(String(entry?.request_id??crypto.randomUUID()));
+  const [startTime, setStartTime] = useState(initialStart);
+  const [endTime, setEndTime] = useState(initialEnd);
+  const [notes, setNotes] = useState(String(entry?.notes ?? ""));
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [request] = useState(String(entry?.request_id ?? crypto.randomUUID()));
 
-  useEffect(()=>{
-    if(selectedClass){
-      const valid=classBatches.some(b=>b.id===selectedBatch);
-      if(!valid){
-        setSelectedBatch(classBatches[0]?.id??"");
+  useEffect(() => {
+    if (selectedClass) {
+      const valid = classBatches.some(b => b.id === selectedBatch);
+      if (!valid) {
+        setSelectedBatch(classBatches[0]?.id ?? "");
       }
     }
-  },[selectedClass, classBatches, selectedBatch]);
+  }, [selectedClass, classBatches, selectedBatch]);
 
   // Keep end time in sync when duration or start time changes
-  const handleDurationChange=(newDuration:number)=>{
+  const handleDurationChange = (newDuration: number) => {
     setDuration(newDuration);
-    if(startTime){
-      setEndTime(addMinutesToTime(startTime,newDuration));
+    if (startTime) {
+      setEndTime(addMinutesToTime(startTime, newDuration));
     }
   };
 
-  const handleStartTimeChange=(newStart:string)=>{
+  const handleStartTimeChange = (newStart: string) => {
     setStartTime(newStart);
-    if(newStart&&duration){
-      setEndTime(addMinutesToTime(newStart,duration));
+    if (newStart && duration) {
+      setEndTime(addMinutesToTime(newStart, duration));
     }
   };
 
   // Detect existing session for this batch and day if entry was not specifically passed
-  const existingSessionForBatchDay=useMemo(()=>{
-    if(entry)return entry;
-    if(!selectedBatch||!day)return null;
-    return list(data,"class_sessions").find(s=>{
-      if(s.date!==day)return false;
-      if(s.batch_id===selectedBatch)return true;
-      const asgn=list(data,"staff_assignments").find(a=>a.id===s.staff_assignment_id);
-      return asgn?.batch_id===selectedBatch;
-    })??null;
-  },[entry,selectedBatch,day,data]);
+  const existingSessionForBatchDay = useMemo(() => {
+    if (entry) return entry;
+    if (!selectedBatch || !day) return null;
+    return list(data, "class_sessions").find(s => {
+      if (s.date !== day) return false;
+      if (s.batch_id === selectedBatch) return true;
+      const asgn = list(data, "staff_assignments").find(a => a.id === s.staff_assignment_id);
+      return asgn?.batch_id === selectedBatch;
+    }) ?? null;
+  }, [entry, selectedBatch, day, data]);
 
-  const activeSessionId=existingSessionForBatchDay?.id??entry?.id;
+  const activeSessionId = existingSessionForBatchDay?.id ?? entry?.id;
 
-  const students=useMemo(()=>{
-    if(!selectedBatch)return [];
-    const allStudents=list(data,"students");
-    const enrollments=list(data,"student_enrollments");
-    const enrolledIds=new Set(
+  // Matching syllabi for the selected class & subject
+  const currentSyllabi = useMemo(() => {
+    const allSyllabi = list(data, "syllabi");
+    if (!selectedSubject && !selectedClass) return allSyllabi;
+    return allSyllabi.filter(s => {
+      const matchClass = !selectedClass || s.class_id === selectedClass;
+      const matchSubject = !selectedSubject || s.subject_id === selectedSubject ||
+        (selectedSubjectObj?.name && String(list(data, "subjects").find(sub => sub.id === s.subject_id)?.name).toLowerCase() === String(selectedSubjectObj.name).toLowerCase());
+      return matchClass && matchSubject;
+    });
+  }, [data, selectedClass, selectedSubject, selectedSubjectObj]);
+
+  const subjectSyllabi = useMemo(() => {
+    if (currentSyllabi.length > 0) return currentSyllabi;
+    const allSyllabi = list(data, "syllabi");
+    if (!selectedSubject) return allSyllabi;
+    return allSyllabi.filter(s => {
+      return s.subject_id === selectedSubject ||
+        (selectedSubjectObj?.name && String(list(data, "subjects").find(sub => sub.id === s.subject_id)?.name).toLowerCase() === String(selectedSubjectObj.name).toLowerCase());
+    });
+  }, [currentSyllabi, data, selectedSubject, selectedSubjectObj]);
+
+  const syllabusIds = useMemo(() => new Set(subjectSyllabi.map(s => s.id)), [subjectSyllabi]);
+
+  const matchingChapters = useMemo(() => {
+    const allChapters = list(data, "chapters");
+    const filtered = allChapters.filter(c => syllabusIds.size === 0 ? true : syllabusIds.has(String(c.syllabus_id)));
+    return filtered.sort((a, b) => Number(a.position ?? 1) - Number(b.position ?? 1));
+  }, [data, syllabusIds]);
+
+  const chapterTopicsMap = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    const allTopics = list(data, "topics");
+    for (const ch of matchingChapters) {
+      map[ch.id] = allTopics.filter(t => t.chapter_id === ch.id);
+    }
+    return map;
+  }, [matchingChapters, data]);
+
+  const topicSubtopicsMap = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    const allSubtopics = list(data, "subtopics");
+    const allTopics = list(data, "topics");
+    for (const t of allTopics) {
+      map[t.id] = allSubtopics.filter(st => st.topic_id === t.id);
+    }
+    return map;
+  }, [data]);
+
+  const [selectedTopicIds, setSelectedTopicIds] = useState<Set<string>>(() => {
+    const s = new Set<string>();
+    if (activeSessionId) {
+      for (const rec of list(data, "session_topics").filter(r => r.session_id === activeSessionId)) {
+        s.add(String(rec.topic_id));
+      }
+    }
+    return s;
+  });
+
+  const [selectedSubtopicIds, setSelectedSubtopicIds] = useState<Set<string>>(() => {
+    const s = new Set<string>();
+    if (activeSessionId) {
+      for (const rec of list(data, "session_subtopics").filter(r => r.session_id === activeSessionId)) {
+        s.add(String(rec.subtopic_id));
+      }
+    }
+    return s;
+  });
+
+  const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => {
+    return new Set(matchingChapters.map(c => c.id));
+  });
+
+  const [topicSearch, setTopicSearch] = useState("");
+  const [showTopicSelector, setShowTopicSelector] = useState(true);
+
+  // Update expanded chapters whenever matching chapters change
+  useEffect(() => {
+    setExpandedChapters(new Set(matchingChapters.map(c => c.id)));
+  }, [matchingChapters]);
+
+  // Sync selected topics and subtopics when editing an existing session
+  useEffect(() => {
+    if (activeSessionId) {
+      const topRows = list(data, "session_topics").filter(r => r.session_id === activeSessionId);
+      if (topRows.length > 0) {
+        setSelectedTopicIds(new Set(topRows.map(r => String(r.topic_id))));
+      }
+      const subRows = list(data, "session_subtopics").filter(r => r.session_id === activeSessionId);
+      if (subRows.length > 0) {
+        setSelectedSubtopicIds(new Set(subRows.map(r => String(r.subtopic_id))));
+      }
+    }
+  }, [activeSessionId, data]);
+
+  const toggleChapter = (chapterId: string) => {
+    const topicsOfChapter = chapterTopicsMap[chapterId] ?? [];
+    const topicIds = topicsOfChapter.map(t => t.id);
+    const subtopicIds = topicsOfChapter.flatMap(t => (topicSubtopicsMap[t.id] ?? []).map(st => st.id));
+
+    const isAllSelected = topicIds.length > 0 && topicIds.every(id => selectedTopicIds.has(id));
+
+    if (isAllSelected) {
+      setSelectedTopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of topicIds) next.delete(id);
+        return next;
+      });
+      setSelectedSubtopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of subtopicIds) next.delete(id);
+        return next;
+      });
+    } else {
+      setSelectedTopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of topicIds) next.add(id);
+        return next;
+      });
+      setSelectedSubtopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of subtopicIds) next.add(id);
+        return next;
+      });
+      setExpandedChapters(prev => new Set(prev).add(chapterId));
+    }
+  };
+
+  const toggleTopic = (chapterId: string, topicId: string) => {
+    const isChecked = selectedTopicIds.has(topicId);
+    const subtopicIds = (topicSubtopicsMap[topicId] ?? []).map(st => st.id);
+
+    if (isChecked) {
+      setSelectedTopicIds(prev => {
+        const next = new Set(prev);
+        next.delete(topicId);
+        return next;
+      });
+      setSelectedSubtopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of subtopicIds) next.delete(id);
+        return next;
+      });
+    } else {
+      setSelectedTopicIds(prev => new Set(prev).add(topicId));
+      setSelectedSubtopicIds(prev => {
+        const next = new Set(prev);
+        for (const id of subtopicIds) next.add(id);
+        return next;
+      });
+      setExpandedChapters(prev => new Set(prev).add(chapterId));
+    }
+  };
+
+  const toggleSubtopic = (chapterId: string, topicId: string, subtopicId: string) => {
+    const isChecked = selectedSubtopicIds.has(subtopicId);
+
+    if (isChecked) {
+      setSelectedSubtopicIds(prev => {
+        const next = new Set(prev);
+        next.delete(subtopicId);
+        return next;
+      });
+    } else {
+      setSelectedSubtopicIds(prev => new Set(prev).add(subtopicId));
+      setSelectedTopicIds(prev => new Set(prev).add(topicId));
+      setExpandedChapters(prev => new Set(prev).add(chapterId));
+    }
+  };
+
+  const taughtSummary = useMemo(() => {
+    if (selectedTopicIds.size === 0 && selectedSubtopicIds.size === 0) return "";
+    const parts: string[] = [];
+
+    for (const chapter of matchingChapters) {
+      const topicsOfChapter = chapterTopicsMap[chapter.id] ?? [];
+      const selectedTopicsInChapter = topicsOfChapter.filter(t => selectedTopicIds.has(t.id));
+
+      if (selectedTopicsInChapter.length > 0) {
+        const topicDetails = selectedTopicsInChapter.map(t => {
+          const subsOfTopic = (topicSubtopicsMap[t.id] ?? []).filter(st => selectedSubtopicIds.has(st.id));
+          if (subsOfTopic.length > 0) {
+            return `${t.name} (${subsOfTopic.map(st => st.name).join(", ")})`;
+          }
+          return String(t.name);
+        });
+        parts.push(`${chapter.name}: ${topicDetails.join("; ")}`);
+      }
+    }
+
+    return parts.join(" | ");
+  }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, selectedTopicIds, selectedSubtopicIds]);
+
+  const filteredChapters = useMemo(() => {
+    const q = topicSearch.trim().toLowerCase();
+    if (!q) return matchingChapters;
+    return matchingChapters.filter(ch => {
+      if (String(ch.name).toLowerCase().includes(q)) return true;
+      const topics = chapterTopicsMap[ch.id] ?? [];
+      return topics.some(t => {
+        if (String(t.name).toLowerCase().includes(q)) return true;
+        const subtopics = topicSubtopicsMap[t.id] ?? [];
+        return subtopics.some(st => String(st.name).toLowerCase().includes(q));
+      });
+    });
+  }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, topicSearch]);
+
+  const students = useMemo(() => {
+    if (!selectedBatch) return [];
+    const allStudents = list(data, "students");
+    const enrollments = list(data, "student_enrollments");
+    const enrolledIds = new Set(
       enrollments
-        .filter(e=>e.batch_id===selectedBatch&&(!day||String(e.starts_on)<=day)&&(!e.ends_on||!day||String(e.ends_on)>=day))
-        .map(e=>e.student_id)
+        .filter(e => e.batch_id === selectedBatch && (!day || String(e.starts_on) <= day) && (!e.ends_on || !day || String(e.ends_on) >= day))
+        .map(e => e.student_id)
     );
     return allStudents
-      .filter(s=>s.active!==false&&(s.batch_id===selectedBatch||enrolledIds.has(s.id)))
-      .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-  },[data,selectedBatch,day]);
+      .filter(s => s.active !== false && (s.batch_id === selectedBatch || enrolledIds.has(s.id)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }, [data, selectedBatch, day]);
 
-  type StudentAttendanceState={
+  type StudentAttendanceState = {
     status?: "present" | "absent" | "late";
     attentive?: boolean;
     assignment_submitted?: boolean;
     remarks?: string;
   };
 
-  const [roster,setRoster]=useState<Record<string,StudentAttendanceState>>(()=>{
-    const rows:Record<string,StudentAttendanceState>={};
-    if(activeSessionId){
-      for(const rec of list(data,"attendance_records").filter(r=>r.session_id===activeSessionId)){
-        rows[String(rec.student_id)]={
-          status:rec.status as any,
-          attentive:Boolean(rec.attentive ?? rec.status==="present"),
-          assignment_submitted:Boolean(rec.assignment_submitted),
-          remarks:String(rec.remarks??"")
+  const [roster, setRoster] = useState<Record<string, StudentAttendanceState>>(() => {
+    const rows: Record<string, StudentAttendanceState> = {};
+    if (activeSessionId) {
+      for (const rec of list(data, "attendance_records").filter(r => r.session_id === activeSessionId)) {
+        rows[String(rec.student_id)] = {
+          status: rec.status as any,
+          attentive: Boolean(rec.attentive ?? rec.status === "present"),
+          assignment_submitted: Boolean(rec.assignment_submitted),
+          remarks: String(rec.remarks ?? "")
         };
       }
     }
@@ -363,203 +570,207 @@ export function AttendanceEditor({
   });
 
   // Re-load roster if an existing session is matched dynamically
-  useEffect(()=>{
-    if(activeSessionId){
-      const records=list(data,"attendance_records").filter(r=>r.session_id===activeSessionId);
-      if(records.length>0){
-        setRoster(prev=>{
-          const next={...prev};
-          for(const rec of records){
-            next[String(rec.student_id)]={
-              status:rec.status as any,
-              attentive:Boolean(rec.attentive ?? rec.status==="present"),
-              assignment_submitted:Boolean(rec.assignment_submitted),
-              remarks:String(rec.remarks??"")
+  useEffect(() => {
+    if (activeSessionId) {
+      const records = list(data, "attendance_records").filter(r => r.session_id === activeSessionId);
+      if (records.length > 0) {
+        setRoster(prev => {
+          const next = { ...prev };
+          for (const rec of records) {
+            next[String(rec.student_id)] = {
+              status: rec.status as any,
+              attentive: Boolean(rec.attentive ?? rec.status === "present"),
+              assignment_submitted: Boolean(rec.assignment_submitted),
+              remarks: String(rec.remarks ?? "")
             };
           }
           return next;
         });
       }
-      if(existingSessionForBatchDay){
-        if(existingSessionForBatchDay.duration_minutes)setDuration(Number(existingSessionForBatchDay.duration_minutes));
-        if(existingSessionForBatchDay.notes)setNotes(String(existingSessionForBatchDay.notes));
-        if(existingSessionForBatchDay.actual_start)setStartTime(extractTime(existingSessionForBatchDay.actual_start));
-        if(existingSessionForBatchDay.actual_end)setEndTime(extractTime(existingSessionForBatchDay.actual_end));
+      if (existingSessionForBatchDay) {
+        if (existingSessionForBatchDay.duration_minutes) setDuration(Number(existingSessionForBatchDay.duration_minutes));
+        if (existingSessionForBatchDay.notes) setNotes(String(existingSessionForBatchDay.notes));
+        if (existingSessionForBatchDay.actual_start) setStartTime(extractTime(existingSessionForBatchDay.actual_start));
+        if (existingSessionForBatchDay.actual_end) setEndTime(extractTime(existingSessionForBatchDay.actual_end));
       }
     }
-  },[activeSessionId,data]);
+  }, [activeSessionId, data]);
 
-  const presentCount=students.filter(s=>roster[s.id]?.status==="present").length;
-  const absentCount=students.filter(s=>roster[s.id]?.status==="absent").length;
-  const lateCount=students.filter(s=>roster[s.id]?.status==="late").length;
-  const attentiveCount=students.filter(s=>roster[s.id]?.attentive).length;
-  const submittedCount=students.filter(s=>roster[s.id]?.assignment_submitted).length;
-  const unmarkedCount=students.filter(s=>!roster[s.id]?.status).length;
+  const presentCount = students.filter(s => roster[s.id]?.status === "present").length;
+  const absentCount = students.filter(s => roster[s.id]?.status === "absent").length;
+  const lateCount = students.filter(s => roster[s.id]?.status === "late").length;
+  const attentiveCount = students.filter(s => roster[s.id]?.attentive).length;
+  const submittedCount = students.filter(s => roster[s.id]?.assignment_submitted).length;
+  const unmarkedCount = students.filter(s => !roster[s.id]?.status).length;
 
-  const markAllPresent=()=>{
-    setRoster(prev=>{
-      const next={...prev};
-      for(const s of students){
-        next[s.id]={
+  const markAllPresent = () => {
+    setRoster(prev => {
+      const next = { ...prev };
+      for (const s of students) {
+        next[s.id] = {
           ...next[s.id],
-          status:"present",
-          attentive:true
+          status: "present",
+          attentive: true
         };
       }
       return next;
     });
   };
 
-  const setStudentStatus=(studentId:string,status:"present"|"absent"|"late")=>{
-    setRoster(prev=>{
-      const current=prev[studentId];
-      if(status==="absent"){
+  const setStudentStatus = (studentId: string, status: "present" | "absent" | "late") => {
+    setRoster(prev => {
+      const current = prev[studentId];
+      if (status === "absent") {
         return {
           ...prev,
-          [studentId]:{
+          [studentId]: {
             ...current,
-            status:"absent",
-            attentive:false,
-            assignment_submitted:false
+            status: "absent",
+            attentive: false,
+            assignment_submitted: false
           }
         };
       }
-      if(status==="present"){
+      if (status === "present") {
         return {
           ...prev,
-          [studentId]:{
+          [studentId]: {
             ...current,
-            status:"present",
-            attentive:current?.attentive!==undefined?current.attentive:true
+            status: "present",
+            attentive: current?.attentive !== undefined ? current.attentive : true
           }
         };
       }
       return {
         ...prev,
-        [studentId]:{
+        [studentId]: {
           ...current,
-          status:"late"
+          status: "late"
         }
       };
     });
   };
 
-  const toggleAttentive=(studentId:string)=>{
-    setRoster(prev=>({
+  const toggleAttentive = (studentId: string) => {
+    setRoster(prev => ({
       ...prev,
-      [studentId]:{
+      [studentId]: {
         ...prev[studentId],
-        attentive:!prev[studentId]?.attentive
+        attentive: !prev[studentId]?.attentive
       }
     }));
   };
 
-  const toggleAssignmentSubmitted=(studentId:string)=>{
-    setRoster(prev=>({
+  const toggleAssignmentSubmitted = (studentId: string) => {
+    setRoster(prev => ({
       ...prev,
-      [studentId]:{
+      [studentId]: {
         ...prev[studentId],
-        assignment_submitted:!prev[studentId]?.assignment_submitted
+        assignment_submitted: !prev[studentId]?.assignment_submitted
       }
     }));
   };
 
-  const setStudentRemarks=(studentId:string,remarks:string)=>{
-    setRoster(prev=>({
+  const setStudentRemarks = (studentId: string, remarks: string) => {
+    setRoster(prev => ({
       ...prev,
-      [studentId]:{
+      [studentId]: {
         ...prev[studentId],
         remarks
       }
     }));
   };
 
-  async function submit(){
+  async function submit() {
     setNotice("");
-    if(!selectedBatch){
+    if (!selectedBatch) {
       setNotice("Please select a class and batch.");
       return;
     }
-    if(students.length===0){
+    if (students.length === 0) {
       setNotice("No students found in this batch to mark attendance.");
       return;
     }
-    if(unmarkedCount>0){
+    if (unmarkedCount > 0) {
       setNotice(`Please mark attendance for all ${students.length} students (${unmarkedCount} remaining unmarked). Click 'Mark all present' if all attended.`);
       return;
     }
-    if(!duration||duration<1||duration>1440){
+    if (!duration || duration < 1 || duration > 1440) {
       setNotice("Please enter valid conducted minutes (between 1 and 1440).");
       return;
     }
 
     setBusy(true);
-    try{
-      const assignment=list(data,"staff_assignments").find(
-        a=>(!currentStaff||a.staff_id===currentStaff.id)&&a.batch_id===selectedBatch&&(!selectedSubject||a.subject_id===selectedSubject)
+    try {
+      const assignment = list(data, "staff_assignments").find(
+        a => (!currentStaff || a.staff_id === currentStaff.id) && a.batch_id === selectedBatch && (!selectedSubject || a.subject_id === selectedSubject)
       );
 
       const targetAssignmentId = existingSessionForBatchDay?.staff_assignment_id
         ? String(existingSessionForBatchDay.staff_assignment_id)
         : (assignment?.id ?? null);
 
-      const actual_start=startTime?(localTime(`${day}T${startTime}`,timezone)||null):null;
-      const actual_end=endTime?(localTime(`${day}T${endTime}`,timezone)||null):null;
+      const actual_start = startTime ? (localTime(`${day}T${startTime}`, timezone) || null) : null;
+      const actual_end = endTime ? (localTime(`${day}T${endTime}`, timezone) || null) : null;
+
+      const finalNotes = notes.trim()
+        ? (taughtSummary ? `${taughtSummary} — ${notes.trim()}` : notes.trim())
+        : (taughtSummary || null);
 
       await run({
-        operation:"session",
-        session:{
-          request_id:existingSessionForBatchDay?.request_id?String(existingSessionForBatchDay.request_id):request,
-          staff_assignment_id:targetAssignmentId,
-          batch_id:selectedBatch,
-          subject_id:selectedSubject||null,
-          staff_id:currentStaff?.id||staffId||null,
-          date:day,
-          duration_minutes:duration,
+        operation: "session",
+        session: {
+          request_id: existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : request,
+          staff_assignment_id: targetAssignmentId,
+          batch_id: selectedBatch,
+          subject_id: selectedSubject || null,
+          staff_id: currentStaff?.id || staffId || null,
+          date: day,
+          duration_minutes: duration,
           actual_start,
           actual_end,
-          status:"completed",
-          notes:notes||null
+          status: "completed",
+          notes: finalNotes
         },
-        topics:[],
-        subtopics:[],
-        roster:students.map(s=>({
-          student_id:s.id,
-          status:(roster[s.id]?.status??"present") as any,
-          attentive:Boolean(roster[s.id]?.attentive),
-          assignment_submitted:Boolean(roster[s.id]?.assignment_submitted),
-          remarks:roster[s.id]?.remarks||null,
-          attentiveness:roster[s.id]?.attentive?"attentive":"not_observed",
-          completed_classwork:Boolean(roster[s.id]?.assignment_submitted)
+        topics: Array.from(selectedTopicIds),
+        subtopics: Array.from(selectedSubtopicIds),
+        roster: students.map(s => ({
+          student_id: s.id,
+          status: (roster[s.id]?.status ?? "present") as any,
+          attentive: Boolean(roster[s.id]?.attentive),
+          assignment_submitted: Boolean(roster[s.id]?.assignment_submitted),
+          remarks: roster[s.id]?.remarks || null,
+          attentiveness: roster[s.id]?.attentive ? "attentive" : "not_observed",
+          completed_classwork: Boolean(roster[s.id]?.assignment_submitted)
         }))
       });
       close();
-    }catch(err){
+    } catch (err) {
       setNotice((err as Error).message);
-    }finally{
+    } finally {
       setBusy(false);
     }
   }
 
-  const filteredStudents=query.trim()
-    ? students.filter(s=>String(s.name).toLowerCase().includes(query.toLowerCase())||String(s.admission_number??"").toLowerCase().includes(query.toLowerCase()))
+  const filteredStudents = query.trim()
+    ? students.filter(s => String(s.name).toLowerCase().includes(query.toLowerCase()) || String(s.admission_number ?? "").toLowerCase().includes(query.toLowerCase()))
     : students;
 
-  const durationOptions=[30,45,60,90,120];
+  const durationOptions = [30, 45, 60, 90, 120];
 
   return (
-    <div className="attendance-card" style={{display:"flex",flexDirection:"column",gap:16,background:"#fff",borderRadius:12}}>
+    <div className="attendance-card" style={{ display: "flex", flexDirection: "column", gap: 16, background: "#fff", borderRadius: 12 }}>
       {/* Top Filter Bar (matching Image 2 with Allocated Subject & Cascade) */}
-      <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,padding:"14px 16px",background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:10}}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "14px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
         {/* If Admin: Staff selector */}
         {isAdmin && allStaff.length > 0 && (
-          <div style={{display:"flex",alignItems:"center",gap:6}}>
-            <User size={15} style={{color:"#4f46e5"}}/>
-            <span style={{fontSize:".85rem",fontWeight:600,color:"#475569"}}>Teacher:</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <User size={15} style={{ color: "#4f46e5" }} />
+            <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Teacher:</span>
             <select
               value={selectedStaffId}
               onChange={e => handleStaffChange(e.target.value)}
-              style={{height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontWeight:600,fontSize:".88rem",color:"#0f172a",cursor:"pointer"}}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".88rem", color: "#0f172a", cursor: "pointer" }}
             >
               {allStaff.map(s => (
                 <option key={s.id} value={s.id}>
@@ -571,24 +782,24 @@ export function AttendanceEditor({
         )}
 
         {/* Allocated Subject Display / Selector */}
-        <div style={{display:"flex",alignItems:"center",gap:6}}>
-          <BookOpen size={16} style={{color:"#7c3aed"}}/>
-          <span style={{fontSize:".85rem",fontWeight:600,color:"#475569"}}>Subject:</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <BookOpen size={16} style={{ color: "#7c3aed" }} />
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
           {handledSubjects.length > 1 ? (
             <select
               value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
               style={{
-                height:38,
-                padding:"0 14px",
-                borderRadius:8,
-                border:"2px solid #7c3aed",
-                background:"#f5f3ff",
-                fontWeight:700,
-                fontSize:".9rem",
-                color:"#5b21b6",
-                minWidth:160,
-                cursor:"pointer"
+                height: 38,
+                padding: "0 14px",
+                borderRadius: 8,
+                border: "2px solid #7c3aed",
+                background: "#f5f3ff",
+                fontWeight: 700,
+                fontSize: ".9rem",
+                color: "#5b21b6",
+                minWidth: 160,
+                cursor: "pointer"
               }}
             >
               <option value="">Select Subject ({handledSubjects.length} allocated)</option>
@@ -604,18 +815,18 @@ export function AttendanceEditor({
               )}
             </select>
           ) : handledSubjects.length === 1 ? (
-            <div style={{display:"inline-flex",alignItems:"center",gap:6,height:38,padding:"0 14px",borderRadius:8,border:"1.5px solid #7c3aed",background:"#f5f3ff",fontWeight:700,fontSize:".9rem",color:"#5b21b6"}}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".9rem", color: "#5b21b6" }}>
               <span>{handledSubjects[0].name}</span>
-              <span style={{fontSize:".75rem",padding:"2px 7px",background:"#ede9fe",borderRadius:4,color:"#6d28d9",fontWeight:600}}>Allocated</span>
+              <span style={{ fontSize: ".75rem", padding: "2px 7px", background: "#ede9fe", borderRadius: 4, color: "#6d28d9", fontWeight: 600 }}>Allocated</span>
             </div>
           ) : (
             <select
               value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
-              style={{height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontSize:".88rem",fontWeight:600,color:"#334155"}}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".88rem", fontWeight: 600, color: "#334155" }}
             >
               <option value="">Select Subject</option>
-              {list(data,"subjects").map(s => (
+              {list(data, "subjects").map(s => (
                 <option key={s.id} value={s.id}>{String(s.name)}</option>
               ))}
             </select>
@@ -623,11 +834,11 @@ export function AttendanceEditor({
         </div>
 
         {/* Respective Class selector */}
-        <div style={{display:"flex",alignItems:"center",gap:6}}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <select
             value={selectedClass}
             onChange={e => setSelectedClass(e.target.value)}
-            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:140,cursor:"pointer"}}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
           >
             <option value="">Select Class</option>
             {sortedClasses.map(c => {
@@ -642,12 +853,12 @@ export function AttendanceEditor({
         </div>
 
         {/* Respective Batch selector */}
-        <div style={{display:"flex",alignItems:"center",gap:6}}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <select
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
             disabled={!selectedClass}
-            style={{height:38,padding:"0 14px",borderRadius:8,border:"1px solid #cbd5e1",background:selectedClass?"#fff":"#f1f5f9",fontWeight:600,fontSize:".9rem",color:"#0f172a",minWidth:140,cursor:selectedClass?"pointer":"not-allowed"}}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
           >
             <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
             {sortedBatches.map(b => {
@@ -662,325 +873,734 @@ export function AttendanceEditor({
         </div>
 
         {/* Date picker with Calendar icon */}
-        <div style={{display:"inline-flex",alignItems:"center",gap:6,height:38,padding:"0 12px",borderRadius:8,border:"1px solid #cbd5e1",background:"#fff"}}>
-          <Calendar size={15} style={{color:"#64748b"}}/>
-          <span style={{fontSize:".85rem",fontWeight:600,color:"#475569"}}>Date:</span>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff" }}>
+          <Calendar size={15} style={{ color: "#64748b" }} />
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Date:</span>
           <input
             type="date"
             value={day}
-            onChange={e=>setDay(e.target.value)}
+            onChange={e => setDay(e.target.value)}
             max={todaysDate}
-            style={{border:"none",outline:"none",fontSize:".88rem",fontWeight:600,color:"#0f172a",background:"transparent",cursor:"pointer"}}
+            style={{ border: "none", outline: "none", fontSize: ".88rem", fontWeight: 600, color: "#0f172a", background: "transparent", cursor: "pointer" }}
           />
         </div>
       </div>
 
       {/* Teaching Duration & Time Row (Conducted Minutes) */}
-      <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:12,padding:"10px 14px",background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:8}}>
-        <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-          <Clock size={15} style={{color:"#4f46e5"}}/>
-          <span style={{fontSize:".85rem",fontWeight:600,color:"#334155"}}>Conducted Class:</span>
-          <div style={{display:"flex",gap:4}}>
-            {durationOptions.map(m=>(
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <Clock size={15} style={{ color: "#4f46e5" }} />
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#334155" }}>Conducted Class:</span>
+          <div style={{ display: "flex", gap: 4 }}>
+            {durationOptions.map(m => (
               <button
                 key={m}
                 type="button"
-                onClick={()=>handleDurationChange(m)}
+                onClick={() => handleDurationChange(m)}
                 style={{
-                  padding:"4px 10px",
-                  borderRadius:6,
-                  fontSize:".8rem",
-                  fontWeight:600,
-                  cursor:"pointer",
-                  border:duration===m?"1px solid #4f46e5":"1px solid #cbd5e1",
-                  background:duration===m?"#4f46e5":"#fff",
-                  color:duration===m?"#fff":"#475569",
-                  transition:"all 0.15s ease"
+                  padding: "4px 10px",
+                  borderRadius: 6,
+                  fontSize: ".8rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  border: duration === m ? "1px solid #4f46e5" : "1px solid #cbd5e1",
+                  background: duration === m ? "#4f46e5" : "#fff",
+                  color: duration === m ? "#fff" : "#475569",
+                  transition: "all 0.15s ease"
                 }}
               >
                 {m}m
               </button>
             ))}
           </div>
-          <div style={{display:"flex",alignItems:"center",gap:4}}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
             <input
               type="number"
               min="1"
               max="720"
               value={duration}
-              onChange={e=>handleDurationChange(Number(e.target.value))}
-              style={{width:55,height:28,textAlign:"center",borderRadius:6,border:"1px solid #cbd5e1",fontSize:".82rem",fontWeight:600}}
+              onChange={e => handleDurationChange(Number(e.target.value))}
+              style={{ width: 55, height: 28, textAlign: "center", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", fontWeight: 600 }}
             />
-            <span style={{fontSize:".8rem",color:"#64748b"}}>mins</span>
+            <span style={{ fontSize: ".8rem", color: "#64748b" }}>mins</span>
           </div>
         </div>
 
-        <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:".82rem",color:"#475569"}}>
-          <span style={{fontWeight:600}}>Time:</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: ".82rem", color: "#475569" }}>
+          <span style={{ fontWeight: 600 }}>Time:</span>
           <input
             type="time"
             value={startTime}
-            onChange={e=>handleStartTimeChange(e.target.value)}
-            style={{height:28,borderRadius:6,border:"1px solid #cbd5e1",fontSize:".82rem",padding:"0 6px"}}
+            onChange={e => handleStartTimeChange(e.target.value)}
+            style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
           />
           <span>to</span>
           <input
             type="time"
             value={endTime}
-            onChange={e=>setEndTime(e.target.value)}
-            style={{height:28,borderRadius:6,border:"1px solid #cbd5e1",fontSize:".82rem",padding:"0 6px"}}
+            onChange={e => setEndTime(e.target.value)}
+            style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
           />
         </div>
       </div>
 
       {/* Editing notice if session was already recorded */}
-      {existingSessionForBatchDay&&(
-        <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:8,color:"#1e40af",fontSize:".84rem"}}>
-          <Info size={16} style={{color:"#2563eb",flexShrink:0}}/>
+      {existingSessionForBatchDay && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, color: "#1e40af", fontSize: ".84rem" }}>
+          <Info size={16} style={{ color: "#2563eb", flexShrink: 0 }} />
           <span><strong>Editing recorded attendance:</strong> Changes made here will update the attendance records for <strong>{day}</strong>.</span>
         </div>
       )}
 
-      {selectedBatch ? (
-        students.length>0 ? (
-          <div style={{display:"flex",flexDirection:"column",gap:10}}>
-            {/* Summary & Search Header */}
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,padding:"8px 12px",background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:8}}>
-              <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",fontSize:".84rem"}}>
-                <span style={{color:"#334155"}}>Total: <strong>{students.length}</strong></span>
-                <span style={{color:"#16a34a",fontWeight:600}}>Present: <strong>{presentCount}</strong></span>
-                <span style={{color:"#dc2626",fontWeight:600}}>Absent: <strong>{absentCount}</strong></span>
-                <span style={{color:"#d97706",fontWeight:600}}>Late: <strong>{lateCount}</strong></span>
-                <span style={{color:"#2563eb",fontWeight:600}}>Attentive: <strong>{attentiveCount}</strong></span>
-                <span style={{color:"#7c3aed",fontWeight:600}}>Submitted: <strong>{submittedCount}</strong></span>
-                {unmarkedCount>0&&<span style={{color:"#e11d48",fontWeight:600}}>Unmarked: <strong>{unmarkedCount}</strong></span>}
+      {/* Taught Topics & Syllabus Coverage Section with Tick Boxes */}
+      <div style={{
+        background: "#ffffff",
+        border: "1px solid #e2e8f0",
+        borderRadius: 10,
+        overflow: "hidden",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
+      }}>
+        {/* Section Header */}
+        <div style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 10,
+          padding: "10px 14px",
+          background: "#f8fafc",
+          borderBottom: showTopicSelector ? "1px solid #e2e8f0" : "none"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 26,
+              height: 26,
+              borderRadius: 6,
+              background: "#ede9fe",
+              color: "#7c3aed"
+            }}>
+              <BookOpen size={15} />
+            </span>
+            <div>
+              <span style={{ fontWeight: 700, fontSize: ".9rem", color: "#0f172a" }}>
+                Chapters & Topics Taught
+              </span>
+              <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
+                Tick the chapter, topic, and subtopics covered in this session
+              </small>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {selectedTopicIds.size > 0 && (
+              <span style={{
+                fontSize: ".78rem",
+                fontWeight: 600,
+                color: "#6d28d9",
+                background: "#f5f3ff",
+                border: "1px solid #ddd6fe",
+                padding: "3px 8px",
+                borderRadius: 999
+              }}>
+                {selectedTopicIds.size} Topics · {selectedSubtopicIds.size} Subtopics selected
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowTopicSelector(!showTopicSelector)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "4px 8px",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                background: "#fff",
+                fontSize: ".78rem",
+                color: "#475569",
+                cursor: "pointer"
+              }}
+            >
+              {showTopicSelector ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {showTopicSelector ? "Collapse" : "Select Topics"}
+            </button>
+          </div>
+        </div>
+
+        {/* Content Body */}
+        {showTopicSelector && (
+          <div style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+            {/* Quick Filter Bar */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ position: "relative", minWidth: 200, flex: 1, maxWidth: 360 }}>
+                <Search size={13} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                <input
+                  type="text"
+                  placeholder="Filter chapters or topics..."
+                  value={topicSearch}
+                  onChange={e => setTopicSearch(e.target.value)}
+                  style={{
+                    width: "100%",
+                    height: 28,
+                    fontSize: ".8rem",
+                    paddingLeft: 26,
+                    paddingRight: 8,
+                    borderRadius: 6,
+                    border: "1px solid #cbd5e1"
+                  }}
+                />
               </div>
 
-              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <div style={{position:"relative"}}>
-                  <Search size={14} style={{position:"absolute",left:8,top:"50%",transform:"translateY(-50%)",color:"#94a3b8"}}/>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allT = matchingChapters.flatMap(c => (chapterTopicsMap[c.id] ?? []).map(t => t.id));
+                    const allSt = matchingChapters.flatMap(c => (chapterTopicsMap[c.id] ?? []).flatMap(t => (topicSubtopicsMap[t.id] ?? []).map(st => st.id)));
+                    setSelectedTopicIds(new Set(allT));
+                    setSelectedSubtopicIds(new Set(allSt));
+                  }}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 4,
+                    border: "1px solid #e2e8f0",
+                    background: "#fff",
+                    fontSize: ".75rem",
+                    color: "#475569",
+                    cursor: "pointer"
+                  }}
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTopicIds(new Set());
+                    setSelectedSubtopicIds(new Set());
+                  }}
+                  style={{
+                    padding: "3px 8px",
+                    borderRadius: 4,
+                    border: "1px solid #e2e8f0",
+                    background: "#fff",
+                    fontSize: ".75rem",
+                    color: "#dc2626",
+                    cursor: "pointer"
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            {/* Checklist Tree */}
+            {filteredChapters.length > 0 ? (
+              <div style={{
+                maxHeight: 280,
+                overflowY: "auto",
+                border: "1px solid #e2e8f0",
+                borderRadius: 8,
+                background: "#fafafa",
+                padding: "6px 8px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6
+              }}>
+                {filteredChapters.map(chapter => {
+                  const topics = chapterTopicsMap[chapter.id] ?? [];
+                  const topicIds = topics.map(t => t.id);
+                  const allTopicsChecked = topicIds.length > 0 && topicIds.every(id => selectedTopicIds.has(id));
+                  const someTopicsChecked = topicIds.some(id => selectedTopicIds.has(id));
+                  const isExpanded = expandedChapters.has(chapter.id) || Boolean(topicSearch);
+
+                  return (
+                    <div
+                      key={chapter.id}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 6,
+                        overflow: "hidden"
+                      }}
+                    >
+                      {/* Chapter Row with Tick Box */}
+                      <div style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: "8px 10px",
+                        background: someTopicsChecked ? "#f5f3ff" : "#fff",
+                        borderBottom: isExpanded && topics.length > 0 ? "1px solid #f1f5f9" : "none"
+                      }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedChapters(prev => {
+                              const next = new Set(prev);
+                              if (next.has(chapter.id)) next.delete(chapter.id);
+                              else next.add(chapter.id);
+                              return next;
+                            });
+                          }}
+                          style={{
+                            background: "transparent",
+                            border: 0,
+                            padding: 2,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            cursor: "pointer",
+                            color: "#64748b"
+                          }}
+                        >
+                          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+
+                        {/* Chapter Tick Box */}
+                        <button
+                          type="button"
+                          onClick={() => toggleChapter(chapter.id)}
+                          title={allTopicsChecked ? "Uncheck chapter" : "Check chapter"}
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: 4,
+                            border: allTopicsChecked ? "2px solid #7c3aed" : someTopicsChecked ? "2px solid #7c3aed" : "2px solid #cbd5e1",
+                            background: allTopicsChecked ? "#7c3aed" : someTopicsChecked ? "#ede9fe" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            padding: 0,
+                            flexShrink: 0
+                          }}
+                        >
+                          {allTopicsChecked && <Check size={14} strokeWidth={3} style={{ color: "#fff" }} />}
+                          {someTopicsChecked && !allTopicsChecked && <span style={{ width: 8, height: 8, borderRadius: 2, background: "#7c3aed" }} />}
+                        </button>
+
+                        <span
+                          onClick={() => toggleChapter(chapter.id)}
+                          style={{
+                            fontWeight: 700,
+                            fontSize: ".86rem",
+                            color: "#0f172a",
+                            cursor: "pointer",
+                            flex: 1
+                          }}
+                        >
+                          {String(chapter.name)}
+                        </span>
+
+                        <span style={{ fontSize: ".74rem", color: "#64748b" }}>
+                          {topics.length} {topics.length === 1 ? "topic" : "topics"}
+                        </span>
+                      </div>
+
+                      {/* Topics List */}
+                      {isExpanded && topics.length > 0 && (
+                        <div style={{ display: "flex", flexDirection: "column", padding: "4px 0 4px 28px" }}>
+                          {topics.map(topic => {
+                            const isTopicChecked = selectedTopicIds.has(topic.id);
+                            const subtopics = topicSubtopicsMap[topic.id] ?? [];
+
+                            return (
+                              <div key={topic.id} style={{ display: "flex", flexDirection: "column" }}>
+                                {/* Topic Row with Tick Box */}
+                                <div style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                  padding: "5px 10px 5px 4px",
+                                  background: isTopicChecked ? "#f0fdf4" : "transparent",
+                                  borderRadius: 4
+                                }}>
+                                  {/* Topic Tick Box */}
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleTopic(chapter.id, topic.id)}
+                                    title={isTopicChecked ? "Uncheck topic" : "Check topic"}
+                                    style={{
+                                      width: 18,
+                                      height: 18,
+                                      borderRadius: 4,
+                                      border: isTopicChecked ? "2px solid #16a34a" : "2px solid #cbd5e1",
+                                      background: isTopicChecked ? "#16a34a" : "#fff",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      cursor: "pointer",
+                                      padding: 0,
+                                      flexShrink: 0
+                                    }}
+                                  >
+                                    {isTopicChecked && <Check size={12} strokeWidth={3} style={{ color: "#fff" }} />}
+                                  </button>
+
+                                  <span
+                                    onClick={() => toggleTopic(chapter.id, topic.id)}
+                                    style={{
+                                      fontSize: ".84rem",
+                                      fontWeight: isTopicChecked ? 600 : 500,
+                                      color: isTopicChecked ? "#15803d" : "#334155",
+                                      cursor: "pointer",
+                                      flex: 1
+                                    }}
+                                  >
+                                    {String(topic.name)}
+                                  </span>
+
+                                  {Boolean(topic.estimated_minutes) && (
+                                    <span style={{ fontSize: ".72rem", color: "#94a3b8" }}>
+                                      {String(topic.estimated_minutes)}m
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Subtopics List */}
+                                {subtopics.length > 0 && (
+                                  <div style={{ display: "flex", flexDirection: "column", paddingLeft: 26, gap: 2, marginBottom: 4 }}>
+                                    {subtopics.map(subtopic => {
+                                      const isSubChecked = selectedSubtopicIds.has(subtopic.id);
+
+                                      return (
+                                        <div
+                                          key={subtopic.id}
+                                          style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: 6,
+                                            padding: "3px 6px",
+                                            background: isSubChecked ? "#eff6ff" : "transparent",
+                                            borderRadius: 4
+                                          }}
+                                        >
+                                          {/* Subtopic Tick Box */}
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleSubtopic(chapter.id, topic.id, subtopic.id)}
+                                            title={isSubChecked ? "Uncheck subtopic" : "Check subtopic"}
+                                            style={{
+                                              width: 16,
+                                              height: 16,
+                                              borderRadius: 3,
+                                              border: isSubChecked ? "2px solid #0284c7" : "1.5px solid #cbd5e1",
+                                              background: isSubChecked ? "#0284c7" : "#fff",
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              justifyContent: "center",
+                                              cursor: "pointer",
+                                              padding: 0,
+                                              flexShrink: 0
+                                            }}
+                                          >
+                                            {isSubChecked && <Check size={11} strokeWidth={3} style={{ color: "#fff" }} />}
+                                          </button>
+
+                                          <span
+                                            onClick={() => toggleSubtopic(chapter.id, topic.id, subtopic.id)}
+                                            style={{
+                                              fontSize: ".8rem",
+                                              fontWeight: isSubChecked ? 600 : 400,
+                                              color: isSubChecked ? "#0369a1" : "#475569",
+                                              cursor: "pointer",
+                                              flex: 1
+                                            }}
+                                          >
+                                            {String(subtopic.name)}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{
+                padding: "16px 12px",
+                textAlign: "center",
+                background: "#fafafa",
+                border: "1px dashed #cbd5e1",
+                borderRadius: 8,
+                color: "#64748b",
+                fontSize: ".84rem"
+              }}>
+                No chapters found for this subject. Create chapters under <strong>Curriculum &rarr; Chapters</strong> to select with checkboxes.
+              </div>
+            )}
+
+            {/* Selected Summary Pill */}
+            {taughtSummary && (
+              <div style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 6,
+                padding: "6px 10px",
+                background: "#f0fdf4",
+                border: "1px solid #bbf7d0",
+                borderRadius: 6,
+                fontSize: ".78rem",
+                color: "#166534"
+              }}>
+                <Check size={13} style={{ marginTop: 2, flexShrink: 0 }} />
+                <span><strong>Selected to record:</strong> {taughtSummary}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {selectedBatch ? (
+        students.length > 0 ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {/* Summary & Search Header */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "8px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: ".84rem" }}>
+                <span style={{ color: "#334155" }}>Total: <strong>{students.length}</strong></span>
+                <span style={{ color: "#16a34a", fontWeight: 600 }}>Present: <strong>{presentCount}</strong></span>
+                <span style={{ color: "#dc2626", fontWeight: 600 }}>Absent: <strong>{absentCount}</strong></span>
+                <span style={{ color: "#d97706", fontWeight: 600 }}>Late: <strong>{lateCount}</strong></span>
+                <span style={{ color: "#2563eb", fontWeight: 600 }}>Attentive: <strong>{attentiveCount}</strong></span>
+                <span style={{ color: "#7c3aed", fontWeight: 600 }}>Submitted: <strong>{submittedCount}</strong></span>
+                {unmarkedCount > 0 && <span style={{ color: "#e11d48", fontWeight: 600 }}>Unmarked: <strong>{unmarkedCount}</strong></span>}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ position: "relative" }}>
+                  <Search size={14} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
                   <input
                     placeholder="Search student or roll…"
                     value={query}
-                    onChange={e=>setQuery(e.target.value)}
-                    style={{paddingLeft:26,fontSize:".8rem",height:30,borderRadius:6,border:"1px solid #cbd5e1",width:170}}
+                    onChange={e => setQuery(e.target.value)}
+                    style={{ paddingLeft: 26, fontSize: ".8rem", height: 30, borderRadius: 6, border: "1px solid #cbd5e1", width: 170 }}
                   />
                 </div>
                 <button
                   type="button"
                   onClick={markAllPresent}
                   style={{
-                    display:"inline-flex",
-                    alignItems:"center",
-                    gap:5,
-                    padding:"5px 12px",
-                    borderRadius:6,
-                    border:"1px solid #16a34a",
-                    background:"#f0fdf4",
-                    color:"#15803d",
-                    fontSize:".82rem",
-                    fontWeight:600,
-                    cursor:"pointer"
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "5px 12px",
+                    borderRadius: 6,
+                    border: "1px solid #16a34a",
+                    background: "#f0fdf4",
+                    color: "#15803d",
+                    fontSize: ".82rem",
+                    fontWeight: 600,
+                    cursor: "pointer"
                   }}
                 >
-                  <Check size={14}/> Mark all present
+                  <Check size={14} /> Mark all present
                 </button>
               </div>
             </div>
 
             {/* Attendance Table (EXACT Match to Image 2) */}
-            <div style={{border:"1px solid #e2e8f0",borderRadius:10,overflow:"hidden",background:"#fff",boxShadow:"0 1px 3px rgba(0,0,0,0.03)"}}>
+            <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
               {/* Table Header */}
-              <div style={{display:"grid",gridTemplateColumns:"minmax(200px, 2fr) 95px 95px 95px 95px 130px",alignItems:"center",padding:"10px 14px",background:"#f8fafc",borderBottom:"1px solid #e2e8f0",fontWeight:700,fontSize:".88rem"}}>
-                <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 2fr) 95px 95px 95px 95px 130px", alignItems: "center", padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontWeight: 700, fontSize: ".88rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <button
                     type="button"
                     onClick={markAllPresent}
                     title="Mark all present"
-                    style={{border:"none",background:"none",cursor:"pointer",padding:0,display:"flex",alignItems:"center"}}
+                    style={{ border: "none", background: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center" }}
                   >
-                    <div style={{width:22,height:22,borderRadius:5,background:"#4f46e5",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff"}}>
-                      <Check size={14} strokeWidth={3}/>
+                    <div style={{ width: 22, height: 22, borderRadius: 5, background: "#4f46e5", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
+                      <Check size={14} strokeWidth={3} />
                     </div>
                   </button>
-                  <span style={{color:"#0f172a",fontWeight:700}}>Student Name</span>
+                  <span style={{ color: "#0f172a", fontWeight: 700 }}>Student Name</span>
                 </div>
 
-                <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,color:"#16a34a",fontWeight:700}}>
-                  <Check size={16} strokeWidth={3}/> Present
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#16a34a", fontWeight: 700 }}>
+                  <Check size={16} strokeWidth={3} /> Present
                 </div>
 
-                <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,color:"#dc2626",fontWeight:700}}>
-                  <X size={16} strokeWidth={3}/> Absent
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#dc2626", fontWeight: 700 }}>
+                  <X size={16} strokeWidth={3} /> Absent
                 </div>
 
-                <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,color:"#d97706",fontWeight:700}}>
-                  <Clock size={15} strokeWidth={2.5}/> Late
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#d97706", fontWeight: 700 }}>
+                  <Clock size={15} strokeWidth={2.5} /> Late
                 </div>
 
-                <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,color:"#2563eb",fontWeight:700}}>
-                  <Sparkles size={15} strokeWidth={2.5}/> Attentive
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#2563eb", fontWeight: 700 }}>
+                  <Sparkles size={15} strokeWidth={2.5} /> Attentive
                 </div>
 
-                <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,color:"#7c3aed",fontWeight:700}}>
-                  <FileCheck size={15} strokeWidth={2.5}/> Assignment
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: "#7c3aed", fontWeight: 700 }}>
+                  <FileCheck size={15} strokeWidth={2.5} /> Assignment
                 </div>
               </div>
 
               {/* Table Body Rows */}
-              <div style={{maxHeight:420,overflowY:"auto"}}>
-                {filteredStudents.map((student,idx)=>{
-                  const currentStatus=roster[student.id]?.status;
-                  const isPresent=currentStatus==="present";
-                  const isAbsent=currentStatus==="absent";
-                  const isLate=currentStatus==="late";
-                  const isAttentive=Boolean(roster[student.id]?.attentive);
-                  const isSubmitted=Boolean(roster[student.id]?.assignment_submitted);
-                  const rollCode=student.admission_number||`ST${1001+idx}`;
+              <div style={{ maxHeight: 420, overflowY: "auto" }}>
+                {filteredStudents.map((student, idx) => {
+                  const currentStatus = roster[student.id]?.status;
+                  const isPresent = currentStatus === "present";
+                  const isAbsent = currentStatus === "absent";
+                  const isLate = currentStatus === "late";
+                  const isAttentive = Boolean(roster[student.id]?.attentive);
+                  const isSubmitted = Boolean(roster[student.id]?.assignment_submitted);
+                  const rollCode = student.admission_number || `ST${1001 + idx}`;
 
                   return (
                     <div
                       key={student.id}
                       style={{
-                        display:"grid",
-                        gridTemplateColumns:"minmax(200px, 2fr) 95px 95px 95px 95px 130px",
-                        alignItems:"center",
-                        padding:"10px 14px",
-                        borderBottom:"1px solid #f1f5f9",
-                        background:idx%2===0?"#ffffff":"#fbfcfe",
-                        transition:"background 0.15s ease"
+                        display: "grid",
+                        gridTemplateColumns: "minmax(200px, 2fr) 95px 95px 95px 95px 130px",
+                        alignItems: "center",
+                        padding: "10px 14px",
+                        borderBottom: "1px solid #f1f5f9",
+                        background: idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
+                        transition: "background 0.15s ease"
                       }}
                     >
                       {/* Student info */}
-                      <div style={{display:"flex",alignItems:"center",gap:10}}>
-                        <div style={{width:22,height:22,borderRadius:5,background:currentStatus?"#4f46e5":"#e2e8f0",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",flexShrink:0}}>
-                          {currentStatus?<Check size={14} strokeWidth={3}/>:null}
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "#4f46e5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
+                          {currentStatus ? <Check size={14} strokeWidth={3} /> : null}
                         </div>
-                        <span style={{fontSize:".85rem",fontWeight:600,color:"#64748b",minWidth:70}}>
+                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 70 }}>
                           {String(rollCode)}
                         </span>
-                        <strong style={{fontSize:".92rem",color:"#0f172a"}}>
+                        <strong style={{ fontSize: ".92rem", color: "#0f172a" }}>
                           {String(student.name)}
                         </strong>
                       </div>
 
                       {/* Present Checkbox Button (Green matching Image 2) */}
-                      <div style={{display:"flex",justifyContent:"center"}}>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <button
                           type="button"
-                          onClick={()=>setStudentStatus(student.id,"present")}
-                          title={"Mark "+student.name+" Present"}
+                          onClick={() => setStudentStatus(student.id, "present")}
+                          title={"Mark " + student.name + " Present"}
                           style={{
-                            width:28,
-                            height:28,
-                            borderRadius:6,
-                            border:isPresent?"2px solid #16a34a":"2px solid #cbd5e1",
-                            background:isPresent?"#16a34a":"#fff",
-                            display:"inline-flex",
-                            alignItems:"center",
-                            justifyContent:"center",
-                            cursor:"pointer",
-                            transition:"all 0.15s ease",
-                            boxShadow:isPresent?"0 2px 4px rgba(22,163,74,0.3)":"none"
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: isPresent ? "2px solid #16a34a" : "2px solid #cbd5e1",
+                            background: isPresent ? "#16a34a" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            boxShadow: isPresent ? "0 2px 4px rgba(22,163,74,0.3)" : "none"
                           }}
                         >
-                          {isPresent&&<Check size={16} strokeWidth={3} style={{color:"#fff"}}/>}
+                          {isPresent && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
                         </button>
                       </div>
 
                       {/* Absent Checkbox Button (Red matching Image 2) */}
-                      <div style={{display:"flex",justifyContent:"center"}}>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <button
                           type="button"
-                          onClick={()=>setStudentStatus(student.id,"absent")}
-                          title={"Mark "+student.name+" Absent"}
+                          onClick={() => setStudentStatus(student.id, "absent")}
+                          title={"Mark " + student.name + " Absent"}
                           style={{
-                            width:28,
-                            height:28,
-                            borderRadius:6,
-                            border:isAbsent?"2px solid #dc2626":"2px solid #cbd5e1",
-                            background:isAbsent?"#dc2626":"#fff",
-                            display:"inline-flex",
-                            alignItems:"center",
-                            justifyContent:"center",
-                            cursor:"pointer",
-                            transition:"all 0.15s ease",
-                            boxShadow:isAbsent?"0 2px 4px rgba(220,38,38,0.3)":"none"
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: isAbsent ? "2px solid #dc2626" : "2px solid #cbd5e1",
+                            background: isAbsent ? "#dc2626" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            boxShadow: isAbsent ? "0 2px 4px rgba(220,38,38,0.3)" : "none"
                           }}
                         >
-                          {isAbsent&&<Check size={16} strokeWidth={3} style={{color:"#fff"}}/>}
+                          {isAbsent && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
                         </button>
                       </div>
 
                       {/* Late Checkbox Button (Amber/Orange) */}
-                      <div style={{display:"flex",justifyContent:"center"}}>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <button
                           type="button"
-                          onClick={()=>setStudentStatus(student.id,"late")}
-                          title={"Mark "+student.name+" Late"}
+                          onClick={() => setStudentStatus(student.id, "late")}
+                          title={"Mark " + student.name + " Late"}
                           style={{
-                            width:28,
-                            height:28,
-                            borderRadius:6,
-                            border:isLate?"2px solid #d97706":"2px solid #cbd5e1",
-                            background:isLate?"#d97706":"#fff",
-                            display:"inline-flex",
-                            alignItems:"center",
-                            justifyContent:"center",
-                            cursor:"pointer",
-                            transition:"all 0.15s ease",
-                            boxShadow:isLate?"0 2px 4px rgba(217,119,6,0.3)":"none"
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: isLate ? "2px solid #d97706" : "2px solid #cbd5e1",
+                            background: isLate ? "#d97706" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            boxShadow: isLate ? "0 2px 4px rgba(217,119,6,0.3)" : "none"
                           }}
                         >
-                          {isLate&&<Check size={16} strokeWidth={3} style={{color:"#fff"}}/>}
+                          {isLate && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
                         </button>
                       </div>
 
                       {/* Attentive Checkbox Button (Royal Blue matching Image 2) */}
-                      <div style={{display:"flex",justifyContent:"center"}}>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <button
                           type="button"
-                          onClick={()=>toggleAttentive(student.id)}
-                          title={"Toggle Attentive for "+student.name}
+                          onClick={() => toggleAttentive(student.id)}
+                          title={"Toggle Attentive for " + student.name}
                           style={{
-                            width:28,
-                            height:28,
-                            borderRadius:6,
-                            border:isAttentive?"2px solid #2563eb":"2px solid #cbd5e1",
-                            background:isAttentive?"#2563eb":"#fff",
-                            display:"inline-flex",
-                            alignItems:"center",
-                            justifyContent:"center",
-                            cursor:"pointer",
-                            transition:"all 0.15s ease",
-                            boxShadow:isAttentive?"0 2px 4px rgba(37,99,235,0.3)":"none"
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: isAttentive ? "2px solid #2563eb" : "2px solid #cbd5e1",
+                            background: isAttentive ? "#2563eb" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            boxShadow: isAttentive ? "0 2px 4px rgba(37,99,235,0.3)" : "none"
                           }}
                         >
-                          {isAttentive&&<Check size={16} strokeWidth={3} style={{color:"#fff"}}/>}
+                          {isAttentive && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
                         </button>
                       </div>
 
                       {/* Assignment Submitted Checkbox Button (Purple) */}
-                      <div style={{display:"flex",justifyContent:"center"}}>
+                      <div style={{ display: "flex", justifyContent: "center" }}>
                         <button
                           type="button"
-                          onClick={()=>toggleAssignmentSubmitted(student.id)}
-                          title={"Toggle Assignment Submitted for "+student.name}
+                          onClick={() => toggleAssignmentSubmitted(student.id)}
+                          title={"Toggle Assignment Submitted for " + student.name}
                           style={{
-                            width:28,
-                            height:28,
-                            borderRadius:6,
-                            border:isSubmitted?"2px solid #7c3aed":"2px solid #cbd5e1",
-                            background:isSubmitted?"#7c3aed":"#fff",
-                            display:"inline-flex",
-                            alignItems:"center",
-                            justifyContent:"center",
-                            cursor:"pointer",
-                            transition:"all 0.15s ease",
-                            boxShadow:isSubmitted?"0 2px 4px rgba(124,58,237,0.3)":"none"
+                            width: 28,
+                            height: 28,
+                            borderRadius: 6,
+                            border: isSubmitted ? "2px solid #7c3aed" : "2px solid #cbd5e1",
+                            background: isSubmitted ? "#7c3aed" : "#fff",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            boxShadow: isSubmitted ? "0 2px 4px rgba(124,58,237,0.3)" : "none"
                           }}
                         >
-                          {isSubmitted&&<Check size={16} strokeWidth={3} style={{color:"#fff"}}/>}
+                          {isSubmitted && <Check size={16} strokeWidth={3} style={{ color: "#fff" }} />}
                         </button>
                       </div>
                     </div>
@@ -989,63 +1609,63 @@ export function AttendanceEditor({
               </div>
             </div>
 
-            {/* Optional Topic taught / Session notes */}
-            <div style={{display:"flex",alignItems:"center",gap:10,marginTop:4}}>
-              <span style={{fontSize:".84rem",color:"#64748b",fontWeight:600,whiteSpace:"nowrap"}}>Session Notes / Topic:</span>
+            {/* Additional remarks / Homework notes */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+              <span style={{ fontSize: ".84rem", color: "#64748b", fontWeight: 600, whiteSpace: "nowrap" }}>Additional Remarks / Homework (optional):</span>
               <input
                 type="text"
-                placeholder="e.g. Chapter 4 Quadratics & Formula method revision (optional)"
+                placeholder="e.g. Completed exercise 1.2, assigned Q3-Q6 as homework (optional)"
                 value={notes}
-                onChange={e=>setNotes(e.target.value)}
-                style={{height:34,fontSize:".85rem",borderRadius:6,border:"1px solid #cbd5e1",padding:"0 10px",flex:1}}
+                onChange={e => setNotes(e.target.value)}
+                style={{ height: 34, fontSize: ".85rem", borderRadius: 6, border: "1px solid #cbd5e1", padding: "0 10px", flex: 1 }}
               />
             </div>
           </div>
         ) : (
-          <div style={{padding:"30px 20px",textAlign:"center",background:"#fafafa",border:"1px dashed #cbd5e1",borderRadius:8,color:"#64748b"}}>
-            <p style={{margin:0,fontWeight:600}}>No students found in this batch.</p>
-            <small style={{fontSize:".8rem"}}>Ensure students are enrolled in this batch under Students &rarr; Batches.</small>
+          <div style={{ padding: "30px 20px", textAlign: "center", background: "#fafafa", border: "1px dashed #cbd5e1", borderRadius: 8, color: "#64748b" }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>No students found in this batch.</p>
+            <small style={{ fontSize: ".8rem" }}>Ensure students are enrolled in this batch under Students &rarr; Batches.</small>
           </div>
         )
       ) : (
-        <div style={{padding:"34px 20px",textAlign:"center",background:"#f8fafc",border:"1px dashed #cbd5e1",borderRadius:8,color:"#64748b"}}>
-          <p style={{margin:0,fontWeight:600,fontSize:".95rem",color:"#334155"}}>Select a Class and Batch above to load students</p>
-          <small style={{fontSize:".84rem",color:"#64748b"}}>Staff can choose any class, batch, and date to mark attendance, attentive status, and assignment submissions.</small>
+        <div style={{ padding: "34px 20px", textAlign: "center", background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 8, color: "#64748b" }}>
+          <p style={{ margin: 0, fontWeight: 600, fontSize: ".95rem", color: "#334155" }}>Select a Class and Batch above to load students</p>
+          <small style={{ fontSize: ".84rem", color: "#64748b" }}>Staff can choose any class, batch, and date to mark attendance, attentive status, and assignment submissions.</small>
         </div>
       )}
 
-      {notice&&<Notice type="error">{notice}</Notice>}
+      {notice && <Notice type="error">{notice}</Notice>}
 
       {/* Footer Actions (Image 2 style: Cancel + Purple Save Attendance button) */}
-      <div className="form-actions" style={{display:"flex",justifyContent:"flex-end",gap:12,marginTop:6}}>
+      <div className="form-actions" style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 6 }}>
         <button
           type="button"
           className="button button-secondary"
           onClick={close}
           disabled={busy}
-          style={{padding:"9px 24px",borderRadius:8,fontWeight:600,fontSize:".9rem"}}
+          style={{ padding: "9px 24px", borderRadius: 8, fontWeight: 600, fontSize: ".9rem" }}
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={submit}
-          disabled={busy||!selectedBatch||students.length===0}
+          disabled={busy || !selectedBatch || students.length === 0}
           style={{
-            padding:"9px 28px",
-            borderRadius:8,
-            fontWeight:600,
-            fontSize:".92rem",
-            background:"#4f46e5",
-            color:"#ffffff",
-            border:"none",
-            cursor:busy||!selectedBatch||students.length===0?"not-allowed":"pointer",
-            opacity:busy||!selectedBatch||students.length===0?0.6:1,
-            boxShadow:"0 2px 6px rgba(79,70,229,0.35)",
-            transition:"all 0.15s ease"
+            padding: "9px 28px",
+            borderRadius: 8,
+            fontWeight: 600,
+            fontSize: ".92rem",
+            background: "#4f46e5",
+            color: "#ffffff",
+            border: "none",
+            cursor: busy || !selectedBatch || students.length === 0 ? "not-allowed" : "pointer",
+            opacity: busy || !selectedBatch || students.length === 0 ? 0.6 : 1,
+            boxShadow: "0 2px 6px rgba(79,70,229,0.35)",
+            transition: "all 0.15s ease"
           }}
         >
-          {busy?"Saving...":existingSessionForBatchDay||entry?"Save Attendance":"Save Attendance"}
+          {busy ? "Saving..." : existingSessionForBatchDay || entry ? "Save Attendance" : "Save Attendance"}
         </button>
       </div>
     </div>
@@ -1073,50 +1693,50 @@ export function SessionsPage({
   staffId?: string | null;
   userName?: string;
 }) {
-  const [selected,setSelected]=useState<Item|true|null>(create&&editable?true:null);
-  const [notice,setNotice]=useState("");
-  const entries=list(data,attendance?"attendance_records":"class_sessions").filter(row=>!attendance||list(data,"class_sessions").some(s=>s.id===row.session_id&&s.status==="completed"));
+  const [selected, setSelected] = useState<Item | true | null>(create && editable ? true : null);
+  const [notice, setNotice] = useState("");
+  const entries = list(data, attendance ? "attendance_records" : "class_sessions").filter(row => !attendance || list(data, "class_sessions").some(s => s.id === row.session_id && s.status === "completed"));
 
   return (
     <>
       <PageHeading
-        title={attendance?"Attendance":"Class sessions"}
-        detail={attendance?"Daily attendance records with attentiveness and assignment submission status.":"Teaching sessions with conducted time, duration, and student attendance."}
+        title={attendance ? "Attendance" : "Class sessions"}
+        detail={attendance ? "Daily attendance records with attentiveness and assignment submission status." : "Teaching sessions with conducted time, duration, and student attendance."}
       >
-        {editable&&<button className="button button-primary" onClick={()=>setSelected(true)}><ClipboardCheck size={16}/>{attendance?"Mark attendance":"Record session"}</button>}
+        {editable && <button className="button button-primary" onClick={() => setSelected(true)}><ClipboardCheck size={16} />{attendance ? "Mark attendance" : "Record session"}</button>}
       </PageHeading>
 
-      {notice&&<Notice type="success">{notice}</Notice>}
+      {notice && <Notice type="success">{notice}</Notice>}
 
       <RecordTable
         data={data}
         items={entries}
-        columns={attendance?["student_id","session_id","status","attentive","assignment_submitted","remarks"]:["date","staff_assignment_id","duration_minutes","status","notes"]}
-        renderAction={editable?row=>(
+        columns={attendance ? ["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"] : ["date", "staff_assignment_id", "duration_minutes", "status", "notes"]}
+        renderAction={editable ? row => (
           <button
             type="button"
             className="button button-secondary button-sm"
-            style={{display:"inline-flex",alignItems:"center",gap:5,padding:"4px 10px",fontSize:".8rem",borderRadius:6}}
-            onClick={()=>{
-              const targetSession = attendance ? list(data,"class_sessions").find(s=>s.id===row.session_id) ?? null : row;
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
+            onClick={() => {
+              const targetSession = attendance ? list(data, "class_sessions").find(s => s.id === row.session_id) ?? null : row;
               setSelected(targetSession);
             }}
           >
-            <Edit3 size={13}/> Edit
+            <Edit3 size={13} /> Edit
           </button>
-        ):undefined}
+        ) : undefined}
       />
 
-      {selected&&(
+      {selected && (
         <Modal
-          title={selected===true?"Mark Attendance":"Edit Attendance"}
-          close={()=>setSelected(null)}
+          title={selected === true ? "Mark Attendance" : "Edit Attendance"}
+          close={() => setSelected(null)}
         >
           <AttendanceEditor
             data={data}
-            entry={selected===true?undefined:selected}
+            entry={selected === true ? undefined : selected}
             run={run}
-            close={()=>setSelected(null)}
+            close={() => setSelected(null)}
             role={role}
             staffId={staffId}
             userName={userName}
@@ -1126,74 +1746,74 @@ export function SessionsPage({
     </>
   );
 }
-export function WorkRoster({kind,parent,data,demo,run,close}:{kind:"marks"|"assignments";parent:Item;data:Data;demo:boolean;run:RunCommand;close:()=>void}){
-  const marks=kind==="marks";
-  const statuses=marks?scoreStatuses:workStatuses;
-  const students=eligibleRoster(data,parent.staff_assignment_id,String(marks?parent.assessment_on:parent.assigned_on));
-  const previous=list(data,marks?"assessment_scores":"assignment_submissions").filter(r=>r[marks?"assessment_id":"assignment_id"]===parent.id);
-  const questions=marks?list(data,"assessment_questions").filter(row=>row.assessment_id===parent.id).sort((a,b)=>Number(a.question_number)-Number(b.question_number)):[];
-  const [showQuestions,setShowQuestions]=useState(false);
-  const [questionMarks,setQuestionMarks]=useState<Record<string,Record<string,string>>>(()=>Object.fromEntries(students.map(student=>{
-    const score=previous.find(row=>row.student_id===student.id);
-    return [student.id,Object.fromEntries(list(data,"assessment_question_scores").filter(row=>row.score_id===score?.id).map(row=>[String(row.question_id),String(row.marks)]))];
+export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "marks" | "assignments"; parent: Item; data: Data; demo: boolean; run: RunCommand; close: () => void }) {
+  const marks = kind === "marks";
+  const statuses = marks ? scoreStatuses : workStatuses;
+  const students = eligibleRoster(data, parent.staff_assignment_id, String(marks ? parent.assessment_on : parent.assigned_on));
+  const previous = list(data, marks ? "assessment_scores" : "assignment_submissions").filter(r => r[marks ? "assessment_id" : "assignment_id"] === parent.id);
+  const questions = marks ? list(data, "assessment_questions").filter(row => row.assessment_id === parent.id).sort((a, b) => Number(a.question_number) - Number(b.question_number)) : [];
+  const [showQuestions, setShowQuestions] = useState(false);
+  const [questionMarks, setQuestionMarks] = useState<Record<string, Record<string, string>>>(() => Object.fromEntries(students.map(student => {
+    const score = previous.find(row => row.student_id === student.id);
+    return [student.id, Object.fromEntries(list(data, "assessment_question_scores").filter(row => row.score_id === score?.id).map(row => [String(row.question_id), String(row.marks)]))];
   })));
-  const [rows,setRows]=useState<Record<string,{status:string;marks:string;feedback:string}>>(()=>Object.fromEntries(students.map(student=>{
-    const row=previous.find(record=>record.student_id===student.id);
-    return [student.id,{status:String(row?.status??(marks?"not_evaluated":"not_submitted")),marks:String(row?.marks??""),feedback:String(row?.feedback??"")}];
+  const [rows, setRows] = useState<Record<string, { status: string; marks: string; feedback: string }>>(() => Object.fromEntries(students.map(student => {
+    const row = previous.find(record => record.student_id === student.id);
+    return [student.id, { status: String(row?.status ?? (marks ? "not_evaluated" : "not_submitted")), marks: String(row?.marks ?? ""), feedback: String(row?.feedback ?? "") }];
   })));
-  const [notice,setNotice]=useState("");
-  const [busy,setBusy]=useState(false);
-  function change(id:string,field:"status"|"marks"|"feedback",value:string){
-    setRows(prev=>({...prev,[id]:{...prev[id],[field]:value,...(marks&&field==="status"&&value!=="evaluated"?{marks:""}:{}),...(marks&&field==="marks"&&value?{status:"evaluated"}:{})}}));
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  function change(id: string, field: "status" | "marks" | "feedback", value: string) {
+    setRows(prev => ({ ...prev, [id]: { ...prev[id], [field]: value, ...(marks && field === "status" && value !== "evaluated" ? { marks: "" } : {}), ...(marks && field === "marks" && value ? { status: "evaluated" } : {}) } }));
   }
-  async function save(draft:boolean){
-    setBusy(true);setNotice("");
-    try{
-      const parsed=students.map(student=>{
-        const row=rows[student.id], value=row.marks===""?null:Number(row.marks);
-        if((marks&&row.status==="evaluated"&&value===null)||(value!==null&&(!Number.isFinite(value)||value<0||value>Number(parent.max_marks))))throw new Error("Check the marks for "+student.name+".");
-        const question_marks:Record<string,number|null>={};
-        let mapped=0;
-        if(marks&&row.status==="evaluated")for(const question of questions){
-          const raw=questionMarks[student.id]?.[question.id]??"";
-          const score=raw===""?null:Number(raw);
-          if(score!==null&&(!Number.isFinite(score)||score<0||score>Number(question.max_marks)))throw new Error("Check question "+question.question_number+" for "+student.name+".");
-          if(score!==null)mapped+=score;
-          question_marks[question.id]=score;
+  async function save(draft: boolean) {
+    setBusy(true); setNotice("");
+    try {
+      const parsed = students.map(student => {
+        const row = rows[student.id], value = row.marks === "" ? null : Number(row.marks);
+        if ((marks && row.status === "evaluated" && value === null) || (value !== null && (!Number.isFinite(value) || value < 0 || value > Number(parent.max_marks)))) throw new Error("Check the marks for " + student.name + ".");
+        const question_marks: Record<string, number | null> = {};
+        let mapped = 0;
+        if (marks && row.status === "evaluated") for (const question of questions) {
+          const raw = questionMarks[student.id]?.[question.id] ?? "";
+          const score = raw === "" ? null : Number(raw);
+          if (score !== null && (!Number.isFinite(score) || score < 0 || score > Number(question.max_marks))) throw new Error("Check question " + question.question_number + " for " + student.name + ".");
+          if (score !== null) mapped += score;
+          question_marks[question.id] = score;
         }
-        if(value!==null&&mapped>value)throw new Error("Mapped question marks exceed the total for "+student.name+".");
-        return {...row,marks:value,student_id:student.id,...(marks?{question_marks}:{})};
+        if (value !== null && mapped > value) throw new Error("Mapped question marks exceed the total for " + student.name + ".");
+        return { ...row, marks: value, student_id: student.id, ...(marks ? { question_marks } : {}) };
       });
-      await run({operation:"roster",kind,parent:parent.id,draft,rows:parsed});close();
-    }catch(error){setNotice((error as Error).message);}finally{setBusy(false);}
+      await run({ operation: "roster", kind, parent: parent.id, draft, rows: parsed }); close();
+    } catch (error) { setNotice((error as Error).message); } finally { setBusy(false); }
   }
-  async function importMarks(file?:File){
-    if(!file)return;
+  async function importMarks(file?: File) {
+    if (!file) return;
     setNotice("");
-    try{
-      const sheet=await readSpreadsheet(file);
-      const updates:typeof rows={};
-      for(const line of sheet){
-        const student=students.find(s=>s.id===line.student_id||s.admission_number===line.admission_number);
-        if(!student)throw new Error("A spreadsheet row does not match an eligible admission number.");
-        const raw=line.marks?.trim()??"";
-        if(raw!==""&&(!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>Number(parent.max_marks)))throw new Error("Invalid marks for "+student.name+".");
-        const status=line.status|| (raw!==""?"evaluated":"not_evaluated");
-        if(!(statuses as readonly string[]).includes(status))throw new Error("Invalid status for "+student.name+".");
-        updates[student.id]={status,marks:raw,feedback:line.feedback??""};
+    try {
+      const sheet = await readSpreadsheet(file);
+      const updates: typeof rows = {};
+      for (const line of sheet) {
+        const student = students.find(s => s.id === line.student_id || s.admission_number === line.admission_number);
+        if (!student) throw new Error("A spreadsheet row does not match an eligible admission number.");
+        const raw = line.marks?.trim() ?? "";
+        if (raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0 || Number(raw) > Number(parent.max_marks))) throw new Error("Invalid marks for " + student.name + ".");
+        const status = line.status || (raw !== "" ? "evaluated" : "not_evaluated");
+        if (!(statuses as readonly string[]).includes(status)) throw new Error("Invalid status for " + student.name + ".");
+        updates[student.id] = { status, marks: raw, feedback: line.feedback ?? "" };
       }
-      setRows(value=>({...value,...updates}));
-    }catch(error){setNotice((error as Error).message);}
+      setRows(value => ({ ...value, ...updates }));
+    } catch (error) { setNotice((error as Error).message); }
   }
-  return <Modal title={(marks?"Marks · ":"Submissions · ")+parent.title} close={close}>
+  return <Modal title={(marks ? "Marks · " : "Submissions · ") + parent.title} close={close}>
     <div className="record-form">
-    {!marks&&!demo&&<RecordFile type="assignment" id={parent.id} exists={Boolean(list(data,"assignments").find(row=>row.id===parent.id)?.attachment_path)}/>}
-    <p>{parent.max_marks!=null?"Maximum score "+parent.max_marks+". ":""}{students.length} eligible students.</p>
-    <div className="row-field">{marks?<label className="button button-secondary upload-label"><Upload size={15}/> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e=>void importMarks(e.target.files?.[0])}/></label>:<KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value=>{if(value)setRows(old=>Object.fromEntries(Object.entries(old).map(([id,row])=>[id,{...row,status:value}])));}}/>}</div>
-    {questions.length>0&&<label className="checkbox-field"><input type="checkbox" checked={showQuestions} onChange={e=>setShowQuestions(e.target.checked)}/> Enter question marks</label>}
-    {students.length?<div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions&&questions.map(q=><th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s=><tr key={s.id}><td>{String(s.name)}</td><td><KindSelect name={"Status for "+s.name} options={statuses} value={rows[s.id]?.status} onChange={value=>{if(value)change(s.id,"status",value);}}/></td><td><input type="number" aria-label={"Marks for "+s.name} min="0" max={Number(parent.max_marks)} step="any" disabled={!parent.max_marks||rows[s.id].status==="absent"} value={rows[s.id]?.marks??""} onChange={e=>change(s.id,"marks",e.target.value)}/></td><td><input aria-label={"Feedback for "+s.name} value={rows[s.id]?.feedback??""} onChange={e=>change(s.id,"feedback",e.target.value)}/></td>{showQuestions&&questions.map(q=><td key={q.id}><input aria-label={"Question "+q.question_number+" marks for "+s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status!=="evaluated"} value={questionMarks[s.id]?.[q.id]??""} onChange={e=>setQuestionMarks(old=>({...old,[s.id]:{...old[s.id],[q.id]:e.target.value}}))}/></td>)}</tr>)}</tbody></table></div>:<Empty title="No eligible students"/>}
-    {notice&&<Notice type="error">{notice}</Notice>}
-    <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks&&!previous.some(row=>row.draft===false)&&<button className="button button-secondary" disabled={busy||!students.length} onClick={()=>save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy||!students.length} onClick={()=>save(false)}>{marks?"Submit final marks":"Save submissions"}</button></div>
+      {!marks && !demo && <RecordFile type="assignment" id={parent.id} exists={Boolean(list(data, "assignments").find(row => row.id === parent.id)?.attachment_path)} />}
+      <p>{parent.max_marks != null ? "Maximum score " + parent.max_marks + ". " : ""}{students.length} eligible students.</p>
+      <div className="row-field">{marks ? <label className="button button-secondary upload-label"><Upload size={15} /> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e => void importMarks(e.target.files?.[0])} /></label> : <KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value => { if (value) setRows(old => Object.fromEntries(Object.entries(old).map(([id, row]) => [id, { ...row, status: value }]))); }} />}</div>
+      {questions.length > 0 && <label className="checkbox-field"><input type="checkbox" checked={showQuestions} onChange={e => setShowQuestions(e.target.checked)} /> Enter question marks</label>}
+      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td>{String(s.name)}</td><td><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td><input type="number" aria-label={"Marks for " + s.name} min="0" max={Number(parent.max_marks)} step="any" disabled={!parent.max_marks || rows[s.id].status === "absent"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
+      {notice && <Notice type="error">{notice}</Notice>}
+      <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks && !previous.some(row => row.draft === false) && <button className="button button-secondary" disabled={busy || !students.length} onClick={() => save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy || !students.length} onClick={() => save(false)}>{marks ? "Submit final marks" : "Save submissions"}</button></div>
     </div>
   </Modal>;
 }
