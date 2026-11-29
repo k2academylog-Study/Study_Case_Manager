@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter } from "lucide-react";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
-import { dateKey } from "@/lib/metrics";
+import { dateKey, relativeDate } from "@/lib/metrics";
 import { readSpreadsheet } from "@/lib/spreadsheet";
 import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
@@ -1859,6 +1859,821 @@ export function AttendanceEditor({
   );
 }
 
+export type AssignmentType = "written_assignment" | "seminar" | "quiz" | "project" | "homework";
+
+export const parseAssignmentMeta = (item?: Item | null) => {
+  let kind: AssignmentType = "written_assignment";
+  let subtopicIds: string[] = [];
+  let detailsText: string = String(item?.instructions ?? "");
+
+  if (item?.instructions) {
+    try {
+      const parsed = JSON.parse(String(item.instructions));
+      if (parsed && typeof parsed === "object") {
+        if (parsed.kind) kind = parsed.kind as AssignmentType;
+        if (Array.isArray(parsed.subtopic_ids)) subtopicIds = parsed.subtopic_ids.map(String);
+        if (parsed.details !== undefined) detailsText = String(parsed.details);
+      }
+    } catch {}
+  }
+
+  const desc = String(item?.description ?? "").toLowerCase();
+  const title = String(item?.title ?? "").toLowerCase();
+  if (desc.includes("seminar") || title.includes("seminar")) kind = "seminar";
+  else if (desc.includes("quiz") || title.includes("quiz")) kind = "quiz";
+  else if (desc.includes("project") || title.includes("project")) kind = "project";
+  else if (desc.includes("homework") || title.includes("homework")) kind = "homework";
+  else if (desc.includes("written") || title.includes("written")) kind = "written_assignment";
+
+  return { kind, subtopicIds, detailsText };
+};
+
+export function assignmentTypeBadge(kind: string) {
+  const k = kind?.toLowerCase() ?? "";
+  if (k === "seminar") {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe", fontSize: ".76rem", fontWeight: 750 }}>
+        <Presentation size={12} /> Seminar
+      </span>
+    );
+  }
+  if (k === "quiz") {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontSize: ".76rem", fontWeight: 750 }}>
+        <HelpCircle size={12} /> Quiz
+      </span>
+    );
+  }
+  if (k === "project") {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontSize: ".76rem", fontWeight: 750 }}>
+        <Layers size={12} /> Project
+      </span>
+    );
+  }
+  if (k === "homework") {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0", fontSize: ".76rem", fontWeight: 750 }}>
+        <BookMarked size={12} /> Homework
+      </span>
+    );
+  }
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a", fontSize: ".76rem", fontWeight: 750 }}>
+      <FileText size={12} /> Written Assignment
+    </span>
+  );
+}
+
+function submissionDateBadge(dueDate: string) {
+  if (!dueDate) return null;
+  const today = new Date().toISOString().split("T")[0];
+  if (dueDate < today) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "1px 6px", borderRadius: 4, background: "#fef2f2", color: "#dc2626", fontSize: ".72rem", fontWeight: 700 }}>
+        Past Due
+      </span>
+    );
+  }
+  if (dueDate === today) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "1px 6px", borderRadius: 4, background: "#fffbeb", color: "#b45309", fontSize: ".72rem", fontWeight: 700 }}>
+        Due Today
+      </span>
+    );
+  }
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "1px 6px", borderRadius: 4, background: "#f0fdf4", color: "#166534", fontSize: ".72rem", fontWeight: 600 }}>
+      Active
+    </span>
+  );
+}
+
+export function ClassSessionAssignmentEditor({
+  data,
+  entry,
+  run,
+  close,
+  role = "staff",
+  staffId = null,
+  userName = ""
+}: {
+  data: Data;
+  entry?: Item;
+  run: RunCommand;
+  close: () => void;
+  role?: Role;
+  staffId?: string | null;
+  userName?: string;
+}) {
+  const isAdmin = role === "admin";
+  const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+  const todaysDate = dateKey(new Date(), timezone);
+
+  const existingMeta = useMemo(() => {
+    if (!entry) return { kind: "written_assignment", subtopicIds: [] as string[], detailsText: "" };
+    return parseAssignmentMeta(entry);
+  }, [entry]);
+
+  const initialStaffAsgn = useMemo(() => {
+    if (!entry?.staff_assignment_id) return null;
+    return list(data, "staff_assignments").find(a => a.id === entry.staff_assignment_id) ?? null;
+  }, [entry, data]);
+
+  const allStaff = list(data, "staff");
+  const currentStaff = useMemo(() => {
+    if (staffId) return allStaff.find(s => s.id === staffId);
+    if (initialStaffAsgn?.staff_id) return allStaff.find(s => s.id === initialStaffAsgn.staff_id);
+    if (userName) return allStaff.find(s => s.name === userName || s.email === userName);
+    return allStaff[0];
+  }, [allStaff, staffId, initialStaffAsgn, userName]);
+
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(
+    initialStaffAsgn?.staff_id ? String(initialStaffAsgn.staff_id) : (currentStaff?.id ?? "")
+  );
+
+  const staffMember = allStaff.find(s => s.id === selectedStaffId) ?? currentStaff;
+  const handledSubjectsRaw = String(staffMember?.handled_subjects ?? "");
+  const staffHandledSubjectNames = useMemo(() => {
+    return handledSubjectsRaw.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  }, [handledSubjectsRaw]);
+
+  const handledSubjects = useMemo(() => {
+    const allSubjects = list(data, "subjects");
+    if (staffHandledSubjectNames.length === 0) return allSubjects;
+    return allSubjects.filter(s =>
+      staffHandledSubjectNames.some(h => h === String(s.name).trim().toLowerCase())
+    ).sort((a, b) => {
+      const aGen = String(a.name).toLowerCase() === "general";
+      const bGen = String(b.name).toLowerCase() === "general";
+      if (aGen && !bGen) return 1;
+      if (!aGen && bGen) return -1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [data, staffHandledSubjectNames]);
+
+  const otherSubjects = useMemo(() => {
+    const handledIds = new Set(handledSubjects.map(s => s.id));
+    return list(data, "subjects").filter(s => !handledIds.has(s.id));
+  }, [data, handledSubjects]);
+
+  const [selectedSubject, setSelectedSubject] = useState<string>(
+    initialStaffAsgn?.subject_id
+      ? String(initialStaffAsgn.subject_id)
+      : (handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "")
+  );
+
+  const staffAssignments = useMemo(() => {
+    return list(data, "staff_assignments").filter(a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.active);
+  }, [data, selectedStaffId]);
+
+  const assignedClassIds = useMemo(() => {
+    const set = new Set<string>();
+    const batches = list(data, "batches");
+    for (const a of staffAssignments) {
+      if (!selectedSubject || a.subject_id === selectedSubject) {
+        const b = batches.find(batch => batch.id === a.batch_id);
+        if (b?.class_id) set.add(String(b.class_id));
+      }
+    }
+    return set;
+  }, [staffAssignments, selectedSubject, data]);
+
+  const sortedClasses = useMemo(() => {
+    const allClasses = list(data, "classes");
+    return [...allClasses].sort((a, b) => {
+      const aAssigned = assignedClassIds.has(a.id);
+      const bAssigned = assignedClassIds.has(b.id);
+      if (aAssigned && !bAssigned) return -1;
+      if (!aAssigned && bAssigned) return 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [assignedClassIds, data]);
+
+  const [selectedClass, setSelectedClass] = useState<string>(() => {
+    if (initialStaffAsgn) {
+      const b = list(data, "batches").find(batch => batch.id === initialStaffAsgn.batch_id);
+      if (b?.class_id) return String(b.class_id);
+    }
+    const firstAssigned = sortedClasses.find(c => assignedClassIds.has(c.id));
+    return firstAssigned?.id ?? sortedClasses[0]?.id ?? "";
+  });
+
+  const classBatches = useMemo(() => {
+    return list(data, "batches").filter(b => !selectedClass || b.class_id === selectedClass);
+  }, [data, selectedClass]);
+
+  const [selectedBatch, setSelectedBatch] = useState<string>(() => {
+    if (initialStaffAsgn?.batch_id) return String(initialStaffAsgn.batch_id);
+    return classBatches[0]?.id ?? "";
+  });
+
+  useEffect(() => {
+    if (selectedClass && !classBatches.some(b => b.id === selectedBatch)) {
+      setSelectedBatch(classBatches[0]?.id ?? "");
+    }
+  }, [selectedClass, classBatches, selectedBatch]);
+
+  // Form Fields
+  const [assignmentKind, setAssignmentKind] = useState<AssignmentType>(
+    (existingMeta.kind as AssignmentType) || "written_assignment"
+  );
+  const [title, setTitle] = useState<string>(String(entry?.title ?? ""));
+  const [assignedDate, setAssignedDate] = useState<string>(String(entry?.assigned_on ?? todaysDate));
+  const [submissionDate, setSubmissionDate] = useState<string>(String(entry?.due_on ?? relativeDate(todaysDate, 7)));
+  const [maxMarks, setMaxMarks] = useState<string>(entry?.max_marks ? String(entry.max_marks) : "25");
+  const [instructions, setInstructions] = useState<string>(existingMeta.detailsText || String(entry?.description ?? ""));
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // Curriculum matching (strictly for selected subject and class)
+  const selectedSubjectObj = useMemo(() => list(data, "subjects").find(s => s.id === selectedSubject), [data, selectedSubject]);
+  const currentSyllabi = useMemo(() => {
+    const allSyllabi = list(data, "syllabi");
+    const subName = String(selectedSubjectObj?.name ?? "").toLowerCase();
+    return allSyllabi.filter(s => {
+      const matchSub = s.subject_id === selectedSubject || (subName && String(s.name ?? "").toLowerCase().includes(subName));
+      if (!matchSub) return false;
+      if (selectedClass && s.class_id && s.class_id !== selectedClass) return false;
+      return true;
+    });
+  }, [data, selectedSubject, selectedSubjectObj, selectedClass]);
+
+  const matchingChapters = useMemo(() => {
+    if (currentSyllabi.length === 0) return [];
+    const syllabusIds = new Set(currentSyllabi.map(s => String(s.id)));
+    return list(data, "chapters")
+      .filter(c => syllabusIds.has(String(c.syllabus_id)))
+      .sort((a, b) => Number(a.position ?? 1) - Number(b.position ?? 1));
+  }, [currentSyllabi, data]);
+
+  const chapterTopicsMap = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    const allTopics = list(data, "topics");
+    for (const ch of matchingChapters) {
+      map[ch.id] = allTopics.filter(t => t.chapter_id === ch.id);
+    }
+    return map;
+  }, [matchingChapters, data]);
+
+  const topicSubtopicsMap = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    const allSubtopics = list(data, "subtopics");
+    const allTopics = list(data, "topics");
+    for (const t of allTopics) {
+      map[t.id] = allSubtopics.filter(st => st.topic_id === t.id);
+    }
+    return map;
+  }, [data]);
+
+  const [selectedTopicIds, setSelectedTopicIds] = useState<Set<string>>(() => {
+    const s = new Set<string>();
+    if (entry) {
+      for (const rec of list(data, "assignment_topics").filter(r => r.assignment_id === entry.id)) {
+        s.add(String(rec.topic_id));
+      }
+    }
+    return s;
+  });
+
+  const [selectedSubtopicIds, setSelectedSubtopicIds] = useState<Set<string>>(() => {
+    return new Set(existingMeta.subtopicIds);
+  });
+
+  const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => {
+    return new Set(matchingChapters.slice(0, 1).map(c => c.id));
+  });
+
+  const [topicSearch, setTopicSearch] = useState("");
+
+  const toggleTopic = (topicId: string, chapterId: string) => {
+    const nextTopics = new Set(selectedTopicIds);
+    const nextSubtopics = new Set(selectedSubtopicIds);
+    const subtopicsOfThisTopic = topicSubtopicsMap[topicId] ?? [];
+
+    if (nextTopics.has(topicId)) {
+      nextTopics.delete(topicId);
+      for (const st of subtopicsOfThisTopic) {
+        nextSubtopics.delete(st.id);
+      }
+    } else {
+      nextTopics.add(topicId);
+      for (const st of subtopicsOfThisTopic) {
+        nextSubtopics.add(st.id);
+      }
+    }
+    setSelectedTopicIds(nextTopics);
+    setSelectedSubtopicIds(nextSubtopics);
+  };
+
+  const toggleSubtopic = (subtopicId: string, parentTopicId: string) => {
+    const nextSubtopics = new Set(selectedSubtopicIds);
+    const nextTopics = new Set(selectedTopicIds);
+
+    if (nextSubtopics.has(subtopicId)) {
+      nextSubtopics.delete(subtopicId);
+    } else {
+      nextSubtopics.add(subtopicId);
+      nextTopics.add(parentTopicId);
+    }
+    setSelectedSubtopicIds(nextSubtopics);
+    setSelectedTopicIds(nextTopics);
+  };
+
+  const toggleChapter = (chapterId: string) => {
+    const next = new Set(expandedChapters);
+    if (next.has(chapterId)) next.delete(chapterId);
+    else next.add(chapterId);
+    setExpandedChapters(next);
+  };
+
+  const expandAllChapters = () => {
+    setExpandedChapters(new Set(matchingChapters.map(c => c.id)));
+  };
+
+  const collapseAllChapters = () => {
+    setExpandedChapters(new Set());
+  };
+
+  async function submit() {
+    setNotice("");
+    if (!selectedClass || !selectedBatch) {
+      setNotice("Please select a class and batch for this assignment.");
+      return;
+    }
+    if (!title.trim()) {
+      setNotice("Please enter an assignment title.");
+      return;
+    }
+    if (!submissionDate) {
+      setNotice("Please select a submission date.");
+      return;
+    }
+    if (submissionDate < assignedDate) {
+      setNotice("Submission date cannot be earlier than the assigned date.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const targetAsgn = list(data, "staff_assignments").find(
+        a => (!selectedStaffId || a.staff_id === selectedStaffId) &&
+             a.batch_id === selectedBatch &&
+             (!selectedSubject || a.subject_id === selectedSubject)
+      ) ?? list(data, "staff_assignments").find(a => a.batch_id === selectedBatch);
+
+      if (!targetAsgn) {
+        throw new Error("Could not find an active staff assignment for this batch. Please configure assignments under Staff Assignments.");
+      }
+
+      const targetId = String(entry?.id ?? crypto.randomUUID());
+      const kindLabel = assignmentKind === "seminar" ? "Seminar" : assignmentKind === "quiz" ? "Quiz" : assignmentKind === "project" ? "Project" : assignmentKind === "homework" ? "Homework" : "Written Assignment";
+
+      const assignmentValues = {
+        title: title.trim(),
+        staff_assignment_id: targetAsgn.id,
+        assigned_on: assignedDate,
+        due_on: submissionDate,
+        max_marks: maxMarks ? Number(maxMarks) : null,
+        description: instructions.trim() ? `[${kindLabel}] ${instructions.trim()}` : `[${kindLabel}] Class session assignment`,
+        instructions: JSON.stringify({
+          kind: assignmentKind,
+          subtopic_ids: Array.from(selectedSubtopicIds),
+          details: instructions.trim()
+        })
+      };
+
+      // 1. Save assignment record
+      await run({
+        operation: "save",
+        module: "assignments",
+        id: targetId,
+        create: !entry,
+        values: assignmentValues
+      });
+
+      // 2. Save topics
+      if (selectedTopicIds.size > 0) {
+        await run({
+          operation: "work-topics",
+          kind: "assignments",
+          parent: targetId,
+          topics: Array.from(selectedTopicIds),
+          questions: []
+        });
+      }
+
+      // 3. Initialize student submissions if creating
+      if (!entry) {
+        const batchStudents = list(data, "students").filter(s => s.batch_id === selectedBatch);
+        if (batchStudents.length > 0) {
+          try {
+            await run({
+              operation: "roster",
+              kind: "assignments",
+              parent: targetId,
+              draft: true,
+              rows: batchStudents.map(s => ({
+                student_id: s.id,
+                status: "not_submitted",
+                marks: null,
+                feedback: null
+              }))
+            });
+          } catch {}
+        }
+      }
+
+      close();
+    } catch (err) {
+      setNotice((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const kindOptions: { kind: AssignmentType; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
+    { kind: "written_assignment", label: "Written Assignment", icon: FileText },
+    { kind: "seminar", label: "Seminar", icon: Presentation },
+    { kind: "quiz", label: "Quiz", icon: HelpCircle },
+    { kind: "project", label: "Project", icon: Layers },
+    { kind: "homework", label: "Homework", icon: BookMarked }
+  ];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, background: "#fff", borderRadius: 12 }}>
+      {/* Top Class, Batch & Subject Bar */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "14px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+        {isAdmin && allStaff.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <User size={15} style={{ color: "#4f46e5" }} />
+            <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Teacher:</span>
+            <select
+              value={selectedStaffId}
+              onChange={e => setSelectedStaffId(e.target.value)}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".88rem", color: "#0f172a", cursor: "pointer" }}
+            >
+              {allStaff.map(s => (
+                <option key={s.id} value={s.id}>{String(s.name)}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Subject Selector */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <BookOpen size={16} style={{ color: "#7c3aed" }} />
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
+          {handledSubjects.length > 1 ? (
+            <select
+              value={selectedSubject}
+              onChange={e => setSelectedSubject(e.target.value)}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "2px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".88rem", color: "#5b21b6", cursor: "pointer" }}
+            >
+              {handledSubjects.map(s => (
+                <option key={s.id} value={s.id}>{String(s.name)}</option>
+              ))}
+              {otherSubjects.length > 0 && (
+                <optgroup label="Other subjects">
+                  {otherSubjects.map(s => (
+                    <option key={s.id} value={s.id}>{String(s.name)}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          ) : handledSubjects.length === 1 ? (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".9rem", color: "#5b21b6" }}>
+              <span>{String(handledSubjects[0].name)}</span>
+            </div>
+          ) : (
+            <select
+              value={selectedSubject}
+              onChange={e => setSelectedSubject(e.target.value)}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".88rem", fontWeight: 600, color: "#334155" }}
+            >
+              {list(data, "subjects").map(s => (
+                <option key={s.id} value={s.id}>{String(s.name)}</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* Class Selector */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Class:</span>
+          <select
+            value={selectedClass}
+            onChange={e => setSelectedClass(e.target.value)}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
+          >
+            <option value="">Select Class</option>
+            {sortedClasses.map(c => (
+              <option key={c.id} value={c.id}>{String(c.name)}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Batch Selector */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Batch:</span>
+          <select
+            value={selectedBatch}
+            onChange={e => setSelectedBatch(e.target.value)}
+            disabled={!selectedClass}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
+          >
+            <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
+            {classBatches.map(b => (
+              <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Kind of Assignment Selector */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155" }}>
+          Kind of Assignment:
+        </label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {kindOptions.map(opt => {
+            const Icon = opt.icon;
+            const isSelected = assignmentKind === opt.kind;
+            return (
+              <button
+                key={opt.kind}
+                type="button"
+                onClick={() => setAssignmentKind(opt.kind)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 16px",
+                  borderRadius: 8,
+                  fontSize: ".88rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  border: isSelected ? "2px solid #4f46e5" : "1px solid #cbd5e1",
+                  background: isSelected ? "#eef2ff" : "#ffffff",
+                  color: isSelected ? "#4338ca" : "#475569",
+                  boxShadow: isSelected ? "0 2px 4px rgba(79,70,229,0.15)" : "none",
+                  transition: "all 0.15s ease"
+                }}
+              >
+                <Icon size={16} />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Assignment Title */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155" }}>
+          Assignment Title:
+        </label>
+        <input
+          type="text"
+          placeholder="e.g. Chapter 4 Seminar on Quadratic Equations"
+          value={title}
+          onChange={e => setTitle(e.target.value)}
+          style={{ height: 40, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: ".92rem", fontWeight: 600, color: "#0f172a" }}
+        />
+      </div>
+
+      {/* Dates: Assigned Date & Submission Date */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Calendar size={14} style={{ color: "#64748b" }} /> Assigned Date:
+          </label>
+          <input
+            type="date"
+            value={assignedDate}
+            onChange={e => setAssignedDate(e.target.value)}
+            style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: ".88rem", fontWeight: 600, color: "#0f172a" }}
+          />
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#b91c1c", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Calendar size={14} style={{ color: "#dc2626" }} /> Submission Date (Due Date):
+          </label>
+          <input
+            type="date"
+            value={submissionDate}
+            min={assignedDate}
+            onChange={e => setSubmissionDate(e.target.value)}
+            style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "2px solid #f87171", background: "#fff5f5", fontSize: ".88rem", fontWeight: 700, color: "#991b1b" }}
+          />
+        </div>
+      </div>
+
+      {/* Chapters, Topics & Subtopics Checklist Tree */}
+      <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: 6, background: "#ede9fe", color: "#7c3aed" }}>
+              <BookOpen size={15} />
+            </span>
+            <div>
+              <span style={{ fontWeight: 700, fontSize: ".9rem", color: "#0f172a" }}>
+                Chapters, Topics & Subtopics Covered
+              </span>
+              <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
+                Tick the chapter topics and subtopics this {assignmentKind.replace("_", " ")} covers
+              </small>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {selectedTopicIds.size > 0 && (
+              <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#6d28d9", background: "#f5f3ff", border: "1px solid #ddd6fe", padding: "3px 8px", borderRadius: 999 }}>
+                {selectedTopicIds.size} Topics · {selectedSubtopicIds.size} Subtopics selected
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={expandedChapters.size >= matchingChapters.length ? collapseAllChapters : expandAllChapters}
+              style={{ fontSize: ".76rem", padding: "3px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", color: "#475569", fontWeight: 600 }}
+            >
+              {expandedChapters.size >= matchingChapters.length ? "Collapse All" : "Expand All"}
+            </button>
+          </div>
+        </div>
+
+        {/* Search Topics */}
+        {matchingChapters.length > 0 && (
+          <div style={{ padding: "8px 14px", background: "#fafafa", borderBottom: "1px solid #f1f5f9" }}>
+            <div style={{ position: "relative", width: "100%" }}>
+              <Search size={14} style={{ position: "absolute", left: 10, top: 9, color: "#94a3b8" }} />
+              <input
+                type="text"
+                placeholder="Search topics or subtopics..."
+                value={topicSearch}
+                onChange={e => setTopicSearch(e.target.value)}
+                style={{ width: "100%", height: 32, padding: "0 10px 0 30px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", background: "#fff" }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Tree Container */}
+        <div style={{ maxHeight: 360, overflowY: "auto", padding: "10px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+          {matchingChapters.length > 0 ? (
+            matchingChapters.map(chapter => {
+              const topics = chapterTopicsMap[chapter.id] ?? [];
+              const isExpanded = expandedChapters.has(chapter.id);
+              const chapterTopicIds = topics.map(t => String(t.id));
+              const selectedInChapter = chapterTopicIds.filter(id => selectedTopicIds.has(id)).length;
+
+              return (
+                <div key={chapter.id} style={{ border: "1px solid #e2e8f0", borderRadius: 8, overflow: "hidden", background: "#fff" }}>
+                  <div
+                    onClick={() => toggleChapter(chapter.id)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "8px 12px",
+                      background: isExpanded ? "#f8fafc" : "#ffffff",
+                      cursor: "pointer",
+                      borderBottom: isExpanded ? "1px solid #e2e8f0" : "none"
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      {isExpanded ? <ChevronDown size={16} style={{ color: "#64748b" }} /> : <ChevronRight size={16} style={{ color: "#64748b" }} />}
+                      <span style={{ fontWeight: 700, fontSize: ".88rem", color: "#0f172a" }}>{String(chapter.name)}</span>
+                      <small style={{ fontSize: ".76rem", color: "#64748b" }}>({topics.length} topics)</small>
+                    </div>
+
+                    {selectedInChapter > 0 && (
+                      <span style={{ fontSize: ".74rem", fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "1px 6px", borderRadius: 4 }}>
+                        {selectedInChapter} / {topics.length} selected
+                      </span>
+                    )}
+                  </div>
+
+                  {isExpanded && (
+                    <div style={{ padding: "8px 12px 10px 32px", display: "flex", flexDirection: "column", gap: 8, background: "#fafbfc" }}>
+                      {topics.map(topic => {
+                        const subtopics = topicSubtopicsMap[topic.id] ?? [];
+                        const isTopicChecked = selectedTopicIds.has(String(topic.id));
+
+                        return (
+                          <div key={topic.id} style={{ display: "flex", flexDirection: "column", gap: 4, paddingBottom: 6, borderBottom: "1px dashed #e2e8f0" }}>
+                            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: ".85rem", fontWeight: 600, color: isTopicChecked ? "#4338ca" : "#334155" }}>
+                              <input
+                                type="checkbox"
+                                checked={isTopicChecked}
+                                onChange={() => toggleTopic(String(topic.id), chapter.id)}
+                                style={{ width: 16, height: 16, accentColor: "#4f46e5", cursor: "pointer" }}
+                              />
+                              <span>{String(topic.name)}</span>
+                            </label>
+
+                            {subtopics.length > 0 && (
+                              <div style={{ paddingLeft: 26, display: "flex", flexDirection: "column", gap: 4, marginTop: 2 }}>
+                                {subtopics.map(subtopic => {
+                                  const isSubChecked = selectedSubtopicIds.has(String(subtopic.id));
+                                  return (
+                                    <label key={subtopic.id} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: ".8rem", color: isSubChecked ? "#6d28d9" : "#64748b" }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isSubChecked}
+                                        onChange={() => toggleSubtopic(String(subtopic.id), String(topic.id))}
+                                        style={{ width: 14, height: 14, accentColor: "#7c3aed", cursor: "pointer" }}
+                                      />
+                                      <span>{String(subtopic.name)}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            <div style={{ padding: "24px 12px", textAlign: "center", color: "#64748b", fontSize: ".85rem" }}>
+              No chapters found for {selectedSubjectObj?.name ? String(selectedSubjectObj.name) : "this subject"}.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Instructions & Max Marks */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 14 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155" }}>
+            Instructions / Guidelines (optional):
+          </label>
+          <textarea
+            placeholder="e.g. Prepare a 5-minute presentation or solve exercise 3.2 problems..."
+            rows={2}
+            value={instructions}
+            onChange={e => setInstructions(e.target.value)}
+            style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: ".85rem", resize: "vertical" }}
+          />
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 110 }}>
+          <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155" }}>
+            Max Marks:
+          </label>
+          <input
+            type="number"
+            min="1"
+            max="1000"
+            value={maxMarks}
+            onChange={e => setMaxMarks(e.target.value)}
+            style={{ height: 38, padding: "0 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: ".88rem", fontWeight: 700, textAlign: "center" }}
+          />
+        </div>
+      </div>
+
+      {notice && <Notice type="error">{notice}</Notice>}
+
+      {/* Modal Actions */}
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 4 }}>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={close}
+          disabled={busy}
+          style={{ padding: "9px 24px", borderRadius: 8, fontWeight: 600, fontSize: ".9rem" }}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={busy || !selectedClass || !selectedBatch || !title.trim()}
+          style={{
+            padding: "9px 28px",
+            borderRadius: 8,
+            fontWeight: 600,
+            fontSize: ".92rem",
+            background: "#4f46e5",
+            color: "#ffffff",
+            border: "none",
+            cursor: busy || !selectedClass || !selectedBatch || !title.trim() ? "not-allowed" : "pointer",
+            boxShadow: "0 2px 6px rgba(79,70,229,0.35)",
+            transition: "all 0.15s ease"
+          }}
+        >
+          {busy ? "Saving..." : entry ? "Update Assignment" : "Save Assignment"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface ClassBatchSession {
   id: string;
   session: Item;
@@ -1885,7 +2700,31 @@ interface ClassBatchSession {
   records: Item[];
 }
 
-export const SessionEditor = AttendanceEditor;
+export interface ClassSessionAssignment {
+  id: string;
+  item: Item;
+  title: string;
+  kind: AssignmentType;
+  classId: string;
+  className: string;
+  batchId: string;
+  batchName: string;
+  subjectId: string;
+  subjectName: string;
+  staffId: string;
+  staffName: string;
+  assignedOn: string;
+  dueOn: string;
+  maxMarks: number | null;
+  description: string;
+  instructionsText: string;
+  topicIds: string[];
+  subtopicIds: string[];
+  submissionsCount: number;
+  totalStudents: number;
+}
+
+export const SessionEditor = ClassSessionAssignmentEditor;
 
 export function SessionsPage({
   data,
@@ -1909,18 +2748,24 @@ export function SessionsPage({
   const isAdmin = role === "admin";
   const canEdit = editable && !(attendance && isAdmin);
   const canDelete = editable && !(attendance && isAdmin);
-  const [selected, setSelected] = useState<Item | true | null>(create && canEdit ? true : null);
+
+  // Modals state
+  const [selected, setSelected] = useState<Item | true | null>(create && canEdit && attendance ? true : null);
+  const [selectedAssignment, setSelectedAssignment] = useState<Item | true | null>(create && canEdit && !attendance ? true : null);
+  const [inspectAssignment, setInspectAssignment] = useState<ClassSessionAssignment | null>(null);
+  const [activeRoster, setActiveRoster] = useState<Item | null>(null);
   const [notice, setNotice] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance"; label: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; module: "class-sessions" | "attendance" | "assignments"; label: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   // View mode switcher: Default to "class-batch" for attendance view
   const [viewMode, setViewMode] = useState<"class-batch" | "student">(attendance ? "class-batch" : "class-batch");
 
-  // Filters for Class & Batch view
+  // Filters
   const [filterClass, setFilterClass] = useState<string>("");
   const [filterBatch, setFilterBatch] = useState<string>("");
   const [filterSubject, setFilterSubject] = useState<string>("");
+  const [filterKind, setFilterKind] = useState<string>("");
   const [filterDate, setFilterDate] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(0);
@@ -1930,6 +2775,7 @@ export function SessionsPage({
   const [inspectSearch, setInspectSearch] = useState<string>("");
 
   const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+  const todaysDate = dateKey(new Date(), timezone);
 
   // Compute Class & Batch Attendance Sessions
   const classBatchSessions: ClassBatchSession[] = useMemo(() => {
@@ -1993,6 +2839,65 @@ export function SessionsPage({
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [data, role, userName]);
 
+  // Compute Class Session Assignments (for class-sessions view)
+  const classSessionAssignments: ClassSessionAssignment[] = useMemo(() => {
+    const rawAssignments = list(data, "assignments");
+    const classes = list(data, "classes");
+    const batches = list(data, "batches");
+    const subjects = list(data, "subjects");
+    const staffList = list(data, "staff");
+    const asgns = list(data, "staff_assignments");
+    const assignmentTopics = list(data, "assignment_topics");
+    const submissions = list(data, "assignment_submissions");
+    const students = list(data, "students");
+
+    return rawAssignments
+      .map(item => {
+        const asgn = asgns.find(a => a.id === item.staff_assignment_id);
+        const batchId = String(asgn?.batch_id ?? "");
+        const batch = batches.find(b => b.id === batchId);
+        const classId = String(batch?.class_id ?? "");
+        const classObj = classes.find(c => c.id === classId);
+        const subjectId = String(asgn?.subject_id ?? "");
+        const subject = subjects.find(s => s.id === subjectId);
+        const staffIdResolved = String(asgn?.staff_id ?? "");
+        const staffMember = staffList.find(st => st.id === staffIdResolved);
+
+        const parsed = parseAssignmentMeta(item);
+        const matchedTopics = assignmentTopics.filter(t => t.assignment_id === item.id).map(t => String(t.topic_id));
+        const matchedSubs = submissions.filter(s => s.assignment_id === item.id);
+        const enrolledStudents = students.filter(s => s.batch_id === batchId);
+
+        const submittedCount = matchedSubs.filter(s => s.status === "submitted" || s.status === "evaluated" || s.status === "late").length;
+        const totalCount = enrolledStudents.length > 0 ? enrolledStudents.length : matchedSubs.length;
+
+        return {
+          id: String(item.id),
+          item,
+          title: String(item.title ?? "Class Assignment"),
+          kind: (parsed.kind as AssignmentType) || "written_assignment",
+          classId,
+          className: String(classObj?.name ?? (classId ? "Class " + classId : "General Class")),
+          batchId,
+          batchName: String(batch?.name ?? (batchId ? "Batch " + batchId : "General Batch")),
+          subjectId,
+          subjectName: String(subject?.name ?? "General"),
+          staffId: staffIdResolved,
+          staffName: String(staffMember?.name ?? "Assigned Staff"),
+          assignedOn: String(item.assigned_on ?? ""),
+          dueOn: String(item.due_on ?? ""),
+          maxMarks: item.max_marks ? Number(item.max_marks) : null,
+          description: String(item.description ?? ""),
+          instructionsText: parsed.detailsText,
+          topicIds: matchedTopics,
+          subtopicIds: parsed.subtopicIds,
+          submissionsCount: submittedCount,
+          totalStudents: totalCount
+        };
+      })
+      .sort((a, b) => b.assignedOn.localeCompare(a.assignedOn) || b.dueOn.localeCompare(a.dueOn));
+  }, [data]);
+
   // Master lists for filters
   const allClasses = useMemo(() => {
     return list(data, "classes").sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -2008,14 +2913,13 @@ export function SessionsPage({
     return list(data, "subjects").sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }, [data]);
 
-  // Handle class filter switch: reset batch and page
   const handleClassFilterChange = (newClass: string) => {
     setFilterClass(newClass);
     setFilterBatch("");
     setPage(0);
   };
 
-  // Filtered Sessions
+  // Filtered Sessions (for attendance)
   const filteredSessions = useMemo(() => {
     return classBatchSessions.filter(item => {
       if (filterClass && item.classId !== filterClass) return false;
@@ -2036,6 +2940,31 @@ export function SessionsPage({
       return true;
     });
   }, [classBatchSessions, filterClass, filterBatch, filterSubject, filterDate, searchQuery]);
+
+  // Filtered Assignments (for class-sessions)
+  const filteredAssignments = useMemo(() => {
+    return classSessionAssignments.filter(item => {
+      if (filterClass && item.classId !== filterClass) return false;
+      if (filterBatch && item.batchId !== filterBatch) return false;
+      if (filterSubject && item.subjectId !== filterSubject) return false;
+      if (filterKind && item.kind !== filterKind) return false;
+      if (filterDate && item.assignedOn !== filterDate && item.dueOn !== filterDate) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matches =
+          item.title.toLowerCase().includes(q) ||
+          item.className.toLowerCase().includes(q) ||
+          item.batchName.toLowerCase().includes(q) ||
+          item.subjectName.toLowerCase().includes(q) ||
+          item.staffName.toLowerCase().includes(q) ||
+          item.assignedOn.includes(q) ||
+          item.dueOn.includes(q) ||
+          item.description.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [classSessionAssignments, filterClass, filterBatch, filterSubject, filterKind, filterDate, searchQuery]);
 
   // KPI calculations for filtered data
   const kpiStats = useMemo(() => {
@@ -2072,6 +3001,16 @@ export function SessionsPage({
     };
   }, [filteredSessions]);
 
+  // Assignment KPIs
+  const assignmentKpis = useMemo(() => {
+    const total = filteredAssignments.length;
+    const active = filteredAssignments.filter(a => a.dueOn >= todaysDate).length;
+    const quizzesAndSeminars = filteredAssignments.filter(a => a.kind === "quiz" || a.kind === "seminar").length;
+    const totalTopicsAssigned = filteredAssignments.reduce((acc, a) => acc + a.topicIds.length, 0);
+
+    return { total, active, quizzesAndSeminars, totalTopicsAssigned };
+  }, [filteredAssignments, todaysDate]);
+
   // Batch summaries for quick filter pills
   const batchSummaries = useMemo(() => {
     const batches = list(data, "batches");
@@ -2084,6 +3023,7 @@ export function SessionsPage({
         const classObj = classes.find(c => c.id === b.class_id);
         const enrolled = students.filter(s => s.batch_id === b.id).length;
         const bSessions = classBatchSessions.filter(s => s.batchId === b.id);
+        const bAssignments = classSessionAssignments.filter(a => a.batchId === b.id);
         let bPresent = 0;
         let bTotal = 0;
         for (const s of bSessions) {
@@ -2098,18 +3038,21 @@ export function SessionsPage({
           className: String(classObj?.name ?? "Class"),
           enrolled,
           sessionCount: bSessions.length,
+          assignmentCount: bAssignments.length,
           avgRate: avg
         };
       })
-      .filter(b => b.sessionCount > 0 || b.enrolled > 0)
+      .filter(b => (attendance ? b.sessionCount > 0 : b.assignmentCount > 0) || b.enrolled > 0)
       .sort((a, b) => a.className.localeCompare(b.className) || a.name.localeCompare(b.name));
-  }, [data, filterClass, classBatchSessions]);
+  }, [data, filterClass, classBatchSessions, classSessionAssignments, attendance]);
 
   // Pagination
   const pageSize = 15;
-  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize));
+  const currentTotal = attendance ? filteredSessions.length : filteredAssignments.length;
+  const totalPages = Math.max(1, Math.ceil(currentTotal / pageSize));
   const currentPage = Math.min(page, totalPages - 1);
   const pagedSessions = filteredSessions.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const pagedAssignments = filteredAssignments.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   // Raw entries for student-level table view
   const rawStudentEntries = list(data, attendance ? "attendance_records" : "class_sessions").filter(
@@ -2122,11 +3065,10 @@ export function SessionsPage({
     setNotice("");
     try {
       await run({ operation: "delete", module: deleteTarget.module, id: deleteTarget.id });
-      setNotice("Attendance record deleted successfully.");
+      setNotice("Record deleted successfully.");
       setDeleteTarget(null);
-      if (inspectSession?.id === deleteTarget.id) {
-        setInspectSession(null);
-      }
+      if (inspectSession?.id === deleteTarget.id) setInspectSession(null);
+      if (inspectAssignment?.id === deleteTarget.id) setInspectAssignment(null);
     } catch (err) {
       setNotice((err as Error).message);
     } finally {
@@ -2192,83 +3134,599 @@ export function SessionsPage({
         detail={
           attendance
             ? "View and manage attendance by Class and Batch with real-time present, absent, attentiveness, and submission metrics."
-            : "Teaching sessions with conducted time, duration, and student attendance."
+            : "Assign classwork, quizzes, seminars, and written assignments with syllabus topic coverage and submission deadlines."
         }
       >
         {canEdit && (
-          <button className="button button-primary" onClick={() => setSelected(true)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <ClipboardCheck size={16} />
-            {attendance ? "Mark attendance" : "Record session"}
+          <button
+            className="button button-primary"
+            onClick={() => {
+              if (attendance) setSelected(true);
+              else setSelectedAssignment(true);
+            }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            {attendance ? <ClipboardCheck size={16} /> : <FileCheck size={16} />}
+            {attendance ? "Mark attendance" : "New Class Assignment"}
           </button>
         )}
       </PageHeading>
 
       {notice && <Notice type={notice.includes("successfully") ? "success" : "error"}>{notice}</Notice>}
 
-      {/* View Switcher: By Class & Batch vs By Individual Student */}
-      {attendance && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0" }}>
-            <button
-              type="button"
-              onClick={() => { setViewMode("class-batch"); setPage(0); }}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "7px 16px",
-                borderRadius: 6,
-                border: "none",
-                fontSize: ".86rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                background: viewMode === "class-batch" ? "#ffffff" : "transparent",
-                color: viewMode === "class-batch" ? "#4f46e5" : "#64748b",
-                boxShadow: viewMode === "class-batch" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                transition: "all 0.15s ease"
-              }}
-            >
-              <Users size={15} /> By Class & Batch
-            </button>
-            <button
-              type="button"
-              onClick={() => { setViewMode("student"); setPage(0); }}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "7px 16px",
-                borderRadius: 6,
-                border: "none",
-                fontSize: ".86rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                background: viewMode === "student" ? "#ffffff" : "transparent",
-                color: viewMode === "student" ? "#4f46e5" : "#64748b",
-                boxShadow: viewMode === "student" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                transition: "all 0.15s ease"
-              }}
-            >
-              <User size={15} /> By Individual Student
-            </button>
-          </div>
-
-          <div style={{ fontSize: ".84rem", color: "#64748b" }}>
-            {viewMode === "class-batch" ? (
-              <span>Showing <strong>{filteredSessions.length}</strong> class & batch sessions</span>
-            ) : (
-              <span>Showing individual student records</span>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* =========================================================================
-          VIEW 1: BY CLASS & BATCH (DEFAULT FOR ADMIN PORTAL)
+          MODE A: ATTENDANCE SECTION (/attendance)
          ========================================================================= */}
-      {viewMode === "class-batch" ? (
+      {attendance ? (
+        <>
+          {/* View Switcher: By Class & Batch vs By Individual Student */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+            <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0" }}>
+              <button
+                type="button"
+                onClick={() => { setViewMode("class-batch"); setPage(0); }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "7px 16px",
+                  borderRadius: 6,
+                  border: "none",
+                  fontSize: ".86rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  background: viewMode === "class-batch" ? "#ffffff" : "transparent",
+                  color: viewMode === "class-batch" ? "#4f46e5" : "#64748b",
+                  boxShadow: viewMode === "class-batch" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                  transition: "all 0.15s ease"
+                }}
+              >
+                <Users size={15} /> By Class & Batch
+              </button>
+              <button
+                type="button"
+                onClick={() => { setViewMode("student"); setPage(0); }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "7px 16px",
+                  borderRadius: 6,
+                  border: "none",
+                  fontSize: ".86rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  background: viewMode === "student" ? "#ffffff" : "transparent",
+                  color: viewMode === "student" ? "#4f46e5" : "#64748b",
+                  boxShadow: viewMode === "student" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                  transition: "all 0.15s ease"
+                }}
+              >
+                <User size={15} /> By Individual Student
+              </button>
+            </div>
+
+            <div style={{ fontSize: ".84rem", color: "#64748b" }}>
+              {viewMode === "class-batch" ? (
+                <span>Showing <strong>{filteredSessions.length}</strong> class & batch sessions</span>
+              ) : (
+                <span>Showing individual student records</span>
+              )}
+            </div>
+          </div>
+
+          {viewMode === "class-batch" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {/* Filter Toolbar */}
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "12px 16px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class:</span>
+                  <select
+                    value={filterClass}
+                    onChange={e => handleClassFilterChange(e.target.value)}
+                    style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+                  >
+                    <option value="">All Classes ({allClasses.length})</option>
+                    {allClasses.map(c => (
+                      <option key={c.id} value={c.id}>{String(c.name)}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch:</span>
+                  <select
+                    value={filterBatch}
+                    onChange={e => { setFilterBatch(e.target.value); setPage(0); }}
+                    style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+                  >
+                    <option value="">{filterClass ? "All Batches in Class" : "All Batches"}</option>
+                    {availableBatches.map(b => (
+                      <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject:</span>
+                  <select
+                    value={filterSubject}
+                    onChange={e => { setFilterSubject(e.target.value); setPage(0); }}
+                    style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+                  >
+                    <option value="">All Subjects</option>
+                    {allSubjects.map(s => (
+                      <option key={s.id} value={s.id}>{String(s.name)}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Calendar size={14} style={{ color: "#64748b" }} />
+                  <input
+                    type="date"
+                    value={filterDate}
+                    onChange={e => { setFilterDate(e.target.value); setPage(0); }}
+                    style={{ height: 34, padding: "0 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".84rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+                  />
+                  {filterDate && (
+                    <button
+                      type="button"
+                      onClick={() => { setFilterDate(""); setPage(0); }}
+                      style={{ border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: ".8rem", padding: "2px 4px" }}
+                      title="Clear date"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto", flex: "1 1 180px", maxWidth: 260 }}>
+                  <div style={{ position: "relative", width: "100%" }}>
+                    <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#94a3b8" }} />
+                    <input
+                      type="text"
+                      placeholder="Search session, teacher…"
+                      value={searchQuery}
+                      onChange={e => { setSearchQuery(e.target.value); setPage(0); }}
+                      style={{ width: "100%", height: 34, padding: "0 10px 0 28px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".84rem" }}
+                    />
+                  </div>
+                </div>
+
+                {(filterClass || filterBatch || filterSubject || filterDate || searchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterClass("");
+                      setFilterBatch("");
+                      setFilterSubject("");
+                      setFilterDate("");
+                      setSearchQuery("");
+                      setPage(0);
+                    }}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      height: 34,
+                      padding: "0 10px",
+                      borderRadius: 6,
+                      border: "1px solid #fecaca",
+                      background: "#fff5f5",
+                      color: "#dc2626",
+                      fontSize: ".8rem",
+                      fontWeight: 600,
+                      cursor: "pointer"
+                    }}
+                  >
+                    <RotateCcw size={13} /> Reset
+                  </button>
+                )}
+              </div>
+
+              {/* KPI Summary Cards */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Sessions Recorded</span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{kpiStats.totalSessions}</strong>
+                    <span style={{ fontSize: ".78rem", color: "#64748b" }}>sessions</span>
+                  </div>
+                  <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching classes"}</small>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Avg Attendance</span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                    <strong style={{
+                      fontSize: "1.5rem",
+                      fontWeight: 800,
+                      color: kpiStats.avgRate >= 85 ? "#059669" : kpiStats.avgRate >= 75 ? "#d97706" : "#dc2626"
+                    }}>
+                      {kpiStats.avgRate}%
+                    </strong>
+                    <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>avg present</span>
+                  </div>
+                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>{kpiStats.totalPresent} Present · {kpiStats.totalAbsent} Absent</small>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Attentiveness</span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{kpiStats.attentiveRate}%</strong>
+                    <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>observed</span>
+                  </div>
+                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>Students rated attentive</small>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Homework / Submissions</span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{kpiStats.submissionRate}%</strong>
+                    <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>submitted</span>
+                  </div>
+                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>Assignment submission rate</small>
+                </div>
+              </div>
+
+              {/* Quick Batch Filter Chips */}
+              {batchSummaries.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Filter size={13} /> Filter Batch:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setFilterBatch(""); setPage(0); }}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      fontSize: ".78rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      border: !filterBatch ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                      background: !filterBatch ? "#eef2ff" : "#fff",
+                      color: !filterBatch ? "#4338ca" : "#64748b"
+                    }}
+                  >
+                    All Batches
+                  </button>
+                  {batchSummaries.map(b => {
+                    const isSelected = filterBatch === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => { setFilterBatch(isSelected ? "" : b.id); setPage(0); }}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          fontSize: ".78rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          border: isSelected ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
+                          background: isSelected ? "#eef2ff" : "#fff",
+                          color: isSelected ? "#4338ca" : "#334155",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5
+                        }}
+                      >
+                        <span>{b.className} · {b.name}</span>
+                        {b.avgRate !== null && (
+                          <span
+                            style={{
+                              fontSize: ".7rem",
+                              padding: "1px 5px",
+                              borderRadius: 4,
+                              background: b.avgRate >= 85 ? "#dcfce7" : b.avgRate >= 75 ? "#fef3c7" : "#fee2e2",
+                              color: b.avgRate >= 85 ? "#15803d" : b.avgRate >= 75 ? "#b45309" : "#b91c1c",
+                              fontWeight: 700
+                            }}
+                          >
+                            {b.avgRate}%
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Class & Batch Sessions Table */}
+              <div className="panel record-list" style={{ overflow: "hidden", background: "#ffffff", borderRadius: 10, border: "1px solid #e2e8f0" }}>
+                {pagedSessions.length > 0 ? (
+                  <>
+                    <div className="table-scroll">
+                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead>
+                          <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                            <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Date & Timing</th>
+                            <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class & Batch</th>
+                            <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject & Staff</th>
+                            <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Present</th>
+                            <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Absent</th>
+                            <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attendance Rate</th>
+                            <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attentiveness & Work</th>
+                            <th style={{ padding: "10px 14px", textAlign: "right", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {pagedSessions.map(item => {
+                            const rate = item.attendanceRate ?? 0;
+                            const rateColor = rate >= 85 ? "#059669" : rate >= 75 ? "#d97706" : "#dc2626";
+                            const rateBg = rate >= 85 ? "#ecfdf5" : rate >= 75 ? "#fffbeb" : "#fef2f2";
+                            const rateBorder = rate >= 85 ? "#a7f3d0" : rate >= 75 ? "#fde68a" : "#fecaca";
+
+                            return (
+                              <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                <td style={{ padding: "10px 14px", fontSize: ".86rem", verticalAlign: "middle" }}>
+                                  <strong style={{ display: "block", color: "#0f172a" }}>{formatDateDisplay(item.date)}</strong>
+                                  <small style={{ color: "#64748b", fontSize: ".76rem" }}>{formatTimeDisplay(item)}</small>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                    <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", fontWeight: 700, fontSize: ".82rem", color: "#1e293b" }}>
+                                      {item.className}
+                                    </span>
+                                    <span style={{ padding: "2px 8px", borderRadius: 6, background: "#e0e7ff", fontWeight: 700, fontSize: ".82rem", color: "#4338ca" }}>
+                                      {item.batchName}
+                                    </span>
+                                  </div>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                    <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                                      {item.subjectName}
+                                    </span>
+                                    <small style={{ color: "#475569", fontSize: ".78rem" }}>{item.staffName}</small>
+                                  </div>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                                  <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#ecfdf5", color: "#047857", fontWeight: 700, fontSize: ".84rem" }}>
+                                    {item.presentCount} / {item.totalStudents}
+                                  </span>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                                  {item.absentCount > 0 ? (
+                                    <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#fef2f2", color: "#dc2626", fontWeight: 700, fontSize: ".84rem" }}>
+                                      {item.absentCount}
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: "#94a3b8", fontSize: ".82rem" }}>0</span>
+                                  )}
+                                  {item.lateCount > 0 && (
+                                    <small style={{ display: "block", color: "#b45309", fontSize: ".72rem", marginTop: 2 }}>
+                                      +{item.lateCount} late
+                                    </small>
+                                  )}
+                                </td>
+
+                                <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    <div style={{ width: 65, height: 6, borderRadius: 999, background: "#e2e8f0", overflow: "hidden" }}>
+                                      <div
+                                        style={{
+                                          width: `${Math.min(100, Math.max(0, rate))}%`,
+                                          height: "100%",
+                                          background: rateColor,
+                                          borderRadius: 999
+                                        }}
+                                      />
+                                    </div>
+                                    <span
+                                      style={{
+                                        display: "inline-block",
+                                        padding: "2px 7px",
+                                        borderRadius: 6,
+                                        fontSize: ".78rem",
+                                        fontWeight: 750,
+                                        background: rateBg,
+                                        color: rateColor,
+                                        border: `1px solid ${rateBorder}`
+                                      }}
+                                    >
+                                      {rate}%
+                                    </span>
+                                  </div>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                    <span style={{ fontSize: ".78rem", color: "#5b21b6", fontWeight: 600 }}>
+                                      {item.attentiveCount} attentive ({item.totalStudents > 0 ? Math.round((item.attentiveCount / item.totalStudents) * 100) : 0}%)
+                                    </span>
+                                    <small style={{ fontSize: ".75rem", color: "#1e40af" }}>
+                                      {item.submittedCount} submissions ({item.totalStudents > 0 ? Math.round((item.submittedCount / item.totalStudents) * 100) : 0}%)
+                                    </small>
+                                  </div>
+                                </td>
+
+                                <td style={{ padding: "10px 14px", textAlign: "right", verticalAlign: "middle" }}>
+                                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => { setInspectSession(item); setInspectSearch(""); }}
+                                      title="View student attendance roster"
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 4,
+                                        padding: "4px 8px",
+                                        borderRadius: 6,
+                                        border: "1px solid #cbd5e1",
+                                        background: "#ffffff",
+                                        color: "#334155",
+                                        fontSize: ".78rem",
+                                        fontWeight: 600,
+                                        cursor: "pointer"
+                                      }}
+                                    >
+                                      <Eye size={13} style={{ color: "#4f46e5" }} /> View Roster
+                                    </button>
+
+                                    {canEdit && (
+                                      <button
+                                        type="button"
+                                        className="button button-secondary button-sm"
+                                        style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: ".78rem", borderRadius: 6 }}
+                                        onClick={() => setSelected(item.session)}
+                                        title="Edit session attendance"
+                                      >
+                                        <Edit3 size={13} /> Edit
+                                      </button>
+                                    )}
+
+                                    {canDelete && (
+                                      <button
+                                        type="button"
+                                        className="button button-danger button-sm"
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: 3,
+                                          padding: "4px 8px",
+                                          fontSize: ".78rem",
+                                          borderRadius: 6,
+                                          color: "#dc2626",
+                                          border: "1px solid #fecaca",
+                                          background: "#fff5f5",
+                                          cursor: "pointer"
+                                        }}
+                                        onClick={() => {
+                                          setDeleteTarget({
+                                            id: item.id,
+                                            module: "class-sessions",
+                                            label: `${item.className} · ${item.batchName} on ${formatDateDisplay(item.date)}`
+                                          });
+                                        }}
+                                        title="Delete attendance session"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="table-pagination" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderTop: "1px solid #e2e8f0" }}>
+                      <span style={{ fontSize: ".82rem", color: "#64748b" }}>
+                        Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, filteredSessions.length)} of {filteredSessions.length} sessions
+                      </span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          className="button button-ghost"
+                          onClick={() => setPage(currentPage - 1)}
+                          disabled={currentPage === 0}
+                          style={{ padding: "4px 10px", fontSize: ".82rem" }}
+                        >
+                          Previous
+                        </button>
+                        <button
+                          className="button button-ghost"
+                          onClick={() => setPage(currentPage + 1)}
+                          disabled={currentPage + 1 >= totalPages}
+                          style={{ padding: "4px 10px", fontSize: ".82rem" }}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ padding: "40px 20px", textAlign: "center", color: "#64748b" }}>
+                    <Users size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
+                    <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No attendance sessions match the selected filters</p>
+                    <small style={{ fontSize: ".85rem", color: "#64748b" }}>
+                      Try choosing a different class, batch, or date, or click &ldquo;Reset&rdquo; to view all sessions.
+                    </small>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <RecordTable
+              data={data}
+              items={rawStudentEntries}
+              columns={["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"]}
+              renderAction={canEdit || canDelete ? row => {
+                const targetSession = list(data, "class_sessions").find(s => s.id === row.session_id) ?? null;
+                const sessionId = String(row.session_id ?? "");
+                const sessionDate = String(targetSession?.date ?? "");
+                return (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="button button-secondary button-sm"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
+                        onClick={() => setSelected(targetSession)}
+                      >
+                        <Edit3 size={13} /> Edit
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="button button-danger button-sm"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          padding: "4px 9px",
+                          fontSize: ".8rem",
+                          borderRadius: 6,
+                          color: "#dc2626",
+                          border: "1px solid #fecaca",
+                          background: "#fff5f5",
+                          cursor: "pointer"
+                        }}
+                        onClick={() => {
+                          setDeleteTarget({
+                            id: sessionId || String(row.id),
+                            module: "class-sessions",
+                            label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
+                          });
+                        }}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    )}
+                  </div>
+                );
+              } : undefined}
+            />
+          )}
+        </>
+      ) : (
+        /* =========================================================================
+           MODE B: CLASS SESSIONS SECTION (/class-sessions)
+           ASSIGNMENTS: QUIZ, SEMINAR, WRITTEN ASSIGNMENT WITH CHAPTER/TOPIC & DEADLINE
+           ========================================================================= */
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* Filter Toolbar */}
+          {/* Class Sessions Filter Toolbar */}
           <div
             style={{
               display: "flex",
@@ -2282,7 +3740,7 @@ export function SessionsPage({
               boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
             }}
           >
-            {/* Class Selector */}
+            {/* Class Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class:</span>
               <select
@@ -2297,7 +3755,7 @@ export function SessionsPage({
               </select>
             </div>
 
-            {/* Batch Selector */}
+            {/* Batch Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch:</span>
               <select
@@ -2312,7 +3770,7 @@ export function SessionsPage({
               </select>
             </div>
 
-            {/* Subject Selector */}
+            {/* Subject Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject:</span>
               <select
@@ -2327,25 +3785,21 @@ export function SessionsPage({
               </select>
             </div>
 
-            {/* Date Picker */}
+            {/* Kind of Assignment Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Calendar size={14} style={{ color: "#64748b" }} />
-              <input
-                type="date"
-                value={filterDate}
-                onChange={e => { setFilterDate(e.target.value); setPage(0); }}
-                style={{ height: 34, padding: "0 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".84rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
-              />
-              {filterDate && (
-                <button
-                  type="button"
-                  onClick={() => { setFilterDate(""); setPage(0); }}
-                  style={{ border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: ".8rem", padding: "2px 4px" }}
-                  title="Clear date"
-                >
-                  <X size={14} />
-                </button>
-              )}
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Type:</span>
+              <select
+                value={filterKind}
+                onChange={e => { setFilterKind(e.target.value); setPage(0); }}
+                style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
+              >
+                <option value="">All Types</option>
+                <option value="written_assignment">Written Assignment</option>
+                <option value="seminar">Seminar</option>
+                <option value="quiz">Quiz</option>
+                <option value="project">Project</option>
+                <option value="homework">Homework</option>
+              </select>
             </div>
 
             {/* Search Input */}
@@ -2354,7 +3808,7 @@ export function SessionsPage({
                 <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#94a3b8" }} />
                 <input
                   type="text"
-                  placeholder="Search session, teacher…"
+                  placeholder="Search assignment title…"
                   value={searchQuery}
                   onChange={e => { setSearchQuery(e.target.value); setPage(0); }}
                   style={{ width: "100%", height: 34, padding: "0 10px 0 28px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".84rem" }}
@@ -2362,14 +3816,14 @@ export function SessionsPage({
               </div>
             </div>
 
-            {/* Reset Filters */}
-            {(filterClass || filterBatch || filterSubject || filterDate || searchQuery) && (
+            {(filterClass || filterBatch || filterSubject || filterKind || filterDate || searchQuery) && (
               <button
                 type="button"
                 onClick={() => {
                   setFilterClass("");
                   setFilterBatch("");
                   setFilterSubject("");
+                  setFilterKind("");
                   setFilterDate("");
                   setSearchQuery("");
                   setPage(0);
@@ -2397,45 +3851,39 @@ export function SessionsPage({
           {/* KPI Summary Cards */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
             <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Sessions Recorded</span>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Class Assignments</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{kpiStats.totalSessions}</strong>
-                <span style={{ fontSize: ".78rem", color: "#64748b" }}>sessions</span>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{assignmentKpis.total}</strong>
+                <span style={{ fontSize: ".78rem", color: "#64748b" }}>assigned</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching classes"}</small>
+              <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching batches"}</small>
             </div>
 
             <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Avg Attendance</span>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Active / Due Soon</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{
-                  fontSize: "1.5rem",
-                  fontWeight: 800,
-                  color: kpiStats.avgRate >= 85 ? "#059669" : kpiStats.avgRate >= 75 ? "#d97706" : "#dc2626"
-                }}>
-                  {kpiStats.avgRate}%
-                </strong>
-                <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>avg present</span>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#059669" }}>{assignmentKpis.active}</strong>
+                <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>open</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>{kpiStats.totalPresent} Present · {kpiStats.totalAbsent} Absent</small>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Open for student submissions</small>
             </div>
 
             <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Attentiveness</span>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Quizzes & Seminars</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{kpiStats.attentiveRate}%</strong>
-                <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>observed</span>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{assignmentKpis.quizzesAndSeminars}</strong>
+                <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>sessions</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Students rated attentive</small>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Interactive assignment types</small>
             </div>
 
             <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Homework / Submissions</span>
+              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Syllabus Topics Covered</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{kpiStats.submissionRate}%</strong>
-                <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>submitted</span>
+                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{assignmentKpis.totalTopicsAssigned}</strong>
+                <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>topics</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Assignment submission rate</small>
+              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Mapped in assignments</small>
             </div>
           </div>
 
@@ -2483,59 +3931,37 @@ export function SessionsPage({
                     }}
                   >
                     <span>{b.className} · {b.name}</span>
-                    {b.avgRate !== null && (
-                      <span
-                        style={{
-                          fontSize: ".7rem",
-                          padding: "1px 5px",
-                          borderRadius: 4,
-                          background: b.avgRate >= 85 ? "#dcfce7" : b.avgRate >= 75 ? "#fef3c7" : "#fee2e2",
-                          color: b.avgRate >= 85 ? "#15803d" : b.avgRate >= 75 ? "#b45309" : "#b91c1c",
-                          fontWeight: 700
-                        }}
-                      >
-                        {b.avgRate}%
-                      </span>
-                    )}
+                    <span style={{ fontSize: ".7rem", padding: "1px 5px", borderRadius: 4, background: "#f1f5f9", color: "#475569", fontWeight: 700 }}>
+                      {b.assignmentCount} work
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Class & Batch Sessions Table */}
+          {/* Class Session Assignments Table */}
           <div className="panel record-list" style={{ overflow: "hidden", background: "#ffffff", borderRadius: 10, border: "1px solid #e2e8f0" }}>
-            {pagedSessions.length > 0 ? (
+            {pagedAssignments.length > 0 ? (
               <>
                 <div className="table-scroll">
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead>
                       <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Date & Timing</th>
                         <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Class & Batch</th>
                         <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Subject & Staff</th>
-                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Present</th>
-                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Absent</th>
-                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attendance Rate</th>
-                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Attentiveness & Work</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Assignment Title & Kind</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Assigned On</th>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: ".82rem", fontWeight: 700, color: "#b91c1c" }}>Submission Date (Due)</th>
+                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Topics Covered</th>
+                        <th style={{ padding: "10px 14px", textAlign: "center", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Submissions</th>
                         <th style={{ padding: "10px 14px", textAlign: "right", fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pagedSessions.map(item => {
-                        const rate = item.attendanceRate ?? 0;
-                        const rateColor = rate >= 85 ? "#059669" : rate >= 75 ? "#d97706" : "#dc2626";
-                        const rateBg = rate >= 85 ? "#ecfdf5" : rate >= 75 ? "#fffbeb" : "#fef2f2";
-                        const rateBorder = rate >= 85 ? "#a7f3d0" : rate >= 75 ? "#fde68a" : "#fecaca";
-
+                      {pagedAssignments.map(item => {
                         return (
                           <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                            {/* Date & Time */}
-                            <td style={{ padding: "10px 14px", fontSize: ".86rem", verticalAlign: "middle" }}>
-                              <strong style={{ display: "block", color: "#0f172a" }}>{formatDateDisplay(item.date)}</strong>
-                              <small style={{ color: "#64748b", fontSize: ".76rem" }}>{formatTimeDisplay(item)}</small>
-                            </td>
-
                             {/* Class & Batch */}
                             <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -2558,69 +3984,84 @@ export function SessionsPage({
                               </div>
                             </td>
 
-                            {/* Present Count */}
-                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
-                              <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#ecfdf5", color: "#047857", fontWeight: 700, fontSize: ".84rem" }}>
-                                {item.presentCount} / {item.totalStudents}
-                              </span>
-                            </td>
-
-                            {/* Absent Count */}
-                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
-                              {item.absentCount > 0 ? (
-                                <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 6, background: "#fef2f2", color: "#dc2626", fontWeight: 700, fontSize: ".84rem" }}>
-                                  {item.absentCount}
-                                </span>
-                              ) : (
-                                <span style={{ color: "#94a3b8", fontSize: ".82rem" }}>0</span>
-                              )}
-                              {item.lateCount > 0 && (
-                                <small style={{ display: "block", color: "#b45309", fontSize: ".72rem", marginTop: 2 }}>
-                                  +{item.lateCount} late
-                                </small>
-                              )}
-                            </td>
-
-                            {/* Attendance Rate Progress */}
+                            {/* Title & Kind */}
                             <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                <div style={{ width: 65, height: 6, borderRadius: 999, background: "#e2e8f0", overflow: "hidden" }}>
-                                  <div
-                                    style={{
-                                      width: `${Math.min(100, Math.max(0, rate))}%`,
-                                      height: "100%",
-                                      background: rateColor,
-                                      borderRadius: 999
-                                    }}
-                                  />
-                                </div>
+                              <strong style={{ display: "block", color: "#0f172a", fontSize: ".88rem" }}>{item.title}</strong>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                                {assignmentTypeBadge(item.kind)}
+                                {item.maxMarks && (
+                                  <small style={{ color: "#64748b", fontSize: ".76rem", fontWeight: 600 }}>
+                                    {item.maxMarks} marks
+                                  </small>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Assigned Date */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle", fontSize: ".84rem", color: "#475569" }}>
+                              {formatDateDisplay(item.assignedOn)}
+                            </td>
+
+                            {/* Submission Date (Due Date) */}
+                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <strong style={{ color: "#b91c1c", fontSize: ".86rem" }}>
+                                  {formatDateDisplay(item.dueOn)}
+                                </strong>
+                                {submissionDateBadge(item.dueOn)}
+                              </div>
+                            </td>
+
+                            {/* Topics Covered */}
+                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                              {item.topicIds.length > 0 || item.subtopicIds.length > 0 ? (
                                 <span
+                                  onClick={() => setInspectAssignment(item)}
+                                  title="Click to view covered topics"
                                   style={{
-                                    display: "inline-block",
-                                    padding: "2px 7px",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    padding: "2px 8px",
                                     borderRadius: 6,
+                                    background: "#f5f3ff",
+                                    color: "#6d28d9",
+                                    border: "1px solid #ddd6fe",
+                                    fontWeight: 700,
                                     fontSize: ".78rem",
-                                    fontWeight: 750,
-                                    background: rateBg,
-                                    color: rateColor,
-                                    border: `1px solid ${rateBorder}`
+                                    cursor: "pointer"
                                   }}
                                 >
-                                  {rate}%
+                                  {item.topicIds.length} Topics {item.subtopicIds.length > 0 ? `· ${item.subtopicIds.length} Subtopics` : ""}
                                 </span>
-                              </div>
+                              ) : (
+                                <span style={{ color: "#94a3b8", fontSize: ".8rem" }}>General</span>
+                              )}
                             </td>
 
-                            {/* Attentiveness & Work */}
-                            <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                <span style={{ fontSize: ".78rem", color: "#5b21b6", fontWeight: 600 }}>
-                                  {item.attentiveCount} attentive ({item.totalStudents > 0 ? Math.round((item.attentiveCount / item.totalStudents) * 100) : 0}%)
-                                </span>
-                                <small style={{ fontSize: ".75rem", color: "#1e40af" }}>
-                                  {item.submittedCount} submissions ({item.totalStudents > 0 ? Math.round((item.submittedCount / item.totalStudents) * 100) : 0}%)
-                                </small>
-                              </div>
+                            {/* Submissions */}
+                            <td style={{ padding: "10px 14px", textAlign: "center", verticalAlign: "middle" }}>
+                              <button
+                                type="button"
+                                onClick={() => setActiveRoster(item.item)}
+                                title="Review and enter student submissions"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  padding: "3px 8px",
+                                  borderRadius: 6,
+                                  background: "#ecfdf5",
+                                  color: "#047857",
+                                  border: "1px solid #a7f3d0",
+                                  fontWeight: 700,
+                                  fontSize: ".78rem",
+                                  cursor: "pointer"
+                                }}
+                              >
+                                <ClipboardList size={12} />
+                                <span>{item.submissionsCount} / {item.totalStudents}</span>
+                              </button>
                             </td>
 
                             {/* Actions */}
@@ -2628,8 +4069,8 @@ export function SessionsPage({
                               <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                                 <button
                                   type="button"
-                                  onClick={() => { setInspectSession(item); setInspectSearch(""); }}
-                                  title="View student attendance roster"
+                                  onClick={() => setInspectAssignment(item)}
+                                  title="View assignment details"
                                   style={{
                                     display: "inline-flex",
                                     alignItems: "center",
@@ -2644,7 +4085,7 @@ export function SessionsPage({
                                     cursor: "pointer"
                                   }}
                                 >
-                                  <Eye size={13} style={{ color: "#4f46e5" }} /> View Roster
+                                  <Eye size={13} style={{ color: "#4f46e5" }} /> Details
                                 </button>
 
                                 {canEdit && (
@@ -2652,8 +4093,8 @@ export function SessionsPage({
                                     type="button"
                                     className="button button-secondary button-sm"
                                     style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 8px", fontSize: ".78rem", borderRadius: 6 }}
-                                    onClick={() => setSelected(item.session)}
-                                    title="Edit session attendance"
+                                    onClick={() => setSelectedAssignment(item.item)}
+                                    title="Edit assignment"
                                   >
                                     <Edit3 size={13} /> Edit
                                   </button>
@@ -2678,11 +4119,11 @@ export function SessionsPage({
                                     onClick={() => {
                                       setDeleteTarget({
                                         id: item.id,
-                                        module: "class-sessions",
-                                        label: `${item.className} · ${item.batchName} on ${formatDateDisplay(item.date)}`
+                                        module: "assignments",
+                                        label: `"${item.title}" for ${item.className} · ${item.batchName}`
                                       });
                                     }}
-                                    title="Delete attendance session"
+                                    title="Delete assignment"
                                   >
                                     <Trash2 size={13} />
                                   </button>
@@ -2699,7 +4140,7 @@ export function SessionsPage({
                 {/* Pagination */}
                 <div className="table-pagination" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderTop: "1px solid #e2e8f0" }}>
                   <span style={{ fontSize: ".82rem", color: "#64748b" }}>
-                    Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, filteredSessions.length)} of {filteredSessions.length} sessions
+                    Showing {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, filteredAssignments.length)} of {filteredAssignments.length} assignments
                   </span>
                   <div style={{ display: "flex", gap: 6 }}>
                     <button
@@ -2723,74 +4164,19 @@ export function SessionsPage({
               </>
             ) : (
               <div style={{ padding: "40px 20px", textAlign: "center", color: "#64748b" }}>
-                <Users size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
-                <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No attendance sessions match the selected filters</p>
+                <FileText size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
+                <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No class session assignments found</p>
                 <small style={{ fontSize: ".85rem", color: "#64748b" }}>
-                  Try choosing a different class, batch, or date, or click &ldquo;Reset&rdquo; to view all sessions.
+                  Staff can assign quizzes, seminars, and written assignments with submission deadlines using &ldquo;New Class Assignment&rdquo;.
                 </small>
               </div>
             )}
           </div>
         </div>
-      ) : (
-        /* =========================================================================
-           VIEW 2: BY INDIVIDUAL STUDENT (CLASSIC AUDIT LOG)
-           ========================================================================= */
-        <RecordTable
-          data={data}
-          items={rawStudentEntries}
-          columns={["student_id", "session_id", "status", "attentive", "assignment_submitted", "remarks"]}
-          renderAction={canEdit || canDelete ? row => {
-            const targetSession = list(data, "class_sessions").find(s => s.id === row.session_id) ?? null;
-            const sessionId = String(row.session_id ?? "");
-            const sessionDate = String(targetSession?.date ?? "");
-            return (
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="button button-secondary button-sm"
-                    style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", fontSize: ".8rem", borderRadius: 6 }}
-                    onClick={() => setSelected(targetSession)}
-                  >
-                    <Edit3 size={13} /> Edit
-                  </button>
-                )}
-                {canDelete && (
-                  <button
-                    type="button"
-                    className="button button-danger button-sm"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "4px 9px",
-                      fontSize: ".8rem",
-                      borderRadius: 6,
-                      color: "#dc2626",
-                      border: "1px solid #fecaca",
-                      background: "#fff5f5",
-                      cursor: "pointer"
-                    }}
-                    onClick={() => {
-                      setDeleteTarget({
-                        id: sessionId || String(row.id),
-                        module: "class-sessions",
-                        label: sessionDate ? `session for ${sessionDate}` : "this attendance session"
-                      });
-                    }}
-                  >
-                    <Trash2 size={13} /> Delete
-                  </button>
-                )}
-              </div>
-            );
-          } : undefined}
-        />
       )}
 
       {/* =========================================================================
-          MODAL 1: STUDENT ROSTER INSPECTION FOR A CLASS & BATCH SESSION
+          MODAL 1: STUDENT ROSTER INSPECTION FOR ATTENDANCE
          ========================================================================= */}
       {inspectSession && (
         <Modal
@@ -2799,7 +4185,6 @@ export function SessionsPage({
           style={{ maxWidth: 840, width: "min(840px, calc(100% - 20px))", maxHeight: "92dvh" }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* Session Metadata Header */}
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
               <div>
                 <strong style={{ fontSize: "1rem", color: "#0f172a" }}>{formatDateDisplay(inspectSession.date)}</strong>
@@ -2814,7 +4199,6 @@ export function SessionsPage({
                 </div>
               </div>
 
-              {/* Roster KPI Pills */}
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <span style={{ padding: "4px 9px", borderRadius: 6, background: "#ecfdf5", color: "#047857", fontWeight: 750, fontSize: ".82rem", border: "1px solid #a7f3d0" }}>
                   {inspectSession.presentCount} Present
@@ -2833,7 +4217,6 @@ export function SessionsPage({
               </div>
             </div>
 
-            {/* Search Filter for Student Roster */}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <div style={{ position: "relative", flex: 1 }}>
                 <Search size={14} style={{ position: "absolute", left: 10, top: 10, color: "#94a3b8" }} />
@@ -2856,7 +4239,6 @@ export function SessionsPage({
               )}
             </div>
 
-            {/* Students Table */}
             <div style={{ maxHeight: 380, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
@@ -2883,7 +4265,6 @@ export function SessionsPage({
                           <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: "#64748b" }}>{s.admissionNumber}</td>
                           <td style={{ padding: "8px 12px", fontSize: ".86rem", fontWeight: 600, color: "#0f172a" }}>{s.name}</td>
 
-                          {/* Status */}
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {isPresent ? (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", borderRadius: 999, background: "#ecfdf5", color: "#059669", fontWeight: 700, fontSize: ".76rem" }}>
@@ -2902,7 +4283,6 @@ export function SessionsPage({
                             )}
                           </td>
 
-                          {/* Attentive */}
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {s.attentive ? (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#f5f3ff", color: "#7c3aed", fontWeight: 700, fontSize: ".74rem" }}>
@@ -2913,7 +4293,6 @@ export function SessionsPage({
                             )}
                           </td>
 
-                          {/* Assignment */}
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {s.assignmentSubmitted ? (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#eff6ff", color: "#2563eb", fontWeight: 700, fontSize: ".74rem" }}>
@@ -2924,7 +4303,6 @@ export function SessionsPage({
                             )}
                           </td>
 
-                          {/* Remarks */}
                           <td style={{ padding: "8px 12px", fontSize: ".8rem", color: "#475569" }}>
                             {s.remarks || <span style={{ color: "#cbd5e1" }}>—</span>}
                           </td>
@@ -2942,7 +4320,6 @@ export function SessionsPage({
               </table>
             </div>
 
-            {/* Modal Actions */}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
               {canEdit && (
                 <button
@@ -2972,11 +4349,144 @@ export function SessionsPage({
       )}
 
       {/* =========================================================================
-          MODAL 2: DELETE CONFIRMATION
+          MODAL 2: ASSIGNMENT DETAILS INSPECTION FOR CLASS SESSIONS
+         ========================================================================= */}
+      {inspectAssignment && (
+        <Modal
+          title={`Assignment Details — ${inspectAssignment.title}`}
+          close={() => setInspectAssignment(null)}
+          style={{ maxWidth: 720, width: "min(720px, calc(100% - 20px))" }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontWeight: 800, fontSize: "1.05rem", color: "#0f172a" }}>{inspectAssignment.title}</span>
+                  {assignmentTypeBadge(inspectAssignment.kind)}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, fontSize: ".84rem", color: "#475569" }}>
+                  <span>Class: <strong>{inspectAssignment.className}</strong> · Batch: <strong>{inspectAssignment.batchName}</strong></span>
+                  <span>·</span>
+                  <span>Subject: <strong>{inspectAssignment.subjectName}</strong></span>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                <span style={{ fontSize: ".76rem", color: "#64748b" }}>Submission Deadline:</span>
+                <strong style={{ fontSize: ".9rem", color: "#b91c1c" }}>{formatDateDisplay(inspectAssignment.dueOn)}</strong>
+                {submissionDateBadge(inspectAssignment.dueOn)}
+              </div>
+            </div>
+
+            {/* Description / Instructions */}
+            {inspectAssignment.instructionsText && (
+              <div style={{ padding: "12px 14px", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+                <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Instructions / Guidance:</span>
+                <p style={{ margin: "6px 0 0 0", fontSize: ".88rem", color: "#334155", lineHeight: 1.5 }}>
+                  {inspectAssignment.instructionsText}
+                </p>
+              </div>
+            )}
+
+            {/* Covered Topics */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>
+                Covered Topics & Subtopics:
+              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {inspectAssignment.topicIds.map(topId => {
+                  const top = list(data, "topics").find(t => t.id === topId);
+                  return (
+                    <span
+                      key={topId}
+                      style={{
+                        padding: "3px 10px",
+                        borderRadius: 6,
+                        background: "#ede9fe",
+                        color: "#6d28d9",
+                        fontWeight: 700,
+                        fontSize: ".8rem",
+                        border: "1px solid #ddd6fe"
+                      }}
+                    >
+                      {top?.name ? String(top.name) : "Topic " + topId}
+                    </span>
+                  );
+                })}
+                {inspectAssignment.subtopicIds.map(subId => {
+                  const sub = list(data, "subtopics").find(st => st.id === subId);
+                  return (
+                    <span
+                      key={subId}
+                      style={{
+                        padding: "3px 10px",
+                        borderRadius: 6,
+                        background: "#f1f5f9",
+                        color: "#475569",
+                        fontWeight: 600,
+                        fontSize: ".78rem",
+                        border: "1px solid #e2e8f0"
+                      }}
+                    >
+                      {sub?.name ? String(sub.name) : "Subtopic"}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => {
+                  const item = inspectAssignment.item;
+                  setInspectAssignment(null);
+                  setActiveRoster(item);
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: ".86rem" }}
+              >
+                <ClipboardList size={14} /> Review Student Submissions
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setInspectAssignment(null)}
+                style={{ padding: "8px 20px", borderRadius: 8, fontSize: ".86rem" }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* =========================================================================
+          MODAL 3: WORK ROSTER (STUDENT SUBMISSIONS TRACKING)
+         ========================================================================= */}
+      {activeRoster && (
+        <Modal
+          title={`Submissions — ${activeRoster.title}`}
+          close={() => setActiveRoster(null)}
+          style={{ maxWidth: 900, width: "min(900px, calc(100% - 20px))", maxHeight: "92dvh" }}
+        >
+          <WorkRoster
+            kind="assignments"
+            parent={activeRoster}
+            data={data}
+            demo={false}
+            run={run}
+            close={() => setActiveRoster(null)}
+          />
+        </Modal>
+      )}
+
+      {/* =========================================================================
+          MODAL 4: DELETE CONFIRMATION
          ========================================================================= */}
       {deleteTarget && (
         <Modal
-          title="Delete Attendance Record"
+          title="Delete Record"
           close={() => !deleteBusy && setDeleteTarget(null)}
           style={{ maxWidth: 480 }}
         >
@@ -2988,8 +4498,8 @@ export function SessionsPage({
                   Confirm Deletion
                 </p>
                 <p style={{ margin: "4px 0 0 0", fontSize: ".84rem", color: "#7f1d1d", lineHeight: 1.5 }}>
-                  Are you sure you want to delete the attendance record for <strong>{deleteTarget.label}</strong>?
-                  This will permanently remove all student attendance marks, attentiveness ratings, and topic coverage for this session.
+                  Are you sure you want to delete <strong>{deleteTarget.label}</strong>?
+                  This action cannot be undone.
                 </p>
               </div>
             </div>
@@ -3022,7 +4532,7 @@ export function SessionsPage({
                   cursor: deleteBusy ? "not-allowed" : "pointer"
                 }}
               >
-                <Trash2 size={14} /> {deleteBusy ? "Deleting..." : "Delete Record"}
+                <Trash2 size={14} /> {deleteBusy ? "Deleting..." : "Delete"}
               </button>
             </div>
           </div>
@@ -3030,7 +4540,7 @@ export function SessionsPage({
       )}
 
       {/* =========================================================================
-          MODAL 3: ATTENDANCE EDITOR (MARK / EDIT ATTENDANCE)
+          MODAL 5: ATTENDANCE EDITOR (ONLY FOR ATTENDANCE PAGE)
          ========================================================================= */}
       {selected && (
         <Modal
@@ -3043,6 +4553,27 @@ export function SessionsPage({
             entry={selected === true ? undefined : selected}
             run={run}
             close={() => setSelected(null)}
+            role={role}
+            staffId={staffId}
+            userName={userName}
+          />
+        </Modal>
+      )}
+
+      {/* =========================================================================
+          MODAL 6: CLASS SESSION ASSIGNMENT EDITOR (ONLY FOR CLASS SESSIONS PAGE)
+         ========================================================================= */}
+      {selectedAssignment && (
+        <Modal
+          title={selectedAssignment === true ? "New Class Assignment" : "Edit Class Assignment"}
+          close={() => setSelectedAssignment(null)}
+          style={{ maxWidth: 860, width: "min(860px, calc(100% - 20px))", maxHeight: "92dvh" }}
+        >
+          <ClassSessionAssignmentEditor
+            data={data}
+            entry={selectedAssignment === true ? undefined : selectedAssignment}
+            run={run}
+            close={() => setSelectedAssignment(null)}
             role={role}
             staffId={staffId}
             userName={userName}
