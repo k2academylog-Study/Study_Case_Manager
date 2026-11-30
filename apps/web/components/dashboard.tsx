@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Activity, BookOpen, CalendarClock, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, Layers, Plus, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Activity, ArrowLeft, BookOpen, CalendarClock, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, Layers, Plus, Search, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { list, rowName, type Data, type Role } from "@/lib/catalog";
 import { academicDate, academicDateTime, attendance, average, byPeriod, dateKey, inRange, marks, relativeDate, scope, subjectBreakdown, support, syllabusProgress, workCompletion, type Filters } from "@/lib/metrics";
@@ -57,11 +57,13 @@ function assessmentBadge(type: unknown) {
     </span>
   );
 }
-export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:Role;base:string;name:string;demo:boolean;analytics?:string}){
+export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,renderStudentReport}:{data:Data;role:Role;base:string;name:string;demo:boolean;analytics?:string;initialStudentId?:string;renderStudentReport?:(studentId:string)=>ReactNode}){
   const [filters,setFilters]=useState<Filters>({});
   const [showFilters,setShowFilters]=useState(Boolean(analytics));
   const [metric,setMetric]=useState<"Attendance"|"Assessment"|"Submissions">("Attendance");
   const [activeStaffFilter,setActiveStaffFilter]=useState("");
+  const [selectedStudentId,setSelectedStudentId]=useState(initialStudentId??"");
+  const [studentSearch,setStudentSearch]=useState("");
   const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
   const settings=list(data,"institution_settings")[0];
   const scoped=useMemo(()=>scope(data,filters),[data,filters]);
@@ -106,12 +108,64 @@ export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:R
   const title=analytics?({"students":"Student analytics","staff":"Staff analytics","academic":"Academic analytics"}[analytics]??"Academic analytics"):"Dashboard";
   const firstName=name.split(" ")[0];
   const reportHref=base+"/reports";
+  const analyticsStudents=useMemo(()=>{
+    const q=studentSearch.trim().toLowerCase();
+    return scoped.students
+      .filter(s=>!q||String(s.name).toLowerCase().includes(q)||String(s.admission_number??"").toLowerCase().includes(q))
+      .slice()
+      .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  },[scoped.students,studentSearch]);
+  const activeStudentReport=analytics==="students"&&selectedStudentId&&renderStudentReport;
   const firstChart=analytics==="staff"?"Teaching activity":metric==="Attendance"?"Attendance overview":metric==="Assessment"?"Assessment trends":"Assignment submissions";
   return <div className="dashboard">
     <PageHeading title={title} detail={analytics?"Review performance and academic operations across your institution.":"Here’s what’s happening across your academic workspace today."}>
-      <button className="button button-secondary" onClick={()=>setShowFilters(!showFilters)}><Layers size={16}/> Filters</button>
+      {!activeStudentReport&&<button className="button button-secondary" onClick={()=>setShowFilters(!showFilters)}><Layers size={16}/> Filters</button>}
+      {activeStudentReport&&<button type="button" className="button button-secondary" onClick={()=>setSelectedStudentId("")}><ArrowLeft size={16}/> All student analytics</button>}
       <Link className="button button-primary" href={role==="admin"?reportHref:base+"/class-sessions?create=1"}>{role==="admin"?<FileCheck2 size={17}/>:<Plus size={17}/>} {role==="admin"?"View reports":"Record session"}</Link>
     </PageHeading>
+    {analytics==="students"&&(
+      <section className="panel dashboard-panel no-print" style={{marginBottom:16}}>
+        <div className="panel-head" style={{marginBottom:10}}>
+          <div>
+            <h2>View particular student report</h2>
+            <p>Select a student to inspect their full Day, Week, Month, or All-time attendance, missed chapters/topics/subtopics, late submissions, and scores.</p>
+          </div>
+        </div>
+        <div className="filter-bar" style={{marginBottom:0}}>
+          <div style={{position:"relative",flex:"1 1 200px",maxWidth:280}}>
+            <Search size={14} style={{position:"absolute",left:10,top:11,color:"#64748b"}}/>
+            <input
+              type="text"
+              aria-label="Search student"
+              placeholder="Search student name or admission no.…"
+              value={studentSearch}
+              onChange={e=>setStudentSearch(e.target.value)}
+              style={{width:"100%",paddingLeft:30}}
+            />
+          </div>
+          <select
+            aria-label="Select student for report"
+            value={selectedStudentId}
+            onChange={e=>setSelectedStudentId(e.target.value)}
+            style={{flex:"1 1 260px",minWidth:220}}
+          >
+            <option value="">All students overview — choose a student ({analyticsStudents.length})</option>
+            {analyticsStudents.map(s=>(
+              <option key={s.id} value={s.id}>
+                {String(s.name)} ({String(s.admission_number ?? "—")} · {rowName(data,"batches",s.batch_id)})
+              </option>
+            ))}
+          </select>
+          {selectedStudentId&&(
+            <button type="button" className="button button-ghost" onClick={()=>setSelectedStudentId("")}>Clear student</button>
+          )}
+        </div>
+      </section>
+    )}
+    {activeStudentReport?(
+      renderStudentReport(selectedStudentId)
+    ):(
+    <>
     {showFilters&&<FilterBar data={data} filters={filters} setFilters={setFilters}/>}
     {!analytics&&<section className="dashboard-banner">
       <div className="dashboard-banner-content"><span><CalendarDays size={15}/>{academicDate(new Date(today+"T12:00:00Z"),"UTC",true)}</span><h2>Welcome, {firstName}.</h2><p>{role==="admin"?"Track academic activity and see where your team can offer support.":"Review your classes, teaching progress, and pending academic work."}</p><Link href={base+"/calendar"} className="button">View academic calendar</Link></div>
@@ -151,7 +205,33 @@ export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:R
         </section></div>
       </>
     )}
-    {role==="admin"&&<section className="panel dashboard-panel support-panel"><div className="panel-head"><div><h2>Students who may benefit from support</h2><p>Based on the institution’s attendance and assessment thresholds.</p></div><Link className="button button-secondary" href={base+"/ai/student-performance"}><Sparkles size={16}/> Performance analysis</Link></div>{needsSupport.length?<div className="table-scroll"><table><thead><tr><th>Student</th><th>Attendance</th><th>Assessment</th><th>Review area</th></tr></thead><tbody>{needsSupport.slice(0,8).map(({student,rate,score,issues})=><tr key={student.id}><td><Link href={base+"/students/"+student.id} className="person-cell"><Initials name={String(student.name)}/>{String(student.name)}</Link></td><td>{pct(rate)}</td><td>{pct(score)}</td><td>{issues.join(" and ")}</td></tr>)}</tbody></table></div>:<Empty title="No threshold alerts"/>}</section>}
+    {role==="admin"&&<section className="panel dashboard-panel support-panel"><div className="panel-head"><div><h2>Students who may benefit from support</h2><p>Based on the institution’s attendance and assessment thresholds.</p></div><Link className="button button-secondary" href={base+"/ai/student-performance"}><Sparkles size={16}/> Performance analysis</Link></div>{needsSupport.length?<div className="table-scroll"><table><thead><tr><th>Student</th><th>Attendance</th><th>Assessment</th><th>Review area</th>{analytics==="students"&&renderStudentReport&&<th>Report</th>}</tr></thead><tbody>{needsSupport.slice(0,8).map(({student,rate,score,issues})=><tr key={student.id}><td><Link href={base+"/students/"+student.id} className="person-cell"><Initials name={String(student.name)}/>{String(student.name)}</Link></td><td>{pct(rate)}</td><td>{pct(score)}</td><td>{issues.join(" and ")}</td>{analytics==="students"&&renderStudentReport&&<td><button type="button" className="text-link" onClick={()=>setSelectedStudentId(student.id)}>View report</button></td>}</tr>)}</tbody></table></div>:<Empty title="No threshold alerts"/>}</section>}
+    {analytics==="students"&&renderStudentReport&&(
+      <section className="panel dashboard-panel" style={{marginTop:16}}>
+        <div className="panel-head"><div><h2>Student reports directory</h2><p>Click any student below to view their Day, Week, Month, or All-time complete report.</p></div></div>
+        {analyticsStudents.length?(
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Student</th><th>Admission no.</th><th>Class &amp; batch</th><th>Status</th><th>Report</th></tr>
+              </thead>
+              <tbody>
+                {analyticsStudents.slice(0,25).map(student=>(
+                  <tr key={student.id}>
+                    <td><span className="person-cell"><Initials name={String(student.name)}/>{String(student.name)}</span></td>
+                    <td>{String(student.admission_number??"—")}</td>
+                    <td>{rowName(data,"batches",student.batch_id)}</td>
+                    <td><Status value={student.academic_status}/></td>
+                    <td><button type="button" className="text-link" onClick={()=>setSelectedStudentId(student.id)}>View report</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {analyticsStudents.length>25&&<p style={{marginTop:8,fontSize:".82rem",color:"#64748b"}}>Showing 25 of {analyticsStudents.length} students. Use the search box or selector above to pick any student.</p>}
+          </div>
+        ):<Empty title="No matching students"/>}
+      </section>
+    )}
     {role==="admin"&&(
       <section id="staff-assessments" className="panel dashboard-panel" style={{marginTop:16}}>
         <div className="panel-head" style={{alignItems:"center"}}>
@@ -257,6 +337,8 @@ export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:R
     )}
     {role==="admin"&&<div className="dashboard-grid" style={{marginTop:14}}><section className="panel dashboard-panel"><div className="panel-head"><div><h2>Planned and actual syllabus</h2><p>Scheduled targets as of {filters.to??today}</p></div></div><div className="report-kpis"><div><span>Weighted actual</span><strong>{pct(syllabusProgress(data,scoped.progress,scoped.assignments))}</strong></div><div><span>Planned target</span><strong>{pct(planned)}</strong></div><div><span>Topics past target</span><strong>{delayed.length}</strong></div></div>{summaries[0]&&<p><Sparkles size={14} style={{display:"inline",marginRight:6}}/>{summaries[0].summary}</p>}</section>
     <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Institutional communications</h2><p>Recent campaigns and their current status</p></div><Link className="text-link" href={base+"/ai/communication"}>View campaigns</Link></div>{list(data,"communication_campaigns").length?<div className="event-rows">{list(data,"communication_campaigns").slice(0,4).map(row=><div key={row.id}><strong>{String(row.title)}</strong><Status value={row.status}/></div>)}</div>:<Empty title="No communications yet"/>}</section></div>}
+    </>
+    )}
     {demo&&<p className="demo-foot">Northview Academy is a fictional institution. All records in this workspace are demonstration data.</p>}
   </div>;
 }

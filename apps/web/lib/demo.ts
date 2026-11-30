@@ -20,9 +20,10 @@ export function demoData(today=dateKey()): Data {
   const syllabi=staff_assignments.map((a,i)=>({id:id(7100+i),name:"Subject curriculum",class_id:batches[i].class_id,academic_year_id:year.id,subject_id:a.subject_id}));
   const chapters=syllabi.map((a,i)=>({id:id(7200+i),name:"Core concepts",syllabus_id:a.id,position:1}));
   const topics=chapters.map((a,i)=>({id:id(5000+i),name:["Linear equations","Reading comprehension","Energy and motion","Map interpretation","Data and algorithms","Literary analysis","Electricity","Chemical reactions"][i%8],chapter_id:a.id,estimated_minutes:120,weight:1}));
+  const subtopics=topics.map((t,i)=>({id:id(5500+i),name:["Foundations & concepts","Worked examples","Applied problems","Key definitions"][i%4],topic_id:t.id,estimated_minutes:45,weight:1}));
   const topic_progress=staff_assignments.map((a,i)=>({id:id(5100+i),staff_assignment_id:a.id,topic_id:topics[i].id,completion:50+(i*13)%51,target_on:relativeDate(today,i-3),status:i===0?"delayed":"in_progress"}));
   const assignments=staff_assignments.map((a,i)=>({id:id(6000+i),title:["Skills practice","Chapter review","Reading exercise"][i%3],staff_assignment_id:a.id,assigned_on:relativeDate(today,-i),due_on:relativeDate(today,5-i),max_marks:20}));
-  const assignment_submissions=assignments.flatMap((entry,i)=>students.filter(s=>s.batch_id===staff_assignments[i].batch_id).map((s,j)=>({id:id(8000+i*8+j),assignment_id:entry.id,student_id:s.id,status:(i+j)%4===0?"not_submitted":"submitted"})));
+  const assignment_submissions=assignments.flatMap((entry,i)=>students.filter(s=>s.batch_id===staff_assignments[i].batch_id).map((s,j)=>({id:id(8000+i*8+j),assignment_id:entry.id,student_id:s.id,status:(i+j)%4===0?"not_submitted":(i+j)%5===0?"late":"submitted"})));
   const calendar_events=[
     {id:id(6500),title:"Faculty planning meeting",event_type:"meeting",starts_at:relativeDate(today,1)+"T10:00:00+05:30",ends_at:relativeDate(today,1)+"T11:00:00+05:30"},
     {id:id(6501),title:"Monthly assessment review",event_type:"assessment",starts_at:relativeDate(today,3)+"T11:30:00+05:30",ends_at:relativeDate(today,3)+"T12:15:00+05:30"},
@@ -30,8 +31,9 @@ export function demoData(today=dateKey()): Data {
   ];
   return {
     institutions:[{id:id(1),name:"Northview Academy"}], institution_settings:[{id:id(2),institution_name:"Northview Academy",timezone:"Asia/Kolkata",working_days:[1,2,3,4,5,6],class_minutes:45,attendance_threshold:75,assessment_threshold:50,decline_threshold:15,pending_threshold:3,consecutive_absences:3,ai_daily_limit:20,retention_days:365,syllabus_weighting:"weight",late_present:true,exclude_excused:true,ai_enabled:false}],
-    classes,academic_years:[year],batches,staff,subjects,students,staff_assignments,timetable_entries,class_sessions,attendance_records,assessments,assessment_scores,syllabi,chapters,topics,topic_progress,assignments,assignment_submissions,calendar_events,
+    classes,academic_years:[year],batches,staff,subjects,students,staff_assignments,timetable_entries,class_sessions,attendance_records,assessments,assessment_scores,syllabi,chapters,topics,subtopics,topic_progress,assignments,assignment_submissions,calendar_events,
     session_topics: class_sessions.map((s,i)=>({id:id(9000+i),session_id:s.id,topic_id:topics[i%14].id,revision:i%11===0})),
+    session_subtopics: class_sessions.map((s,i)=>({id:id(9500+i),session_id:s.id,subtopic_id:subtopics[i%14].id,revision:i%11===0})),
     student_enrollments:students.map((s,i)=>({id:id(12000+i),student_id:s.id,batch_id:s.batch_id,starts_on:"2026-04-01",ends_on:null})),
     notifications:[{id:id(6600),title:"Faculty planning meeting",body:"Bring updated syllabus progress to the next faculty planning meeting.",published_at:today}],
   };

@@ -33,7 +33,7 @@ export async function loadData(route:string, options:DataOptions={}):Promise<Dat
   const limit=options.limit??5000;
   const studentId=options.studentId??(root==="students"&&/^[a-f0-9-]{36}$/i.test(segment??"")?segment:root==="reports"&&segment==="students"?personId:undefined);
   const everything = ["dashboard","reporting","reports","analytics","student-performance"].includes(root) || /^students\/[^/]+$/.test(route) || /^staff\/[^/]+$/.test(route);
-  const tables=new Set([...base,...(everything?records:usages[route]??usages[root]??[]),...(root==="reports"?["generated_reports","ai_analysis_results","academic_interventions","communication_campaigns","communication_delivery_logs","report_templates","assessment_questions","assessment_question_scores"]:[]),...(root==="dashboard"&&user.role==="admin"?["communication_campaigns","ai_analysis_results"]:[])]);
+  const tables=new Set([...base,...(everything?records:usages[route]??usages[root]??[]),...(root==="reports"||root==="analytics"?["generated_reports","ai_analysis_results","academic_interventions","communication_campaigns","communication_delivery_logs","report_templates","assessment_questions","assessment_question_scores","assignment_topics","assessment_topics"]:[]),...(root==="dashboard"&&user.role==="admin"?["communication_campaigns","ai_analysis_results"]:[])]);
   const exact=modules[route]??modules[root];
   if(exact) tables.add(exact.table);
   const limited:string[]=[];

@@ -84,4 +84,48 @@ describe("workspace integrity",()=>{
     expect(savedRec?.assignment_submitted).toBe(true);
     expect(result.subjects.some(s=>s.name==="Physics")).toBe(true);
   });
+  it("builds a complete student report with conducted, present, absent, late, missed chapter/topic/subtopic, late submissions, and scores",()=>{
+    const data=demoData("2026-11-30");
+    const student=data.students[0];
+    const asgn=data.staff_assignments.find(a=>a.batch_id===student.batch_id)!;
+    const chapter=data.chapters.find(c=>data.syllabi.some(sy=>sy.id===c.syllabus_id&&sy.subject_id===asgn.subject_id))!;
+    const topic=data.topics.find(t=>t.chapter_id===chapter.id)!;
+    const subtopic=data.subtopics.find(st=>st.topic_id===topic.id)!;
+    const customSessionId="00000000-0000-4000-8000-000000099901";
+    const lateSessionId="00000000-0000-4000-8000-000000099902";
+    const customData={
+      ...data,
+      class_sessions:[
+        {id:customSessionId,staff_assignment_id:asgn.id,date:"2026-11-29",duration_minutes:45,status:"completed",notes:"Missed session"},
+        {id:lateSessionId,staff_assignment_id:asgn.id,date:"2026-11-30",duration_minutes:45,status:"completed",notes:"Arrived late"},
+      ],
+      attendance_records:[
+        {id:"rec-abs",session_id:customSessionId,student_id:student.id,status:"absent",attentive:false,assignment_submitted:false},
+        {id:"rec-late",session_id:lateSessionId,student_id:student.id,status:"late",attentive:true,assignment_submitted:true,remarks:"Late arrival"},
+      ],
+      session_topics:[{id:"st-1",session_id:customSessionId,topic_id:topic.id,revision:false}],
+      session_subtopics:[{id:"sst-1",session_id:customSessionId,subtopic_id:subtopic.id,revision:false}],
+      assignments:[{id:"asg-late",title:"Quadratic Quiz",staff_assignment_id:asgn.id,assigned_on:"2026-11-24",due_on:"2026-11-28",max_marks:20,instructions:JSON.stringify({kind:"quiz"})}],
+      assignment_submissions:[{id:"sub-late",assignment_id:"asg-late",student_id:student.id,status:"late",marks:15,feedback:"Submitted one day late"}],
+    };
+    const result=makeReport(customData,{type:"student",personId:student.id,from:"2026-11-24",to:"2026-11-30"});
+    const metricsMap=new Map(result.metrics);
+    expect(metricsMap.get("Classes conducted")).toBe("2");
+    expect(metricsMap.get("Present")).toBe("0");
+    expect(metricsMap.get("Absent")).toBe("1");
+    expect(metricsMap.get("Late (Classes)")).toBe("1");
+    expect(metricsMap.get("Late submissions")).toBe("1");
+
+    const missedSection=result.sections.find(s=>s.title==="Missed chapters, topics & subtopics (Absent)");
+    expect(missedSection).toBeDefined();
+    expect(missedSection?.rows).toHaveLength(1);
+    expect(missedSection?.rows[0]).toEqual(["2026-11-29",expect.any(String),String(chapter.name),String(topic.name),String(subtopic.name),"absent"]);
+
+    const workSection=result.sections.find(s=>s.title==="Assignment tracking");
+    expect(workSection?.rows[0]).toContain("Late submission");
+
+    const scoreSection=result.sections.find(s=>s.title==="Assessment results");
+    expect(scoreSection?.rows.length).toBeGreaterThan(0);
+    expect(result.subjectScores?.length).toBeGreaterThan(0);
+  });
 });

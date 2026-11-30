@@ -1,13 +1,43 @@
 import { list, rowName, type Data, type Item } from "./catalog";
-import { attendance, average, byPeriod, dateKey, inRange, marks, percent, relativeDate, scope, syllabusProgress, type Filters } from "./metrics";
+import { attendance, average, byPeriod, dateKey, inRange, marks, percent, scope, syllabusProgress, type Filters } from "./metrics";
 
 export const reportTypes:Record<string,string>={student:"Individual student",staff:"Individual staff",class:"Class",batch:"Batch",subject:"Subject",attendance:"Attendance",assessment:"Assessments",assignment:"Assignments",syllabus:"Syllabus progress",analysis:"AI student performance",communication:"Communication delivery"};
 export type ReportFilters=Filters&{type:string;personId?:string;templateId?:string};
 export type Section={title:string;headers:string[];rows:string[][]};
-export type Report={institution:string;title:string;person?:string;period:string;generated:string;academicYear:string;signature?:string;logo?:string;metrics:[string,string][];sections:Section[];trend:{date:string;Attendance:number|null;Assessment:number|null;Submissions:number|null}[]};
+export type Report={institution:string;title:string;person?:string;period:string;generated:string;academicYear:string;signature?:string;logo?:string;metrics:[string,string][];sections:Section[];trend:{date:string;Attendance:number|null;Assessment:number|null;Submissions:number|null}[];subjectScores?:{subject:string;score:number}[]};
 const text=(value:unknown)=>value==null?"—":String(value).replaceAll("_"," ");
 const pct=(value:number|null)=>value===null?"—":value.toFixed(1)+"%";
 const showDate=(value:unknown)=>text(value).slice(0,10);
+
+function parseAssignmentDetails(item: Item) {
+  let kind = "Written assignment";
+  let batchId = "";
+  let subjectId = "";
+  let subtopicIds: string[] = [];
+  let details = "";
+  if (item.instructions) {
+    try {
+      const parsed = JSON.parse(String(item.instructions));
+      if (parsed && typeof parsed === "object") {
+        if (parsed.kind) kind = text(parsed.kind);
+        if (parsed.batch_id) batchId = String(parsed.batch_id);
+        if (parsed.subject_id) subjectId = String(parsed.subject_id);
+        if (Array.isArray(parsed.subtopic_ids)) subtopicIds = parsed.subtopic_ids.map(String);
+        if (parsed.details) details = String(parsed.details);
+      }
+    } catch {
+      details = String(item.instructions);
+    }
+  }
+  const titleLower = String(item.title ?? "").toLowerCase();
+  const descLower = String(item.description ?? "").toLowerCase();
+  if (titleLower.includes("quiz") || descLower.includes("quiz")) kind = "Quiz";
+  else if (titleLower.includes("seminar") || descLower.includes("seminar")) kind = "Seminar";
+  else if (titleLower.includes("project") || descLower.includes("project")) kind = "Project";
+  else if (titleLower.includes("homework") || descLower.includes("homework")) kind = "Homework";
+  return { kind, batchId, subjectId, subtopicIds, details };
+}
+
 export function makeReport(data:Data,filters:ReportFilters):Report {
   const {type,personId}=filters;
   const template=list(data,"report_templates").find(row=>row.id===filters.templateId&&row.report_type===type);
@@ -17,37 +47,211 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
   const teacher=type==="staff"?list(data,"staff").find(r=>r.id===personId):undefined;
   const scopedFilters=teacher?{...filters,staffId:teacher.id}:filters;
   const scoped=scope(data,scopedFilters);
+  const allAssignmentsMap=new Map(list(data,"staff_assignments").map(a=>[a.id,a]));
+  const studentEnrollments=student?list(data,"student_enrollments").filter(r=>r.student_id===student.id):[];
+  const isStudentEnrolledOn=(batchId:unknown,day:unknown)=>{
+    if(!student)return true;
+    if(studentEnrollments.length===0)return batchId===student.batch_id;
+    const d=String(day??"");
+    return studentEnrollments.some(e=>e.batch_id===batchId&&(!d||(String(e.starts_on)<=d&&(!e.ends_on||String(e.ends_on)>=d))));
+  };
+  const studentBatchIds=student?new Set([String(student.batch_id),...studentEnrollments.map(e=>String(e.batch_id))]):new Set<string>();
+
   const attendanceRows=scoped.records.filter(row=>!student||row.student_id===student.id);
+  const attendanceSessionIds=new Set(attendanceRows.map(r=>String(r.session_id)));
+  const conductedSessions=student
+    ? scoped.sessions.filter(s=>{
+        if(attendanceSessionIds.has(s.id))return true;
+        const asgn=allAssignmentsMap.get(String(s.staff_assignment_id));
+        return isStudentEnrolledOn(asgn?.batch_id,s.date);
+      })
+    : scoped.sessions;
   const scoreRows=scoped.scores.filter(row=>!student||row.student_id===student.id);
   const submissionRows=scoped.submissions.filter(row=>!student||row.student_id===student.id);
   const attendanceTotals=attendance(attendanceRows,settings);
   const sessions=new Map(scoped.sessions.map(row=>[row.id,row]));
   const lookupAssessment=new Map(scoped.assessments.map(row=>[row.id,row]));
-  const lookupAssignment=new Map(scoped.work.map(row=>[row.id,row]));
-  const subject=(item?:Item)=>rowName(data,"subjects",scoped.assignments.find(a=>a.id===item?.staff_assignment_id)?.subject_id);
+  const lookupAssignment=new Map(list(data,"assignments").map(row=>[row.id,row]));
+  const subject=(item?:Item)=>rowName(data,"subjects",allAssignmentsMap.get(String(item?.staff_assignment_id))?.subject_id);
   const missed=attendanceRows.filter(row=>row.status==="absent" || (row.status==="late"&&settings?.late_present===false) || (row.status==="excused"&&settings?.exclude_excused===false));
-  const coverage=[...list(data,"session_topics").map(row=>({...row,session_id:row.session_id,revision:row.revision,name:rowName(data,"topics",row.topic_id)})),...list(data,"session_subtopics").map(row=>({...row,session_id:row.session_id,revision:row.revision,name:rowName(data,"subtopics",row.subtopic_id)}))];
+  const topicsMap=new Map(list(data,"topics").map(t=>[t.id,t]));
+  const subtopicsMap=new Map(list(data,"subtopics").map(st=>[st.id,st]));
+  const chaptersMap=new Map(list(data,"chapters").map(ch=>[ch.id,ch]));
+  const sessionTopicsList=list(data,"session_topics");
+  const sessionSubtopicsList=list(data,"session_subtopics");
+  const coverage=[...sessionTopicsList.map(row=>({...row,session_id:row.session_id,revision:row.revision,name:rowName(data,"topics",row.topic_id)})),...sessionSubtopicsList.map(row=>({...row,session_id:row.session_id,revision:row.revision,name:rowName(data,"subtopics",row.subtopic_id)}))];
   const batch=list(data,"batches").find(r=>r.id===(student?.batch_id??filters.batchId));
   const academicYear=batch?rowName(data,"academic_years",batch.academic_year_id):list(data,"academic_years").find(r=>inRange(filters.to??today,String(r.starts_on),String(r.ends_on)))?.name??"All academic years";
   const included=(...types:string[])=>types.includes(type)||["class","batch","subject"].includes(type);
   const sections:Section[]=[];
   const add=(title:string,headers:string[], rows:string[][])=>sections.push({title,headers,rows});
+
+  const studentTeachingAssignments=student?scoped.assignments.filter(a=>studentBatchIds.has(String(a.batch_id))):scoped.assignments;
+  const studentTeachingIds=new Set(studentTeachingAssignments.map(a=>a.id));
+  const studentProgress=student?scoped.progress.filter(p=>studentTeachingIds.has(String(p.staff_assignment_id))):scoped.progress;
+
   let metrics:[string,string][]=[
-    ["Attendance",pct(attendanceTotals.rate)],["Eligible attendance entries",String(attendanceTotals.eligible)],["Average assessment",pct(average(marks(data,scoreRows)))],["Syllabus progress",pct(syllabusProgress(data,scoped.progress,scoped.assignments))],
+    ["Attendance",pct(attendanceTotals.rate)],["Eligible attendance entries",String(attendanceTotals.eligible)],["Average assessment",pct(average(marks(data,scoreRows)))],["Syllabus progress",pct(syllabusProgress(data,studentProgress,studentTeachingAssignments))],
   ];
+  let subjectScores:{subject:string;score:number}[]|undefined;
+
+  // Student-specific assignments & late submissions across assigned_on, due_on, or submission timestamp in period
+  const studentWorkItems=student?(() => {
+    const allSubs=list(data,"assignment_submissions").filter(s=>s.student_id===student.id);
+    const subByAssignment=new Map(allSubs.map(s=>[String(s.assignment_id),s]));
+    const assignmentTopicsByWork=Map.groupBy(list(data,"assignment_topics"),r=>String(r.assignment_id));
+    return list(data,"assignments").flatMap(w=>{
+      const meta=parseAssignmentDetails(w);
+      const staffAsgn=allAssignmentsMap.get(String(w.staff_assignment_id));
+      const targetBatchId=meta.batchId||staffAsgn?.batch_id;
+      const targetSubjectId=meta.subjectId||staffAsgn?.subject_id;
+      if(filters.subjectId && String(targetSubjectId)!==filters.subjectId)return [];
+      if(filters.staffId && String(staffAsgn?.staff_id)!==filters.staffId)return [];
+      if(filters.batchId && String(targetBatchId)!==filters.batchId)return [];
+      if(!studentBatchIds.has(String(targetBatchId)) && !subByAssignment.has(w.id))return [];
+      const sub=subByAssignment.get(w.id);
+      const inPeriod=(!filters.from&&!filters.to)
+        || inRange(w.assigned_on,filters.from,filters.to)
+        || inRange(w.due_on,filters.from,filters.to)
+        || (sub && inRange(String(sub.updated_at??sub.created_at??""),filters.from,filters.to));
+      if(!inPeriod)return [];
+      const isLate=sub?.status==="late" || Boolean(sub && String(sub.feedback??"").toLowerCase().includes("late"));
+      const topicNames=(assignmentTopicsByWork.get(w.id)??[]).map(t=>rowName(data,"topics",t.topic_id)).filter(n=>n!=="—");
+      const subtopicNames=meta.subtopicIds.map(sid=>rowName(data,"subtopics",sid)).filter(n=>n!=="—");
+      const topicSummary=[...topicNames,...subtopicNames].join(", ") || "—";
+      const subjectName=rowName(data,"subjects",targetSubjectId);
+      return [{work:w,meta,sub,isLate,topicSummary,subjectName}];
+    }).sort((a,b)=>String(b.work.due_on??b.work.assigned_on).localeCompare(String(a.work.due_on??a.work.assigned_on)));
+  })():[];
+
+  const extraSessionLateSubmissions=student?(() => {
+    const lateItems=studentWorkItems.filter(item=>item.isLate);
+    const lateAssignmentDates=new Set(lateItems.flatMap(item=>[showDate(item.work.due_on),showDate(item.sub?.updated_at??item.sub?.created_at)]));
+    const lateAssignmentTitles=lateItems.map(item=>String(item.work.title??"").trim().toLowerCase()).filter(Boolean);
+    return attendanceRows.filter(r=>{
+      if(!r.assignment_submitted)return false;
+      const rem=String(r.remarks??"").toLowerCase();
+      if(!rem.includes("late submission")&&!rem.includes("submitted late"))return false;
+      if(lateAssignmentTitles.some(t=>rem.includes(t)))return false;
+      const sessDate=showDate(sessions.get(String(r.session_id))?.date);
+      return !lateAssignmentDates.has(sessDate);
+    });
+  })():[];
+
   if(student){
+    const conductedCount=Math.max(conductedSessions.length,attendanceRows.length);
+    const presentCount=attendanceRows.filter(r=>r.status==="present").length;
+    const absentCount=attendanceRows.filter(r=>r.status==="absent").length;
+    const lateClassCount=attendanceRows.filter(r=>r.status==="late").length;
+    const excusedCount=attendanceRows.filter(r=>r.status==="excused").length;
+    const attentiveCount=attendanceRows.filter(r=>r.attentive===true).length;
+    const lateSubmissionsCount=studentWorkItems.filter(item=>item.isLate).length+extraSessionLateSubmissions.length;
+    const submittedCount=studentWorkItems.filter(item=>item.sub&&["submitted","late","under_review","evaluated"].includes(String(item.sub.status))).length;
+
     const finalizedScores=scoreRows.filter(r=>r.status==="evaluated"&&r.draft!==true).sort((a,b)=>String(lookupAssessment.get(String(a.assessment_id))?.assessment_on).localeCompare(String(lookupAssessment.get(String(b.assessment_id))?.assessment_on)));
     const latest=marks(data,finalizedScores.slice(-2));
-    add("Student details",["Student","Admission number","Class and batch"],[[String(student.name),text(student.admission_number),rowName(data,"batches",student.batch_id)]]);
-    metrics=[...metrics,["Classes attended",String(attendanceTotals.attended)],["Classes missed",String(attendanceTotals.missed)],["Missed teaching hours",(missed.reduce((sum,row)=>sum+Number(sessions.get(String(row.session_id))?.duration_minutes??0),0)/60).toFixed(1)],["Latest score change",latest.length===2?(latest[1]-latest[0]).toFixed(1)+" pp":"—"]];
-    add("Enrollment history",["Batch","From","To"],list(data,"student_enrollments").filter(r=>r.student_id===student.id).map(r=>[rowName(data,"batches",r.batch_id),text(r.starts_on),text(r.ends_on)]));
-    add("Teacher observations",["Date","Attentiveness","Participation","Understanding","Remarks"],list(data,"student_observations").filter(row=>row.student_id===student.id&&sessions.has(String(row.session_id))).map(row=>[showDate(sessions.get(String(row.session_id))?.date),text(row.attentiveness),text(row.participation),text(row.understanding),text(row.remarks)]));
-    add("Interventions",["Issue","Action","Target","Status","Outcome"],list(data,"academic_interventions").filter(r=>r.student_id===student.id).map(r=>[text(r.issue),text(r.action),text(r.target_on),text(r.status),text(r.outcome)]));
+    const scoreValues=marks(data,finalizedScores);
+    const passedCount=finalizedScores.filter(row=>Number(row.marks)>=Number(lookupAssessment.get(String(row.assessment_id))?.pass_marks)).length;
+
+    // Subject-wise scores chart data for this student
+    const bySubScores=Map.groupBy(finalizedScores,r=>subject(lookupAssessment.get(String(r.assessment_id))));
+    subjectScores=[...bySubScores].flatMap(([subName,rows])=>{
+      const avg=average(marks(data,rows));
+      return avg!==null?[{subject:subName,score:avg}]:[];
+    });
+
+    add("Student details",["Student","Admission no.","Class & batch","Stream","Status"],[[String(student.name),text(student.admission_number),rowName(data,"batches",student.batch_id),text(student.stream),text(student.academic_status)]]);
+
+    metrics=[
+      ["Classes conducted",String(conductedCount)],
+      ["Present",String(presentCount)],
+      ["Absent",String(absentCount)],
+      ["Late (Classes)",String(lateClassCount)],
+      ["Attendance rate",pct(attendanceTotals.rate)],
+      ["Attentive sessions",attendanceRows.length?`${attentiveCount} / ${attendanceRows.length}`:"—"],
+      ["Assignments submitted",`${submittedCount} / ${studentWorkItems.length}`],
+      ["Late submissions",String(lateSubmissionsCount)],
+      ["Average score",pct(average(scoreValues))],
+      ["Highest / Lowest",scoreValues.length?`${pct(Math.max(...scoreValues))} / ${pct(Math.min(...scoreValues))}`:"—"],
+      ["Pass rate",pct(percent(passedCount,finalizedScores.length))],
+      ["Missed teaching hours",(missed.reduce((sum,row)=>sum+Number(sessions.get(String(row.session_id))?.duration_minutes??0),0)/60).toFixed(1)],
+      ["Syllabus progress",pct(syllabusProgress(data,studentProgress,studentTeachingAssignments))],
+      ...(excusedCount>0?[["Excused absences",String(excusedCount)] as [string,string]]:[]),
+      ["Latest score change",latest.length===2?(latest[1]-latest[0]).toFixed(1)+" pp":"—"],
+    ];
+
+    // Missed chapters, topics & subtopics (sessions where student was NOT present: absent or excused, or late if late not counted present)
+    const notPresentRows=attendanceRows.filter(row=>row.status==="absent"||row.status==="excused"||(row.status==="late"&&settings?.late_present===false));
+    const missedTopicRows:string[][]=[];
+    for(const row of notPresentRows){
+      const session=sessions.get(String(row.session_id));
+      const sessSubs=sessionSubtopicsList.filter(s=>s.session_id===row.session_id);
+      const sessTops=sessionTopicsList.filter(t=>t.session_id===row.session_id);
+      const coveredTopicIds=new Set<string>();
+      for(const ss of sessSubs){
+        const st=subtopicsMap.get(String(ss.subtopic_id));
+        const t=st?topicsMap.get(String(st.topic_id)):undefined;
+        const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+        if(t)coveredTopicIds.add(t.id);
+        missedTopicRows.push([showDate(session?.date),subject(session),ch?String(ch.name):"—",t?String(t.name):"—",st?String(st.name):"—",text(row.status)+(ss.revision?" (Revision)":"")]);
+      }
+      for(const st of sessTops){
+        const t=topicsMap.get(String(st.topic_id));
+        if(t&&coveredTopicIds.has(t.id))continue;
+        const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+        missedTopicRows.push([showDate(session?.date),subject(session),ch?String(ch.name):"—",t?String(t.name):"—","—",text(row.status)+(st.revision?" (Revision)":"")]);
+      }
+      if(!sessSubs.length&&!sessTops.length){
+        missedTopicRows.push([showDate(session?.date),subject(session),"—",session?.notes?String(session.notes):"Topic not recorded","—",text(row.status)]);
+      }
+    }
+    missedTopicRows.sort((a,b)=>b[0].localeCompare(a[0]));
+    add("Missed chapters, topics & subtopics (Absent)",["Date","Subject","Chapter","Topic","Subtopic","Status"],missedTopicRows);
+
+    // Subject-wise attendance breakdown
+    const attendanceBySubject=Map.groupBy(attendanceRows,r=>subject(sessions.get(String(r.session_id))));
+    const conductedBySubject=Map.groupBy(conductedSessions,s=>subject(s));
+    const subjectNames=new Set([...conductedBySubject.keys(),...attendanceBySubject.keys()]);
+    add("Subject attendance",["Subject","Conducted","Present","Absent","Late","Attendance"],[...subjectNames].map(name=>{
+      const rows=attendanceBySubject.get(name)??[];
+      const cond=(conductedBySubject.get(name)??[]).length||rows.length;
+      const a=attendance(rows,settings);
+      return [name,String(cond),String(rows.filter(r=>r.status==="present").length),String(rows.filter(r=>r.status==="absent").length),String(rows.filter(r=>r.status==="late").length),pct(a.rate)];
+    }));
+
+    // Class-by-class session & attendance log
+    const attBySession=new Map(attendanceRows.map(r=>[String(r.session_id),r]));
+    const sessionLogRows=conductedSessions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(s=>{
+      const rec=attBySession.get(s.id);
+      const sessSubs=sessionSubtopicsList.filter(ss=>ss.session_id===s.id);
+      const sessTops=sessionTopicsList.filter(st=>st.session_id===s.id);
+      const topicLabels=sessSubs.length
+        ? sessSubs.map(ss=>{
+            const st=subtopicsMap.get(String(ss.subtopic_id));
+            const t=st?topicsMap.get(String(st.topic_id)):undefined;
+            const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+            return [ch?.name,t?.name,st?.name].filter(Boolean).join(" › ");
+          })
+        : sessTops.map(st=>{
+            const t=topicsMap.get(String(st.topic_id));
+            const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+            return [ch?.name,t?.name].filter(Boolean).join(" › ");
+          });
+      const statusText=rec?text(rec.status):"Not marked";
+      const attentiveText=rec?(rec.attentive?"Yes":"No"):"—";
+      return [showDate(s.date),subject(s),String(s.duration_minutes??"—")+" min",statusText,attentiveText,topicLabels.join("; ")||"—",text(rec?.remarks??s.notes)];
+    });
+    add("Class & attendance log",["Date","Subject","Duration","Status","Attentive","Chapter / Topic / Subtopic","Remarks"],sessionLogRows);
+
+    add("Teacher observations",["Date","Subject","Attentiveness","Participation","Understanding","Remarks"],list(data,"student_observations").filter(row=>row.student_id===student.id&&sessions.has(String(row.session_id))).map(row=>[showDate(sessions.get(String(row.session_id))?.date),subject(sessions.get(String(row.session_id))),text(row.attentiveness),text(row.participation),text(row.understanding),text(row.remarks)]));
+    add("Enrollment history",["Batch","From","To"],studentEnrollments.map(r=>[rowName(data,"batches",r.batch_id),text(r.starts_on),text(r.ends_on)]));
+    const interventions=list(data,"academic_interventions").filter(r=>r.student_id===student.id);
+    if(interventions.length)add("Interventions",["Issue","Action","Target","Status","Outcome"],interventions.map(r=>[text(r.issue),text(r.action),text(r.target_on),text(r.status),text(r.outcome)]));
     const findings=list(data,"ai_analysis_results").flatMap(row=>{
       const result=row.result as {findings?:{student_id?:string;summary?:string;recommendations?:string[]}[]}|undefined;
       return (result?.findings??[]).filter(item=>item.student_id===student.id).map(item=>[showDate(row.created_at),text(item.summary),(item.recommendations??[]).join("\n")]);
     });
-    add("AI findings",["Generated","Summary","Recommendations"],findings);
+    if(findings.length)add("AI findings",["Generated","Summary","Recommendations"],findings);
   }
   if(teacher){
     add("Teaching assignments",["Class and batch","Subject","Active"],scoped.assignments.map(r=>[rowName(data,"batches",r.batch_id),rowName(data,"subjects",r.subject_id),r.active?"Yes":"No"]));
@@ -67,7 +271,7 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
       }));
     }
   }
-  if(included("student","attendance")){
+  if(!student&&included("attendance")){
     add("Subject attendance",["Subject","Eligible","Attended","Missed","Attendance"],[...Map.groupBy(attendanceRows,r=>subject(sessions.get(String(r.session_id))))].map(([name,rows])=>{const a=attendance(rows,settings);return [name,String(a.eligible),String(a.attended),String(a.missed),pct(a.rate)];}));
     add("Topic attendance",["Date","Subject","Topic","Attendance","Session type"],attendanceRows.flatMap(r=>coverage.filter(topic=>topic.session_id===r.session_id).map(topic=>[showDate(sessions.get(String(r.session_id))?.date),subject(sessions.get(String(r.session_id))),topic.name,text(r.status),topic.revision?"Revision":"Teaching"])));
   }
@@ -75,7 +279,7 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     const finalized=scoreRows.filter(row=>row.draft!==true && row.status==="evaluated" && row.marks!=null);
     const values=marks(data,finalized);
     const passed=finalized.filter(row=>Number(row.marks)>=Number(lookupAssessment.get(String(row.assessment_id))?.pass_marks)).length;
-    if(!teacher)metrics=[...metrics,["Highest normalized score",values.length?pct(Math.max(...values)):"?"],["Lowest normalized score",values.length?pct(Math.min(...values)):"?"],["Pass rate",pct(percent(passed,finalized.length))]];
+    if(!teacher&&!student)metrics=[...metrics,["Highest normalized score",values.length?pct(Math.max(...values)):"?"],["Lowest normalized score",values.length?pct(Math.min(...values)):"?"],["Pass rate",pct(percent(passed,finalized.length))]];
     const finalizedIds=new Set(finalized.map(row=>row.id));
     const defined=new Map(list(data,"assessment_questions").map(row=>[row.id,row]));
     const questionResults=list(data,"assessment_question_scores").flatMap(row=>{
@@ -87,15 +291,34 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
       const earned=rows.reduce((total,row)=>total+row.marks,0),maximum=rows.reduce((total,row)=>total+row.max,0);
       return [rowName(data,"topics",id),String(rows.length),String(earned),String(maximum),pct(percent(earned,maximum))];
     }));
-    add("Assessment results",["Date","Subject","Assessment","Student","Marks","Result"],scoreRows.filter(row=>row.draft!==true).map(r=>{
+    add("Assessment results",student?["Date","Subject","Assessment","Type","Marks","Result","Feedback"]:["Date","Subject","Assessment","Student","Marks","Result"],scoreRows.filter(row=>row.draft!==true).sort((a,b)=>String(lookupAssessment.get(String(b.assessment_id))?.assessment_on).localeCompare(String(lookupAssessment.get(String(a.assessment_id))?.assessment_on))).map(r=>{
       const a=lookupAssessment.get(String(r.assessment_id));
-      return [showDate(a?.assessment_on),subject(a),text(a?.title),rowName(data,"students",r.student_id),r.marks==null?"—":r.marks+" / "+a?.max_marks,r.marks==null?text(r.status):Number(r.marks)>=Number(a?.pass_marks)?"Pass":"Below pass mark"];
+      const max=Number(a?.max_marks??0);
+      const scoreCell=r.marks==null?"—":`${r.marks} / ${a?.max_marks}${max>0?" ("+Math.round(Number(r.marks)*1000/max)/10+"%)":""}`;
+      const resultCell=r.marks==null?text(r.status):Number(r.marks)>=Number(a?.pass_marks)?"Pass":"Below pass mark";
+      return student
+        ? [showDate(a?.assessment_on),subject(a),text(a?.title),text(a?.assessment_type),scoreCell,resultCell,text(r.feedback)]
+        : [showDate(a?.assessment_on),subject(a),text(a?.title),rowName(data,"students",r.student_id),r.marks==null?"—":r.marks+" / "+a?.max_marks,resultCell];
     }));
   }
-  if(included("student","assignment"))add("Assignment tracking",["Assignment","Due date","Student","Status","Marks"],submissionRows.map(r=>{
-    const work=lookupAssignment.get(String(r.assignment_id));
-    return [text(work?.title),showDate(work?.due_on),rowName(data,"students",r.student_id),text(r.status),text(r.marks)];
-  }));
+  if(student){
+    const assignmentRows=studentWorkItems.map(({work:w,meta,sub,isLate,topicSummary,subjectName})=>{
+      const statusText=sub?(isLate?"Late submission":text(sub.status)):(String(w.due_on)<today?"Overdue / Not submitted":"Pending");
+      const marksFeedback=[sub?.marks!=null?`${sub.marks}${w.max_marks?" / "+w.max_marks:""}`:"",sub?.feedback?String(sub.feedback):""].filter(Boolean).join(" · ")||"—";
+      return [`${showDate(w.assigned_on)} → ${showDate(w.due_on)}`,subjectName,text(w.title),meta.kind,topicSummary,statusText,marksFeedback];
+    });
+    // Append any late submissions recorded directly in attendance sessions not linked to an assignments row
+    for(const r of extraSessionLateSubmissions){
+      const s=sessions.get(String(r.session_id));
+      assignmentRows.push([showDate(s?.date),subject(s),"Class session assignment","Classwork","—","Late submission",text(r.remarks)]);
+    }
+    add("Assignment tracking",["Assigned / Due","Subject","Assignment","Type","Topics","Status","Marks / Feedback"],assignmentRows);
+  }else if(included("assignment")){
+    add("Assignment tracking",["Assignment","Due date","Student","Status","Marks"],submissionRows.map(r=>{
+      const work=lookupAssignment.get(String(r.assignment_id));
+      return [text(work?.title),showDate(work?.due_on),rowName(data,"students",r.student_id),text(r.status),text(r.marks)];
+    }));
+  }
   if(included("staff","syllabus"))add("Teaching progress",["Topic","Teaching assignment","Target","Actual completion","Progress","Status"],scoped.progress.map(r=>[rowName(data,r.subtopic_id?"subtopics":"topics",r.subtopic_id??r.topic_id),rowName(data,"staff_assignments",r.staff_assignment_id),showDate(r.target_on),showDate(r.completed_on),text(r.completion)+"%",text(r.status)]));
   if(type==="analysis")add("Saved analyses",["Generated","Scope","Findings"],list(data,"ai_analysis_results").filter(row=>inRange(row.created_at,filters.from,filters.to)).flatMap(row=>{
     const result=row.result as {findings?:{student_id?:string;summary?:string;recommendations?:string[]}[]}|undefined;
@@ -104,6 +327,5 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
   if(type==="communication")add("Campaigns",["Campaign","Created","Status","Scheduled"],list(data,"communication_campaigns").filter(row=>inRange(row.created_at,filters.from,filters.to)).map(row=>[text(row.title),showDate(row.created_at),text(row.status),showDate(row.next_run_at)]));
   if(type==="communication")add("Delivery outcomes",["Date","Channel","Status","Attempts"],list(data,"communication_delivery_logs").filter(row=>inRange(row.occurrence,filters.from,filters.to)).map(row=>[showDate(row.occurrence),text(row.channel),text(row.status),text(row.attempts)]));
   const trendData=student?{...data,attendance_records:attendanceRows,assessment_scores:scoreRows,assignment_submissions:submissionRows}:data;
-  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today)};
+  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today),subjectScores};
 }
-

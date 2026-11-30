@@ -104,7 +104,34 @@ export function Workspace({ role, route, demo = false, source, name, institution
   ) : null;
 
   let page: React.ReactNode;
-  if (first === "dashboard" || first === "analytics") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} analytics={second} />;
+  if (first === "dashboard" || first === "analytics") {
+    page = (
+      <Dashboard
+        data={data}
+        role={role}
+        base={base}
+        name={name}
+        demo={demo}
+        analytics={second}
+        initialStudentId={second === "students" ? query.student : undefined}
+        renderStudentReport={
+          second === "students"
+            ? (studentId: string) => (
+                <ReportPage
+                  data={data}
+                  base={base}
+                  demo={demo}
+                  type="student"
+                  personId={studentId}
+                  defaultPeriod="month"
+                  embeddedAnalytics
+                />
+              )
+            : undefined
+        }
+      />
+    );
+  }
   else if (first === "reports" || first === "reporting") {
     const type = second === "students" ? "student" : second === "staff" ? "staff" : undefined;
     const person = third && type ? list(data, type === "student" ? "students" : "staff").find(row => row.id === third) : undefined;
