@@ -169,7 +169,38 @@ export async function POST(request: Request) {
       const tempPassword = generateTempPassword();
       const isActive = cmd.account_status === "active";
 
-      // Check existing email in staff
+      // 1. Validate Auth user & existing profile BEFORE creating/updating any staff or password
+      const existingAuth = await staffAuthAccount(normalizedEmail);
+      let orphanProfileStaffId: string | null = null;
+      if (existingAuth) {
+        const { data: existingProfileByUser } = await service
+          .from("profiles")
+          .select("id, institution_id, staff_id, user_roles(role)")
+          .eq("user_id", existingAuth.id)
+          .maybeSingle();
+
+        if (existingProfileByUser) {
+          if (existingProfileByUser.institution_id !== institutionId) {
+            return fail("This email belongs to another institution and cannot be reused.", 409);
+          }
+          const roles = Array.isArray(existingProfileByUser.user_roles)
+            ? existingProfileByUser.user_roles
+            : [existingProfileByUser.user_roles];
+          const currentRole = (roles?.[0] as { role?: string } | undefined)?.role;
+          if (currentRole === "admin") {
+            return fail("This email already belongs to an administrator account. Use a dedicated email address for the psychologist.", 409);
+          }
+          if (currentRole === "staff") {
+            return fail("This email already belongs to a Teaching Staff account. Use a dedicated email address for the psychologist.", 409);
+          }
+          if (currentRole === "psychologist") {
+            return fail("A psychologist account with this email already exists.", 409);
+          }
+          orphanProfileStaffId = existingProfileByUser.staff_id ?? null;
+        }
+      }
+
+      // 2. Check existing email in staff table
       const { data: existingStaff } = await service
         .from("staff")
         .select("id")
@@ -187,10 +218,23 @@ export async function POST(request: Request) {
         if (existingPsych) {
           return fail("A psychologist account with this email already exists.", 409);
         }
+        const { data: linkedProfile } = await service
+          .from("profiles")
+          .select("id, user_id, user_roles(role)")
+          .eq("institution_id", institutionId)
+          .eq("staff_id", existingStaff.id)
+          .maybeSingle();
+        if (linkedProfile) {
+          const roles = Array.isArray(linkedProfile.user_roles) ? linkedProfile.user_roles : [linkedProfile.user_roles];
+          const role = (roles?.[0] as { role?: string } | undefined)?.role;
+          if (role === "staff" || role === "admin") {
+            return fail("This email already belongs to an active staff/admin profile. Use a dedicated email address for the psychologist.", 409);
+          }
+        }
       }
 
-      const staffId = existingStaff?.id ?? crypto.randomUUID();
-      if (existingStaff) {
+      const staffId = existingStaff?.id ?? orphanProfileStaffId ?? crypto.randomUUID();
+      if (existingStaff || orphanProfileStaffId) {
         const { error: stErr } = await service
           .from("staff")
           .update({
@@ -219,9 +263,8 @@ export async function POST(request: Request) {
         if (stErr) return fail(stErr.message || "Could not create staff record.", 500);
       }
 
-      // Create or update Supabase Auth user (never store temp password in DB)
+      // 3. Create or update Supabase Auth user (only safe non-conflicting or brand-new accounts)
       let targetUserId: string;
-      const existingAuth = await staffAuthAccount(normalizedEmail);
       if (existingAuth) {
         targetUserId = existingAuth.id;
         const { error: uErr } = await service.auth.admin.updateUserById(targetUserId, {
