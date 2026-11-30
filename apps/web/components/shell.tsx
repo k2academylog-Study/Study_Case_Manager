@@ -17,7 +17,7 @@ const adminMain:Nav[]=[
 ];
 const staffMain:Nav[]=[
   ["dashboard","Dashboard",LayoutDashboard],["my-classes","My classes",GraduationCap],["attendance","Attendance",ClipboardCheck],["class-sessions","Class sessions",ListChecks],["syllabus","Syllabus progress",BookOpen],
-  ["student-observations","Student observations",UsersRound],["assignments","Assignments",ClipboardList],["assessments","Assessments",FileCheck2],["marks","Upload marks",ClipboardCheck],["student-performance","Student performance",Activity],["calendar","Calendar & timetable",CalendarDays],["ai/assistant","AI academic assistant",Sparkles],
+  ["student-observations","Student observations",UsersRound],["student-performance","Student performance",Activity],["calendar","Calendar & timetable",CalendarDays],["ai/assistant","AI academic assistant",Sparkles],
 ];
 const adminManage:Nav[]=[["notifications","Notifications",Bell],["settings","Settings",Settings2],["audit-logs","Audit logs",History]];
 const staffManage:Nav[]=[["notifications","Notifications",Bell],["profile","Profile",UserRound]];

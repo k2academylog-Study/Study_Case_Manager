@@ -97,7 +97,7 @@ export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:R
     const subset=scope(data,{...filters,[cohort==="class"?"classId":"batchId"]:row.id});
     return {name:cohort==="class"?String(row.name):rowName(data,"batches",row.id),average:average(marks(data,subset.scores))};
   }).filter(row=>row.average!==null).slice(0,16);
-  const tabs=[{name:"Attendance",icon:ClipboardCheck,href:"attendance"},{name:"Class session",icon:ClipboardList,href:"class-sessions"},{name:"Syllabus",icon:BookOpen,href:"syllabus"},{name:"New assignment",icon:Plus,href:"assignments?create=1"},{name:"New assessment",icon:FileCheck2,href:"assessments?create=1"},{name:"Upload marks",icon:Activity,href:"marks"},{name:"Timetable",icon:CalendarDays,href:"timetable"},{name:"Ask AI assistant",icon:Sparkles,href:"ai/assistant"}];
+  const tabs=[{name:"Attendance",icon:ClipboardCheck,href:"attendance"},{name:"Class session",icon:ClipboardList,href:"class-sessions"},{name:"Syllabus",icon:BookOpen,href:"syllabus"},{name:"Timetable",icon:CalendarDays,href:"timetable"},{name:"Ask AI assistant",icon:Sparkles,href:"ai/assistant"}];
   const activeSession=latest.scheduled.filter(row=>row.status!=="cancelled");
   const pastWithoutSession=scoped.scheduled.filter(row=>row.status!=="cancelled" && String(row.starts_at).slice(0,10)<=today && !scoped.sessions.some(s=>s.timetable_id===row.id));
   const events=[...list(data,"calendar_events"),...scoped.scheduled.filter(row=>row.status!=="cancelled").map(row=>({...row,event_type:"class",starts_at:row.starts_at,title:row.title}))].filter(row=>inRange(row.starts_at,today,relativeDate(today,60))).sort((a,b)=>String(a.starts_at).localeCompare(String(b.starts_at))).slice(0,5);
@@ -130,8 +130,8 @@ export function Dashboard({data,role,base,name,demo,analytics}:{data:Data;role:R
       </section>
       <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{analytics?"Academic snapshot":"Today at a glance"}</h2><p>{analytics?"Progress in the selected scope":"Classes and work that need your attention"}</p></div><span className="feature-icon purple"><CalendarClock size={19}/></span></div>
         <div className="snapshot">{[
-          ["Scheduled classes",activeSession.length,CalendarDays,"purple","calendar"],["Completed sessions",latest.sessions.length,ClipboardCheck,"green","class-sessions"],["Pending session records",pastWithoutSession.length,ClipboardList,"amber","class-sessions"],["Overdue assignments",work.overdue,BookOpen,"blue","assignments"],["Assessment average",pct(average(marks(data,scoped.scores))),Activity,"purple",role==="admin"?"#staff-assessments":"assessments"],
-          ...(role==="staff"?[["Pending assignment reviews",work.awaitingReview,ClipboardList,"blue","assignments"],["Pending marks uploads",work.pendingMarks,FileCheck2,"amber","marks"]]:[]),
+          ["Scheduled classes",activeSession.length,CalendarDays,"purple","calendar"],["Completed sessions",latest.sessions.length,ClipboardCheck,"green","class-sessions"],["Pending session records",pastWithoutSession.length,ClipboardList,"amber","class-sessions"],
+          ...(role==="admin"?[["Overdue assignments",work.overdue,BookOpen,"blue","assignments"],["Assessment average",pct(average(marks(data,scoped.scores))),Activity,"purple","#staff-assessments"]]:[]),
         ].map(([text,value,icon,tone,url])=>{const Icon=icon as LucideIcon;return <Link href={base+"/"+url} key={String(text)}><span className={"small-icon "+tone}><Icon size={16}/></span><span>{String(text)}</span><strong>{String(value)}</strong></Link>;})}</div>
       </section>
     </div>

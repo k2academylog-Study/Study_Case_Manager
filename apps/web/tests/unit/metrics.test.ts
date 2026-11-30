@@ -37,6 +37,11 @@ describe("workspace integrity",()=>{
     const staff=staffDemo(data);
     expect(validRoute("staff","students")).toBe(false);
     expect(validRoute("staff","ai/communication")).toBe(false);
+    expect(validRoute("staff","assignments")).toBe(false);
+    expect(validRoute("staff","assessments")).toBe(false);
+    expect(validRoute("staff","marks")).toBe(false);
+    expect(validRoute("staff","class-sessions")).toBe(true);
+    expect(validRoute("admin","assignments")).toBe(true);
     expect(validRoute("admin","ai/interventions")).toBe(true);
     expect(staff.staff).toHaveLength(1);
     expect(scope(staff,{}).students.length).toBeLessThan(scope(data,{}).students.length);
