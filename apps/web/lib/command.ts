@@ -54,6 +54,18 @@ const schema=z.discriminatedUnion("operation",[
   z.object({operation:z.literal("roster"),kind:z.enum(["marks","assignments"]),parent:id,draft:z.boolean(),rows:z.array(z.object({student_id:id,status:z.string(),marks:z.number().finite().min(0).max(1_000_000).nullable(),feedback:note,question_marks:z.record(id,z.number().finite().min(0).max(1000000).nullable()).optional()})).min(1).max(2000)}),
   z.object({operation:z.literal("invite"),id,connectExisting:z.boolean().optional()}),
   z.object({operation:z.literal("delete"),module:z.string().max(60),id}),
+  z.object({
+    operation: z.literal("promote"),
+    academic_year_id: id.nullish(),
+    new_academic_year_name: z.string().max(100).optional(),
+    promotions: z.array(z.object({
+      student_id: id,
+      action: z.enum(["promote", "graduate", "retain"]),
+      target_class_id: id.nullish(),
+      target_batch_id: id.nullish(),
+      target_batch_name: z.string().max(100).optional()
+    })).min(1).max(5000)
+  }),
 ]);
 export type Command = z.infer<typeof schema>;
 export const parseCommand = (input:unknown) => schema.safeParse(input);

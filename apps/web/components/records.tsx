@@ -3,13 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
-import { Check, Copy, Download, KeyRound, Plus, Search, Trash2, Upload, UserRoundPlus, X } from "lucide-react";
+import { Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, X } from "lucide-react";
 import { defaultSubjects, fieldsFor, heading, label, list, modules, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { Button } from "./ui/button";
+import { StudentPromotionModal } from "./student-promotion";
 
 export type RunCommand=(command:Command)=>Promise<unknown>;
 export function Modal({title,children,close,style}:{title:string;children:ReactNode;close:()=>void;style?:React.CSSProperties}){
@@ -555,6 +556,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const [editing,setEditing]=useState<Item|true|null>(create&&editable?true:null);
   const [deletingItem,setDeletingItem]=useState<Item|null>(null);
   const [credentialsStaff,setCredentialsStaff]=useState<Item|null>(null);
+  const [promoting,setPromoting]=useState(false);
   const [notice,setNotice]=useState<{error?:string;success?:string}>({});
   const [busy,setBusy]=useState(false);
   const [batch,setBatch]=useState("");
@@ -582,6 +584,16 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {module==="staff"&&editable&&<StaffInvite staff={allItems} base={base} run={run}/>}
       {editable&&importable&&<><button type="button" className="button button-ghost" onClick={()=>downloadCsv(module+"-template",(spec.fields??[]).map(f=>f.key),[])}>CSV template</button><label className="button button-secondary upload-label"><Upload size={15}/>{busy?"Importing…":"Import"}<input aria-label={"Import "+module} disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{void importRows(e.target.files?.[0]);e.target.value="";}}/></label></>}
       {profile&&<button className="button button-secondary" onClick={()=>downloadCsv(module,spec.columns,items.map(row=>spec.columns.map(key=>row[key])))}><Download size={15}/> Export</button>}
+      {module === "students" && editable && base.endsWith("/admin") && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setPromoting(true)}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, borderColor: "#818cf8", color: "#4f46e5", fontWeight: 700 }}
+        >
+          <TrendingUp size={16} /> Promote
+        </button>
+      )}
       {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":"Add record"}</button>)}
     </PageHeading>
     {syllabusTabs&&<div className="section-tabs">{["curricula","chapters","topics","subtopics","syllabus-targets"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
@@ -619,5 +631,16 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
         </div>
       </div>
     </Modal>}
+    {promoting && (
+      <StudentPromotionModal
+        data={data}
+        run={run}
+        close={() => setPromoting(false)}
+        onSuccess={(msg) => {
+          setPromoting(false);
+          setNotice({ success: msg });
+        }}
+      />
+    )}
   </>;
 }

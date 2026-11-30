@@ -171,6 +171,38 @@ export function applyDemo(current:Data,command:Command):Data{
       }
     }
   }
+  if (command.operation === "promote") {
+    for (const item of command.promotions) {
+      if (item.action === "graduate") {
+        const student = rows("students").find(s => s.id === item.student_id);
+        if (student) {
+          student.academic_status = "graduated";
+          student.active = false;
+        }
+      } else if (item.action === "promote") {
+        const student = rows("students").find(s => s.id === item.student_id);
+        if (student) {
+          let targetBatchId = item.target_batch_id;
+          if (!targetBatchId && item.target_class_id) {
+            const bName = (item.target_batch_name || "A").toUpperCase();
+            let b = rows("batches").find(b => b.class_id === item.target_class_id && String(b.name).toUpperCase() === bName);
+            if (!b) {
+              const newB = { id: crypto.randomUUID(), class_id: item.target_class_id, name: bName };
+              rows("batches").push(newB);
+              targetBatchId = newB.id;
+            } else {
+              targetBatchId = b.id;
+            }
+          }
+          if (targetBatchId) {
+            student.batch_id = targetBatchId;
+            student.academic_status = "enrolled";
+            student.active = true;
+          }
+        }
+      }
+    }
+  }
   return next;
 }
 

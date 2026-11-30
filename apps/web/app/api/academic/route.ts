@@ -377,6 +377,146 @@ export async function POST(request: Request) {
       const { error } = await service.from(module.table).delete().eq("id", cmd.id).eq("institution_id", institution_id);
       return error ? databaseError(error) : NextResponse.json({ deleted: true });
     }
+    if (cmd.operation === "promote") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const service = serviceDb();
+      let targetYearId = cmd.academic_year_id ? String(cmd.academic_year_id) : null;
+
+      // If a new academic year name was provided and no existing id
+      if (!targetYearId && cmd.new_academic_year_name?.trim()) {
+        const yearName = cmd.new_academic_year_name.trim();
+        const { data: existingYear } = await service
+          .from("academic_years")
+          .select("id")
+          .eq("institution_id", institution_id)
+          .eq("name", yearName)
+          .maybeSingle();
+
+        if (existingYear) {
+          targetYearId = existingYear.id;
+        } else {
+          // Create new academic year
+          const newYearId = crypto.randomUUID();
+          const startsOn = new Date().toISOString().slice(0, 10);
+          const nextYearDate = new Date();
+          nextYearDate.setFullYear(nextYearDate.getFullYear() + 1);
+          const endsOn = nextYearDate.toISOString().slice(0, 10);
+
+          const { error: yearErr } = await service
+            .from("academic_years")
+            .insert({
+              id: newYearId,
+              institution_id,
+              name: yearName,
+              starts_on: startsOn,
+              ends_on: endsOn
+            });
+          if (yearErr) return databaseError(yearErr);
+          targetYearId = newYearId;
+        }
+      }
+
+      // If still no academic year id, fallback to current or latest
+      if (!targetYearId) {
+        const { data: latestYear } = await service
+          .from("academic_years")
+          .select("id")
+          .eq("institution_id", institution_id)
+          .order("starts_on", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        targetYearId = latestYear?.id ?? null;
+      }
+
+      // Pre-cache batches for the institution
+      const { data: allBatches } = await service
+        .from("batches")
+        .select("id, class_id, name, academic_year_id")
+        .eq("institution_id", institution_id);
+
+      const batchMap = new Map<string, string>(); // key: `${class_id}:${name}` -> batch.id
+      if (allBatches) {
+        for (const b of allBatches) {
+          batchMap.set(`${b.class_id}:${String(b.name).trim().toUpperCase()}`, b.id);
+        }
+      }
+
+      let promotedCount = 0;
+      let graduatedCount = 0;
+      let retainedCount = 0;
+
+      for (const item of cmd.promotions) {
+        if (item.action === "retain") {
+          retainedCount++;
+          continue;
+        }
+
+        if (item.action === "graduate") {
+          const { error: gradErr } = await service
+            .from("students")
+            .update({ academic_status: "graduated", active: false })
+            .eq("id", item.student_id)
+            .eq("institution_id", institution_id);
+          if (gradErr) return databaseError(gradErr);
+          graduatedCount++;
+          continue;
+        }
+
+        if (item.action === "promote") {
+          let targetBatchId = item.target_batch_id ? String(item.target_batch_id) : null;
+
+          // If no specific target_batch_id, resolve or create via target_class_id and target_batch_name
+          if (!targetBatchId && item.target_class_id) {
+            const batchName = (item.target_batch_name?.trim() || "A").toUpperCase();
+            const key = `${item.target_class_id}:${batchName}`;
+            if (batchMap.has(key)) {
+              targetBatchId = batchMap.get(key)!;
+            } else {
+              // Create the batch under target_class_id
+              const newBatchId = crypto.randomUUID();
+              const { error: batchErr } = await service
+                .from("batches")
+                .insert({
+                  id: newBatchId,
+                  institution_id,
+                  class_id: item.target_class_id,
+                  academic_year_id: targetYearId,
+                  name: batchName
+                });
+              if (batchErr) return databaseError(batchErr);
+              batchMap.set(key, newBatchId);
+              targetBatchId = newBatchId;
+            }
+          }
+
+          if (!targetBatchId) {
+            return fail("Target batch could not be resolved for student promotion.");
+          }
+
+          // Update student batch_id (trigger sync_enrollment handles student_enrollments automatically)
+          const { error: promoErr } = await service
+            .from("students")
+            .update({
+              batch_id: targetBatchId,
+              academic_status: "enrolled",
+              active: true
+            })
+            .eq("id", item.student_id)
+            .eq("institution_id", institution_id);
+
+          if (promoErr) return databaseError(promoErr);
+          promotedCount++;
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        promoted: promotedCount,
+        graduated: graduatedCount,
+        retained: retainedCount,
+        total: promotedCount + graduatedCount + retainedCount
+      });
+    }
     if (!admin) return fail("Administrator access is required.", 403);
     const { data: staff } = await client.from("staff").select("id,email,name,active").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();
     if (!staff?.email || !staff.active) return fail("Select an active staff member with an email address.");
