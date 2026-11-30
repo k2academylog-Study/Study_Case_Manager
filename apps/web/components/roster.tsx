@@ -186,7 +186,11 @@ export function AttendanceEditor({
   const initialClassId = String(initialBatch?.class_id ?? list(data, "classes")[0]?.id ?? "");
 
   const [selectedClass, setSelectedClass] = useState(initialClassId);
-  const [selectedBatch, setSelectedBatch] = useState(initialBatchId);
+  const [selectedBatch, setSelectedBatch] = useState(() => {
+    if (initialBatchId) return initialBatchId;
+    const batchesForClass = list(data, "batches").filter(b => !initialClassId || b.class_id === initialClassId);
+    return batchesForClass[0]?.id ?? "";
+  });
   const [day, setDay] = useState(String(entry?.date ?? todaysDate));
   const [duration, setDuration] = useState<number>(Number(entry?.duration_minutes ?? 45));
 
@@ -283,6 +287,17 @@ export function AttendanceEditor({
       }
     }
   }, [entry, assignedClassIds, assignedBatchIds]);
+
+  // Auto-select valid batch when selected class changes
+  useEffect(() => {
+    if (selectedClass) {
+      const batchesForClass = list(data, "batches").filter(b => b.class_id === selectedClass);
+      if (batchesForClass.length > 0 && !batchesForClass.some(b => b.id === selectedBatch)) {
+        const assigned = batchesForClass.find(b => assignedBatchIds.has(b.id));
+        setSelectedBatch(assigned ? assigned.id : (batchesForClass[0]?.id ?? ""));
+      }
+    }
+  }, [selectedClass, data, assignedBatchIds, selectedBatch]);
 
   const extractTime = (datetimeStr: unknown) => {
     if (!datetimeStr) return "";
@@ -603,20 +618,67 @@ export function AttendanceEditor({
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>("");
   const [allowLateSubmission, setAllowLateSubmission] = useState<boolean>(false);
 
+  // Helper to resolve the subject name of an assignment
+  const getAssignmentSubjectName = (a: Item) => {
+    const meta = parseAssignmentMeta(a);
+    const parentStaffAsgn = list(data, "staff_assignments").find(sa => sa.id === a.staff_assignment_id);
+    const subId = meta.subjectId || parentStaffAsgn?.subject_id;
+    if (!subId) return "";
+    const sub = list(data, "subjects").find(s => s.id === subId);
+    return sub ? String(sub.name) : "";
+  };
+
   // All assignments available for this batch & subject
   const batchAssignments = useMemo(() => {
     if (!selectedBatch) return [];
     const staffAsgns = list(data, "staff_assignments").filter(a => a.batch_id === selectedBatch);
     const asgnIds = new Set(staffAsgns.map(a => a.id));
-    const allAssignments = list(data, "assignments").filter(a => asgnIds.has(String(a.staff_assignment_id)));
 
-    return allAssignments
-      .filter(a => {
-        if (!selectedSubject) return true;
-        const parentStaffAsgn = staffAsgns.find(sa => sa.id === a.staff_assignment_id);
-        return !parentStaffAsgn?.subject_id || parentStaffAsgn.subject_id === selectedSubject;
-      })
-      .sort((a, b) => String(b.due_on ?? "").localeCompare(String(a.due_on ?? "")));
+    // Find all assignments belonging to this batch:
+    // 1) Linked via staff_assignments of this batch
+    // 2) OR whose instructions metadata specified this batch
+    const allBatchAssignments = list(data, "assignments").filter(a => {
+      if (asgnIds.has(String(a.staff_assignment_id))) return true;
+      const meta = parseAssignmentMeta(a);
+      if (meta.batchId && meta.batchId === selectedBatch) return true;
+      return false;
+    });
+
+    const allSubjects = list(data, "subjects");
+    const subObj = allSubjects.find(s => s.id === selectedSubject);
+    const selectedSubName = String(subObj?.name ?? "").trim().toLowerCase();
+
+    // Priority sorting:
+    // 1. Exact subject match at top
+    // 2. "General" / no subject next
+    // 3. Other subjects for this batch next
+    // 4. Sorted by due_on descending within each group
+    return allBatchAssignments.sort((a, b) => {
+      const metaA = parseAssignmentMeta(a);
+      const metaB = parseAssignmentMeta(b);
+      const saA = staffAsgns.find(sa => sa.id === a.staff_assignment_id);
+      const saB = staffAsgns.find(sa => sa.id === b.staff_assignment_id);
+
+      const subIdA = metaA.subjectId || saA?.subject_id;
+      const subIdB = metaB.subjectId || saB?.subject_id;
+
+      const subNameA = String(allSubjects.find(s => s.id === subIdA)?.name ?? "").trim().toLowerCase();
+      const subNameB = String(allSubjects.find(s => s.id === subIdB)?.name ?? "").trim().toLowerCase();
+
+      const aExact = (selectedSubject && subIdA === selectedSubject) || (selectedSubName && subNameA === selectedSubName);
+      const bExact = (selectedSubject && subIdB === selectedSubject) || (selectedSubName && subNameB === selectedSubName);
+
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+
+      const aGeneral = !subIdA || subNameA === "general";
+      const bGeneral = !subIdB || subNameB === "general";
+
+      if (aGeneral && !bGeneral) return -1;
+      if (!aGeneral && bGeneral) return 1;
+
+      return String(b.due_on ?? "").localeCompare(String(a.due_on ?? ""));
+    });
   }, [data, selectedBatch, selectedSubject]);
 
   // Past-due assignments (due_on < day)
@@ -1725,7 +1787,14 @@ export function AttendanceEditor({
                   </label>
                   <select
                     value={selectedAssignmentId}
-                    onChange={e => setSelectedAssignmentId(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setSelectedAssignmentId(val);
+                      const chosen = batchAssignments.find(a => a.id === val);
+                      if (chosen && String(chosen.due_on) < day) {
+                        setAllowLateSubmission(true);
+                      }
+                    }}
                     disabled={!selectedBatch}
                     style={{
                       flex: 1,
@@ -1740,15 +1809,33 @@ export function AttendanceEditor({
                       cursor: selectedBatch ? "pointer" : "not-allowed"
                     }}
                   >
-                    <option value="">-- No Assignment Selected (Submissions Locked) --</option>
-                    {visibleAssignments.map(a => {
-                      const isPast = String(a.due_on) < day;
+                    <option value="">
+                      {batchAssignments.length === 0
+                        ? "-- No Assignments Found for this Batch --"
+                        : "-- No Assignment Selected (Submissions Locked) --"}
+                    </option>
+                    {activeAssignments.map(a => {
+                      const subName = getAssignmentSubjectName(a);
+                      const prefix = subName ? `[${subName}] ` : "";
                       return (
                         <option key={a.id} value={a.id}>
-                          {String(a.title)} {isPast ? `(⚠️ Past Due: ${a.due_on} — Late Submission)` : `(Due: ${a.due_on})`}
+                          {prefix}{String(a.title)} (Due: {String(a.due_on)})
                         </option>
                       );
                     })}
+                    {pastDueAssignments.length > 0 && (
+                      <optgroup label="Past Due Assignments (Late Submission)">
+                        {pastDueAssignments.map(a => {
+                          const subName = getAssignmentSubjectName(a);
+                          const prefix = subName ? `[${subName}] ` : "";
+                          return (
+                            <option key={a.id} value={a.id}>
+                              {prefix}{String(a.title)} (⚠️ Past Due: {String(a.due_on)} — Late Submission)
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
 
@@ -1803,7 +1890,9 @@ export function AttendanceEditor({
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#f1f5f9", borderRadius: 7, fontSize: ".8rem", color: "#64748b" }}>
                   <Info size={15} style={{ flexShrink: 0, color: "#64748b" }} />
                   <span>
-                    No assignment selected. The <strong>Assignment</strong> submission box in the student list below is disabled and locked. Select an assignment above to enable submission marking.
+                    {batchAssignments.length === 0
+                      ? "No assignments created for this batch yet. Create assignments under Class Sessions or Assignments to track submissions here."
+                      : "No assignment selected. The Assignment submission box in the student list below is disabled and locked. Select an assignment above to enable submission marking."}
                   </span>
                 </div>
               ) : (
@@ -1820,6 +1909,11 @@ export function AttendanceEditor({
                 }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     {assignmentTypeBadge(parseAssignmentMeta(selectedAssignment).kind)}
+                    {getAssignmentSubjectName(selectedAssignment) && (
+                      <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", color: "#475569" }}>
+                        {getAssignmentSubjectName(selectedAssignment)}
+                      </span>
+                    )}
                     <strong style={{ fontSize: ".88rem", color: "#0f172a" }}>
                       {String(selectedAssignment.title)}
                     </strong>
@@ -2347,12 +2441,18 @@ export const parseAssignmentMeta = (item?: Item | null) => {
   let kind: AssignmentType = "written_assignment";
   let subtopicIds: string[] = [];
   let detailsText: string = String(item?.instructions ?? "");
+  let batchId: string = "";
+  let classId: string = "";
+  let subjectId: string = "";
 
   if (item?.instructions) {
     try {
       const parsed = JSON.parse(String(item.instructions));
       if (parsed && typeof parsed === "object") {
         if (parsed.kind) kind = parsed.kind as AssignmentType;
+        if (parsed.batch_id) batchId = String(parsed.batch_id);
+        if (parsed.class_id) classId = String(parsed.class_id);
+        if (parsed.subject_id) subjectId = String(parsed.subject_id);
         if (Array.isArray(parsed.subtopic_ids)) subtopicIds = parsed.subtopic_ids.map(String);
         if (parsed.details !== undefined) detailsText = String(parsed.details);
       }
@@ -2367,7 +2467,7 @@ export const parseAssignmentMeta = (item?: Item | null) => {
   else if (desc.includes("homework") || title.includes("homework")) kind = "homework";
   else if (desc.includes("written") || title.includes("written")) kind = "written_assignment";
 
-  return { kind, subtopicIds, detailsText };
+  return { kind, subtopicIds, detailsText, batchId, classId, subjectId };
 };
 
 export function assignmentTypeBadge(kind: string) {
@@ -2453,7 +2553,7 @@ export function ClassSessionAssignmentEditor({
   const todaysDate = dateKey(new Date(), timezone);
 
   const existingMeta = useMemo(() => {
-    if (!entry) return { kind: "written_assignment", subtopicIds: [] as string[], detailsText: "" };
+    if (!entry) return { kind: "written_assignment", subtopicIds: [] as string[], detailsText: "", batchId: "", classId: "", subjectId: "" };
     return parseAssignmentMeta(entry);
   }, [entry]);
 
@@ -2499,11 +2599,11 @@ export function ClassSessionAssignmentEditor({
     return list(data, "subjects").filter(s => !handledIds.has(s.id));
   }, [data, handledSubjects]);
 
-  const [selectedSubject, setSelectedSubject] = useState<string>(
-    initialStaffAsgn?.subject_id
-      ? String(initialStaffAsgn.subject_id)
-      : (handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "")
-  );
+  const [selectedSubject, setSelectedSubject] = useState<string>(() => {
+    if (existingMeta.subjectId) return existingMeta.subjectId;
+    if (initialStaffAsgn?.subject_id) return String(initialStaffAsgn.subject_id);
+    return handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "";
+  });
 
   const staffAssignments = useMemo(() => {
     return list(data, "staff_assignments").filter(a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.active);
@@ -2533,6 +2633,7 @@ export function ClassSessionAssignmentEditor({
   }, [assignedClassIds, data]);
 
   const [selectedClass, setSelectedClass] = useState<string>(() => {
+    if (existingMeta.classId) return existingMeta.classId;
     if (initialStaffAsgn) {
       const b = list(data, "batches").find(batch => batch.id === initialStaffAsgn.batch_id);
       if (b?.class_id) return String(b.class_id);
@@ -2546,6 +2647,7 @@ export function ClassSessionAssignmentEditor({
   }, [data, selectedClass]);
 
   const [selectedBatch, setSelectedBatch] = useState<string>(() => {
+    if (existingMeta.batchId) return existingMeta.batchId;
     if (initialStaffAsgn?.batch_id) return String(initialStaffAsgn.batch_id);
     return classBatches[0]?.id ?? "";
   });
@@ -2698,10 +2800,15 @@ export function ClassSessionAssignmentEditor({
 
     setBusy(true);
     try {
+      // Find matching staff assignment for this batch & subject
       const targetAsgn = list(data, "staff_assignments").find(
         a => (!selectedStaffId || a.staff_id === selectedStaffId) &&
           a.batch_id === selectedBatch &&
           (!selectedSubject || a.subject_id === selectedSubject)
+      ) ?? list(data, "staff_assignments").find(
+        a => a.batch_id === selectedBatch && (!selectedSubject || a.subject_id === selectedSubject)
+      ) ?? list(data, "staff_assignments").find(
+        a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.batch_id === selectedBatch
       ) ?? list(data, "staff_assignments").find(a => a.batch_id === selectedBatch);
 
       if (!targetAsgn) {
@@ -2713,13 +2820,16 @@ export function ClassSessionAssignmentEditor({
 
       const assignmentValues = {
         title: title.trim(),
-        staff_assignment_id: entry?.staff_assignment_id ? String(entry.staff_assignment_id) : targetAsgn.id,
+        staff_assignment_id: targetAsgn.id,
         assigned_on: entry?.assigned_on ? String(entry.assigned_on).slice(0, 10) : assignedDate,
         due_on: submissionDate,
         max_marks: maxMarks ? Number(maxMarks) : null,
         description: instructions.trim() ? `[${kindLabel}] ${instructions.trim()}` : `[${kindLabel}] Class session assignment`,
         instructions: JSON.stringify({
           kind: assignmentKind,
+          batch_id: selectedBatch,
+          class_id: selectedClass,
+          subject_id: selectedSubject,
           subtopic_ids: Array.from(selectedSubtopicIds),
           details: instructions.trim()
         })
@@ -3336,16 +3446,15 @@ export function SessionsPage({
     return rawAssignments
       .map(item => {
         const asgn = asgns.find(a => a.id === item.staff_assignment_id);
-        const batchId = String(asgn?.batch_id ?? "");
+        const parsed = parseAssignmentMeta(item);
+        const batchId = parsed.batchId || String(asgn?.batch_id ?? "");
         const batch = batches.find(b => b.id === batchId);
-        const classId = String(batch?.class_id ?? "");
+        const classId = parsed.classId || String(batch?.class_id ?? "");
         const classObj = classes.find(c => c.id === classId);
-        const subjectId = String(asgn?.subject_id ?? "");
+        const subjectId = parsed.subjectId || String(asgn?.subject_id ?? "");
         const subject = subjects.find(s => s.id === subjectId);
         const staffIdResolved = String(asgn?.staff_id ?? "");
         const staffMember = staffList.find(st => st.id === staffIdResolved);
-
-        const parsed = parseAssignmentMeta(item);
         const matchedTopics = assignmentTopics.filter(t => t.assignment_id === item.id).map(t => String(t.topic_id));
         const matchedSubs = submissions.filter(s => s.assignment_id === item.id);
         const enrolledStudents = students.filter(s => s.batch_id === batchId);
