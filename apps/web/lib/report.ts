@@ -4,7 +4,24 @@ import { attendance, average, byPeriod, dateKey, inRange, marks, percent, scope,
 export const reportTypes:Record<string,string>={student:"Individual student",staff:"Individual staff",class:"Class",batch:"Batch",subject:"Subject",attendance:"Attendance",assessment:"Assessments",assignment:"Assignments",syllabus:"Syllabus progress",analysis:"AI student performance",communication:"Communication delivery"};
 export type ReportFilters=Filters&{type:string;personId?:string;templateId?:string};
 export type Section={title:string;headers:string[];rows:string[][]};
-export type Report={institution:string;title:string;person?:string;period:string;generated:string;academicYear:string;signature?:string;logo?:string;metrics:[string,string][];sections:Section[];trend:{date:string;Attendance:number|null;Assessment:number|null;Submissions:number|null}[];subjectScores?:{subject:string;score:number}[]};
+export type PieSlice={name:string;value:number;color:string};
+export type Report={
+  institution:string;
+  title:string;
+  person?:string;
+  period:string;
+  generated:string;
+  academicYear:string;
+  signature?:string;
+  logo?:string;
+  metrics:[string,string][];
+  sections:Section[];
+  trend:{date:string;Attendance:number|null;Assessment:number|null;Submissions:number|null}[];
+  subjectScores?:{subject:string;score:number}[];
+  attendanceBreakdown?:PieSlice[];
+  submissionBreakdown?:PieSlice[];
+  subjectAttendanceChart?:{subject:string;attendance:number;present:number;absent:number;late:number}[];
+};
 const text=(value:unknown)=>value==null?"—":String(value).replaceAll("_"," ");
 const pct=(value:number|null)=>value===null?"—":value.toFixed(1)+"%";
 const showDate=(value:unknown)=>text(value).slice(0,10);
@@ -94,6 +111,9 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     ["Attendance",pct(attendanceTotals.rate)],["Eligible attendance entries",String(attendanceTotals.eligible)],["Average assessment",pct(average(marks(data,scoreRows)))],["Syllabus progress",pct(syllabusProgress(data,studentProgress,studentTeachingAssignments))],
   ];
   let subjectScores:{subject:string;score:number}[]|undefined;
+  let attendanceBreakdown:PieSlice[]|undefined;
+  let submissionBreakdown:PieSlice[]|undefined;
+  let subjectAttendanceChart:{subject:string;attendance:number;present:number;absent:number;late:number}[]|undefined;
 
   // Student-specific assignments & late submissions across assigned_on, due_on, or submission timestamp in period
   const studentWorkItems=student?(() => {
@@ -160,6 +180,21 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
       return avg!==null?[{subject:subName,score:avg}]:[];
     });
 
+    attendanceBreakdown=[
+      {name:"Present",value:presentCount,color:"#10b981"},
+      {name:"Late",value:lateClassCount,color:"#f59e0b"},
+      {name:"Absent",value:absentCount,color:"#ef4444"},
+      ...(excusedCount>0?[{name:"Excused",value:excusedCount,color:"#64748b"}]:[]),
+    ].filter(item=>item.value>0);
+
+    const onTimeSubmitted=studentWorkItems.filter(item=>item.sub&&["submitted","under_review","evaluated"].includes(String(item.sub.status))&&!item.isLate).length;
+    const pendingOrMissedWork=Math.max(0,studentWorkItems.length-submittedCount);
+    submissionBreakdown=[
+      {name:"Submitted on time",value:onTimeSubmitted,color:"#6366f1"},
+      {name:"Late submission",value:lateSubmissionsCount,color:"#f59e0b"},
+      {name:"Not submitted / Pending",value:pendingOrMissedWork,color:"#ef4444"},
+    ].filter(item=>item.value>0);
+
     add("Student details",["Student","Admission no.","Class & batch","Stream","Status"],[[String(student.name),text(student.admission_number),rowName(data,"batches",student.batch_id),text(student.stream),text(student.academic_status)]]);
 
     metrics=[
@@ -212,12 +247,17 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     const attendanceBySubject=Map.groupBy(attendanceRows,r=>subject(sessions.get(String(r.session_id))));
     const conductedBySubject=Map.groupBy(conductedSessions,s=>subject(s));
     const subjectNames=new Set([...conductedBySubject.keys(),...attendanceBySubject.keys()]);
-    add("Subject attendance",["Subject","Conducted","Present","Absent","Late","Attendance"],[...subjectNames].map(name=>{
+    const subjectAttendanceEntries=[...subjectNames].map(name=>{
       const rows=attendanceBySubject.get(name)??[];
       const cond=(conductedBySubject.get(name)??[]).length||rows.length;
+      const present=rows.filter(r=>r.status==="present").length;
+      const absent=rows.filter(r=>r.status==="absent").length;
+      const late=rows.filter(r=>r.status==="late").length;
       const a=attendance(rows,settings);
-      return [name,String(cond),String(rows.filter(r=>r.status==="present").length),String(rows.filter(r=>r.status==="absent").length),String(rows.filter(r=>r.status==="late").length),pct(a.rate)];
-    }));
+      return {name,cond,present,absent,late,rate:a.rate};
+    });
+    subjectAttendanceChart=subjectAttendanceEntries.filter(e=>e.rate!==null).map(e=>({subject:e.name,attendance:e.rate??0,present:e.present,absent:e.absent,late:e.late}));
+    add("Subject attendance",["Subject","Conducted","Present","Absent","Late","Attendance"],subjectAttendanceEntries.map(e=>[e.name,String(e.cond),String(e.present),String(e.absent),String(e.late),pct(e.rate)]));
 
     // Class-by-class session & attendance log
     const attBySession=new Map(attendanceRows.map(r=>[String(r.session_id),r]));
@@ -327,5 +367,5 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
   if(type==="communication")add("Campaigns",["Campaign","Created","Status","Scheduled"],list(data,"communication_campaigns").filter(row=>inRange(row.created_at,filters.from,filters.to)).map(row=>[text(row.title),showDate(row.created_at),text(row.status),showDate(row.next_run_at)]));
   if(type==="communication")add("Delivery outcomes",["Date","Channel","Status","Attempts"],list(data,"communication_delivery_logs").filter(row=>inRange(row.occurrence,filters.from,filters.to)).map(row=>[showDate(row.occurrence),text(row.channel),text(row.status),text(row.attempts)]));
   const trendData=student?{...data,attendance_records:attendanceRows,assessment_scores:scoreRows,assignment_submissions:submissionRows}:data;
-  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today),subjectScores};
+  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today),subjectScores,attendanceBreakdown,submissionBreakdown,subjectAttendanceChart};
 }

@@ -127,5 +127,13 @@ describe("workspace integrity",()=>{
     const scoreSection=result.sections.find(s=>s.title==="Assessment results");
     expect(scoreSection?.rows.length).toBeGreaterThan(0);
     expect(result.subjectScores?.length).toBeGreaterThan(0);
+    expect(result.attendanceBreakdown).toEqual([
+      {name:"Late",value:1,color:"#f59e0b"},
+      {name:"Absent",value:1,color:"#ef4444"},
+    ]);
+    expect(result.submissionBreakdown).toEqual([
+      {name:"Late submission",value:1,color:"#f59e0b"},
+    ]);
+    expect(result.subjectAttendanceChart?.length).toBeGreaterThan(0);
   });
 });
