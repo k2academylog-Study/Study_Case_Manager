@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Award, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileText, Printer, Trash2 } from "lucide-react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Award, BookOpen, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileText, Printer, Trash2, UsersRound } from "lucide-react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { list, modules, rowName, type Data, type Item } from "@/lib/catalog";
 import { makeReport, reportTypes, type PieSlice, type ReportFilters } from "@/lib/report";
 import { dateKey, relativeDate, type Filters } from "@/lib/metrics";
@@ -29,25 +29,25 @@ function shiftMonth(ym: string, delta: number) {
 
 function renderStatusPill(header: string, value: string) {
   const h = header.toLowerCase();
-  if (!["status", "result", "attentive"].includes(h)) return value;
+  if (!["status", "result", "attentive", "active", "gap / variance"].includes(h)) return value;
   const v = value.trim().toLowerCase();
   let bg = "#f1f5f9";
   let color = "#475569";
   let border = "#cbd5e1";
 
-  if (v === "present" || v === "pass" || v === "submitted" || v === "evaluated" || v === "yes") {
+  if (v === "present" || v === "pass" || v === "submitted" || v === "evaluated" || v === "yes" || v === "completed" || v === "employed" || v === "on target" || v.includes("ahead")) {
     bg = "#ecfdf5";
     color = "#047857";
     border = "#a7f3d0";
-  } else if (v.startsWith("late")) {
+  } else if (v.startsWith("late") || v.includes("pending") || v === "revision required" || v === "rescheduled" || v === "on leave") {
     bg = "#fffbeb";
     color = "#b45309";
     border = "#fde68a";
-  } else if (v.startsWith("absent") || v === "below pass mark" || v.includes("not submitted") || v === "no") {
+  } else if (v.startsWith("absent") || v === "below pass mark" || v.includes("not submitted") || v === "no" || v === "delayed" || v === "cancelled" || v.includes("behind") || v === "departed") {
     bg = "#fef2f2";
     color = "#dc2626";
     border = "#fecaca";
-  } else if (v.startsWith("excused") || v === "pending" || v === "under review") {
+  } else if (v.startsWith("excused") || v === "under review" || v === "in progress") {
     bg = "#eff6ff";
     color = "#1d4ed8";
     border = "#bfdbfe";
@@ -207,7 +207,7 @@ export function ReportPage({
   defaultPeriod?: Exclude<ReportPeriod, "custom">;
 }) {
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
-  const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" ? "month" : "all");
+  const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
 
   const [kind, setKind] = useState(type);
   const [person, setPerson] = useState(personId ?? "");
@@ -263,9 +263,14 @@ export function ReportPage({
   const available = !people || Boolean(person);
   const metricMap = useMemo(() => new Map(report.metrics), [report.metrics]);
   const isStudentView = kind === "student" && Boolean(person);
+  const isStaffView = kind === "staff" && Boolean(person);
   const selectedStudentObj = useMemo(
     () => (isStudentView ? list(data, "students").find(s => s.id === person) : undefined),
     [data, isStudentView, person]
+  );
+  const selectedStaffObj = useMemo(
+    () => (isStaffView ? list(data, "staff").find(s => s.id === person) : undefined),
+    [data, isStaffView, person]
   );
 
   async function download() {
@@ -393,7 +398,7 @@ export function ReportPage({
       {notice && <Notice type="error">{notice}</Notice>}
 
       {available ? (
-        <section className="panel padded-panel" style={{ background: isStudentView ? "#fcfcfd" : undefined }}>
+        <section className="panel padded-panel" style={{ background: isStudentView || isStaffView ? "#fcfcfd" : undefined }}>
           {/* Report Header */}
           {isStudentView ? (
             <div
@@ -425,6 +430,39 @@ export function ReportPage({
                   {report.period}
                 </span>
                 {Boolean(selectedStudentObj?.academic_status) && renderStatusPill("status", String(selectedStudentObj?.academic_status))}
+              </div>
+            </div>
+          ) : isStaffView ? (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                padding: "14px 18px",
+                borderRadius: 12,
+                background: "linear-gradient(120deg, #f5f3ff 0%, #ecfdf5 100%)",
+                border: "1px solid #ddd6fe",
+                marginBottom: 16,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <Initials name={String(report.person ?? "Staff")} />
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.22rem", color: "#0f172a" }}>{report.person}</h2>
+                  <p style={{ margin: "3px 0 0", fontSize: ".82rem", color: "#475569" }}>
+                    {selectedStaffObj?.email ? `${String(selectedStaffObj.email)} · ` : ""}
+                    {selectedStaffObj?.handled_subjects ? `${String(selectedStaffObj.handled_subjects)} · ` : ""}
+                    {report.institution} · {report.academicYear}
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <span style={{ padding: "4px 10px", borderRadius: 999, background: "#ffffff", border: "1px solid #cbd5e1", fontSize: ".78rem", fontWeight: 700, color: "#334155" }}>
+                  {report.period}
+                </span>
+                {Boolean(selectedStaffObj?.employment_status) && renderStatusPill("status", String(selectedStaffObj?.employment_status))}
               </div>
             </div>
           ) : (
@@ -544,6 +582,121 @@ export function ReportPage({
                 />
               </div>
             </>
+          ) : isStaffView ? (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                  gap: 12,
+                  marginBottom: 12,
+                }}
+              >
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#ecfdf5", color: "#059669", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                    <CheckCircle2 size={21} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Sessions Completed</div>
+                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                      {metricMap.get("Completed sessions") ?? "0"} / {metricMap.get("Scheduled sessions") ?? "0"}
+                    </strong>
+                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Lessons less (uncompleted)") ?? 0) > 0 ? "#b45309" : "#059669" }}>
+                      {metricMap.get("Lessons less (uncompleted)") ?? "0"} less · {metricMap.get("Pending session records") ?? "0"} pending
+                    </small>
+                  </div>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#f5f3ff", color: "#7c3aed", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                    <BookOpen size={21} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Syllabus Covered vs Target</div>
+                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                      {metricMap.get("Syllabus progress") ?? "—"} <small style={{ fontSize: ".82rem", color: "#64748b", fontWeight: 600 }}>/ {metricMap.get("Target syllabus") ?? "—"}</small>
+                    </strong>
+                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: String(metricMap.get("Syllabus gap") ?? "").startsWith("-") ? "#dc2626" : "#059669" }}>
+                      Gap: {metricMap.get("Syllabus gap") ?? "—"}
+                    </small>
+                  </div>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#fffbeb", color: "#d97706", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                    <Clock size={21} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Teaching Hours</div>
+                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                      {metricMap.get("Actual teaching hours") ?? "0.0"} hrs
+                    </strong>
+                    <small style={{ fontSize: ".76rem", color: "#475569" }}>
+                      Planned {metricMap.get("Planned teaching hours") ?? "0.0"} hrs ({metricMap.get("Hours variance") ?? "0.0 hrs"})
+                    </small>
+                  </div>
+                </div>
+
+                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#eef2ff", color: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                    <UsersRound size={21} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Class Outcomes</div>
+                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                      {metricMap.get("Student score avg") ?? "—"}
+                    </strong>
+                    <small style={{ fontSize: ".76rem", color: "#475569" }}>
+                      Attendance {metricMap.get("Student attendance (classes)") ?? "—"} · Attentive {metricMap.get("Student attentiveness") ?? "—"}
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+              {/* Secondary Compact KPI Strip */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                  gap: 8,
+                  marginBottom: 16,
+                }}
+              >
+                {[
+                  ["Topics completed", metricMap.get("Topics completed") ?? "0"],
+                  ["Topics behind target", metricMap.get("Topics behind target") ?? "0"],
+                  ["Topics pending", metricMap.get("Tracked topics pending") ?? "0"],
+                  ["Met / Late deadlines", `${metricMap.get("Met topic deadlines") ?? "0"} / ${metricMap.get("Completed after target") ?? "0"}`],
+                  ["Assignments / Assessments", `${metricMap.get("Assignments") ?? "0"} / ${metricMap.get("Assessments") ?? "0"}`],
+                  ["Observations logged", metricMap.get("Observations logged") ?? "0"],
+                ].map(([labelText, val]) => (
+                  <div key={labelText} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 9, padding: "8px 12px" }}>
+                    <div style={{ fontSize: ".74rem", color: "#64748b", fontWeight: 600 }}>{labelText}</div>
+                    <strong style={{ fontSize: ".96rem", color: "#0f172a" }}>{val}</strong>
+                  </div>
+                ))}
+              </div>
+
+              {/* Pie / Donut Charts Row */}
+              <div className="dashboard-grid" style={{ marginBottom: 14 }}>
+                <DonutCard
+                  title="Session Delivery Breakdown"
+                  subtitle="Completed vs pending, rescheduled, and cancelled classes"
+                  slices={report.staffSessionBreakdown ?? []}
+                  centerValue={metricMap.get("Completed sessions") ?? "0"}
+                  centerLabel="Completed"
+                  emptyText="No scheduled or completed sessions in this period."
+                />
+                <DonutCard
+                  title="Syllabus Topic Status"
+                  subtitle="Topics completed, in progress, behind target, or pending"
+                  slices={report.staffTopicBreakdown ?? []}
+                  centerValue={metricMap.get("Syllabus progress") ?? "0%"}
+                  centerLabel="Covered"
+                  emptyText="No syllabus topics tracked for this staff member."
+                />
+              </div>
+            </>
           ) : (
             <div className="report-kpis">
               {report.metrics.map(([label, value]) => (
@@ -556,8 +709,26 @@ export function ReportPage({
           )}
 
           {/* Trend & Bar Charts Grid */}
-          {(report.trend.some(point => point.Attendance !== null || point.Assessment !== null) || Boolean(report.subjectScores?.length) || Boolean(report.subjectAttendanceChart?.length)) && (
+          {(report.trend.some(point => point.Attendance !== null || point.Assessment !== null) || Boolean(report.subjectScores?.length) || Boolean(report.subjectAttendanceChart?.length) || Boolean(report.staffSyllabusCompare?.length)) && (
             <div className="dashboard-grid" style={{ marginTop: 12, marginBottom: 14 }}>
+              {Boolean(report.staffSyllabusCompare?.length) && (
+                <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
+                  <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Syllabus Target vs Actual Covered %</h3>
+                  <div className="chart-wrap">
+                    <ResponsiveContainer width="100%" height={215} minWidth={0}>
+                      <BarChart data={report.staffSyllabusCompare} margin={{ left: -18, right: 12, top: 10 }}>
+                        <CartesianGrid vertical={false} stroke="#edeaf5" />
+                        <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
+                        <Tooltip formatter={value => [String(value) + "%"]} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Bar dataKey="target" name="Target %" fill="#94a3b8" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="actual" name="Actual Covered %" fill="#7c3aed" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
               {report.trend.some(point => point.Attendance !== null || point.Assessment !== null) && (
                 <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
                   <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Attendance &amp; Assessment Trend</h3>

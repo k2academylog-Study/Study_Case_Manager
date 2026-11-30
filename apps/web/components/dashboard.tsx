@@ -57,13 +57,15 @@ function assessmentBadge(type: unknown) {
     </span>
   );
 }
-export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,renderStudentReport}:{data:Data;role:Role;base:string;name:string;demo:boolean;analytics?:string;initialStudentId?:string;renderStudentReport?:(studentId:string)=>ReactNode}){
+export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,renderStudentReport,initialStaffId,renderStaffReport}:{data:Data;role:Role;base:string;name:string;demo:boolean;analytics?:string;initialStudentId?:string;renderStudentReport?:(studentId:string)=>ReactNode;initialStaffId?:string;renderStaffReport?:(staffId:string)=>ReactNode}){
   const [filters,setFilters]=useState<Filters>({});
   const [showFilters,setShowFilters]=useState(Boolean(analytics));
   const [metric,setMetric]=useState<"Attendance"|"Assessment"|"Submissions">("Attendance");
   const [activeStaffFilter,setActiveStaffFilter]=useState("");
   const [selectedStudentId,setSelectedStudentId]=useState(initialStudentId??"");
   const [studentSearch,setStudentSearch]=useState("");
+  const [selectedStaffId,setSelectedStaffId]=useState(initialStaffId??"");
+  const [staffSearch,setStaffSearch]=useState("");
   const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
   const settings=list(data,"institution_settings")[0];
   const scoped=useMemo(()=>scope(data,filters),[data,filters]);
@@ -115,14 +117,65 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
       .slice()
       .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   },[scoped.students,studentSearch]);
+  const analyticsStaff=useMemo(()=>{
+    const q=staffSearch.trim().toLowerCase();
+    const hasScopeFilter=Boolean(filters.batchId||filters.classId||filters.subjectId||filters.staffId);
+    const scopedStaffIds=new Set(scoped.assignments.map(a=>a.staff_id));
+    return list(data,"staff")
+      .filter(s=>(!hasScopeFilter||scopedStaffIds.has(s.id)||s.id===filters.staffId))
+      .filter(s=>!q||String(s.name).toLowerCase().includes(q)||String(s.email??"").toLowerCase().includes(q)||String(s.handled_subjects??"").toLowerCase().includes(q))
+      .slice()
+      .sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  },[data,scoped.assignments,filters,staffSearch]);
   const activeStudentReport=analytics==="students"&&selectedStudentId&&renderStudentReport;
+  const activeStaffReport=analytics==="staff"&&selectedStaffId&&renderStaffReport;
   const firstChart=analytics==="staff"?"Teaching activity":metric==="Attendance"?"Attendance overview":metric==="Assessment"?"Assessment trends":"Assignment submissions";
   return <div className="dashboard">
     <PageHeading title={title} detail={analytics?"Review performance and academic operations across your institution.":"Here’s what’s happening across your academic workspace today."}>
-      {!activeStudentReport&&<button className="button button-secondary" onClick={()=>setShowFilters(!showFilters)}><Layers size={16}/> Filters</button>}
+      {!activeStudentReport&&!activeStaffReport&&<button className="button button-secondary" onClick={()=>setShowFilters(!showFilters)}><Layers size={16}/> Filters</button>}
       {activeStudentReport&&<button type="button" className="button button-secondary" onClick={()=>setSelectedStudentId("")}><ArrowLeft size={16}/> All student analytics</button>}
+      {activeStaffReport&&<button type="button" className="button button-secondary" onClick={()=>setSelectedStaffId("")}><ArrowLeft size={16}/> All staff analytics</button>}
       <Link className="button button-primary" href={role==="admin"?reportHref:base+"/class-sessions?create=1"}>{role==="admin"?<FileCheck2 size={17}/>:<Plus size={17}/>} {role==="admin"?"View reports":"Record session"}</Link>
     </PageHeading>
+    {analytics==="staff"&&(
+      <section className="panel dashboard-panel no-print" style={{marginBottom:16}}>
+        <div className="panel-head" style={{marginBottom:10}}>
+          <div>
+            <h2>View particular staff report</h2>
+            <p>Select a teaching staff member to inspect their scheduled vs completed sessions, target vs actual syllabus coverage, gaps, and class outcomes.</p>
+          </div>
+        </div>
+        <div className="filter-bar" style={{marginBottom:0}}>
+          <div style={{position:"relative",flex:"1 1 200px",maxWidth:280}}>
+            <Search size={14} style={{position:"absolute",left:10,top:11,color:"#64748b"}}/>
+            <input
+              type="text"
+              aria-label="Search staff"
+              placeholder="Search staff name, email, or subject…"
+              value={staffSearch}
+              onChange={e=>setStaffSearch(e.target.value)}
+              style={{width:"100%",paddingLeft:30}}
+            />
+          </div>
+          <select
+            aria-label="Select staff for report"
+            value={selectedStaffId}
+            onChange={e=>setSelectedStaffId(e.target.value)}
+            style={{flex:"1 1 260px",minWidth:220}}
+          >
+            <option value="">All staff overview — choose a staff member ({analyticsStaff.length})</option>
+            {analyticsStaff.map(s=>(
+              <option key={s.id} value={s.id}>
+                {String(s.name)}{s.handled_subjects?` · ${String(s.handled_subjects)}`:""}
+              </option>
+            ))}
+          </select>
+          {selectedStaffId&&(
+            <button type="button" className="button button-ghost" onClick={()=>setSelectedStaffId("")}>Clear staff</button>
+          )}
+        </div>
+      </section>
+    )}
     {analytics==="students"&&(
       <section className="panel dashboard-panel no-print" style={{marginBottom:16}}>
         <div className="panel-head" style={{marginBottom:10}}>
@@ -164,6 +217,8 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
     )}
     {activeStudentReport?(
       renderStudentReport(selectedStudentId)
+    ):activeStaffReport?(
+      renderStaffReport(selectedStaffId)
     ):(
     <>
     {showFilters&&<FilterBar data={data} filters={filters} setFilters={setFilters}/>}
@@ -206,6 +261,46 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
       </>
     )}
     {role==="admin"&&<section className="panel dashboard-panel support-panel"><div className="panel-head"><div><h2>Students who may benefit from support</h2><p>Based on the institution’s attendance and assessment thresholds.</p></div><Link className="button button-secondary" href={base+"/ai/student-performance"}><Sparkles size={16}/> Performance analysis</Link></div>{needsSupport.length?<div className="table-scroll"><table><thead><tr><th>Student</th><th>Attendance</th><th>Assessment</th><th>Review area</th>{analytics==="students"&&renderStudentReport&&<th>Report</th>}</tr></thead><tbody>{needsSupport.slice(0,8).map(({student,rate,score,issues})=><tr key={student.id}><td><Link href={base+"/students/"+student.id} className="person-cell"><Initials name={String(student.name)}/>{String(student.name)}</Link></td><td>{pct(rate)}</td><td>{pct(score)}</td><td>{issues.join(" and ")}</td>{analytics==="students"&&renderStudentReport&&<td><button type="button" className="text-link" onClick={()=>setSelectedStudentId(student.id)}>View report</button></td>}</tr>)}</tbody></table></div>:<Empty title="No threshold alerts"/>}</section>}
+    {analytics==="staff"&&renderStaffReport&&(
+      <section className="panel dashboard-panel" style={{marginTop:16}}>
+        <div className="panel-head"><div><h2>Staff reports directory</h2><p>Compare completed sessions, syllabus target vs actual coverage, and open any teacher&apos;s individual report.</p></div></div>
+        {analyticsStaff.length?(
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Staff member</th><th>Completed / Scheduled</th><th>Target syllabus</th><th>Actual covered</th><th>Gap / Less</th><th>Report</th></tr>
+              </thead>
+              <tbody>
+                {analyticsStaff.map(member=>{
+                  const memberAsgns=scoped.assignments.filter(a=>a.staff_id===member.id);
+                  const memberAsgnIds=new Set(memberAsgns.map(a=>a.id));
+                  const memberScheduled=scoped.scheduled.filter(s=>s.status!=="cancelled"&&memberAsgnIds.has(String(s.staff_assignment_id)));
+                  const memberSessions=scoped.sessions.filter(s=>memberAsgnIds.has(String(s.staff_assignment_id)));
+                  const memberProg=scoped.progress.filter(p=>memberAsgnIds.has(String(p.staff_assignment_id)));
+                  const actual=syllabusProgress(data,memberProg,memberAsgns);
+                  const memberTarget=average(memberAsgns.flatMap(a=>{
+                    const latestT=targetRows.filter(row=>row.staff_assignment_id===a.id&&String(row.target_on)<=(filters.to??today)).sort((a,b)=>String(b.target_on).localeCompare(String(a.target_on)))[0];
+                    return latestT?[Number(latestT.target_completion)]:[];
+                  }));
+                  const gap=memberTarget!==null&&actual!==null?Math.round((actual-memberTarget)*10)/10:null;
+                  const lessonsLess=Math.max(0,memberScheduled.length-memberSessions.length);
+                  return (
+                    <tr key={member.id}>
+                      <td><span className="person-cell"><Initials name={String(member.name)}/><div><strong>{String(member.name)}</strong>{Boolean(member.handled_subjects)&&<small style={{display:"block",color:"#64748b"}}>{String(member.handled_subjects)}</small>}</div></span></td>
+                      <td>{memberSessions.length} / {memberScheduled.length}{lessonsLess>0&&<small style={{display:"block",color:"#b45309"}}>{lessonsLess} less</small>}</td>
+                      <td>{pct(memberTarget)}</td>
+                      <td>{pct(actual)}</td>
+                      <td style={{fontWeight:700,color:gap!==null&&gap<0?"#dc2626":"#059669"}}>{gap===null?"—":(gap<0?`${gap}% behind`:gap>0?`+${gap}% ahead`:"On target")}</td>
+                      <td><button type="button" className="text-link" onClick={()=>setSelectedStaffId(member.id)}>View report</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ):<Empty title="No matching staff"/>}
+      </section>
+    )}
     {analytics==="students"&&renderStudentReport&&(
       <section className="panel dashboard-panel" style={{marginTop:16}}>
         <div className="panel-head"><div><h2>Student reports directory</h2><p>Click any student below to view their Day, Week, Month, or All-time complete report.</p></div></div>

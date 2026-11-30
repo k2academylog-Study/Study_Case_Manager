@@ -21,6 +21,9 @@ export type Report={
   attendanceBreakdown?:PieSlice[];
   submissionBreakdown?:PieSlice[];
   subjectAttendanceChart?:{subject:string;attendance:number;present:number;absent:number;late:number}[];
+  staffSessionBreakdown?:PieSlice[];
+  staffTopicBreakdown?:PieSlice[];
+  staffSyllabusCompare?:{label:string;target:number;actual:number;gap:number}[];
 };
 const text=(value:unknown)=>value==null?"—":String(value).replaceAll("_"," ");
 const pct=(value:number|null)=>value===null?"—":value.toFixed(1)+"%";
@@ -114,6 +117,9 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
   let attendanceBreakdown:PieSlice[]|undefined;
   let submissionBreakdown:PieSlice[]|undefined;
   let subjectAttendanceChart:{subject:string;attendance:number;present:number;absent:number;late:number}[]|undefined;
+  let staffSessionBreakdown:PieSlice[]|undefined;
+  let staffTopicBreakdown:PieSlice[]|undefined;
+  let staffSyllabusCompare:{label:string;target:number;actual:number;gap:number}[]|undefined;
 
   // Student-specific assignments & late submissions across assigned_on, due_on, or submission timestamp in period
   const studentWorkItems=student?(() => {
@@ -294,20 +300,206 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     if(findings.length)add("AI findings",["Generated","Summary","Recommendations"],findings);
   }
   if(teacher){
-    add("Teaching assignments",["Class and batch","Subject","Active"],scoped.assignments.map(r=>[rowName(data,"batches",r.batch_id),rowName(data,"subjects",r.subject_id),r.active?"Yes":"No"]));
+    const targetRows=list(data,"syllabus_targets");
+    const asOfDate=filters.to??today;
     const scheduled=scoped.scheduled.filter(r=>r.status!=="cancelled");
+    const cancelledCount=scoped.scheduled.length-scheduled.length;
+    const rescheduledCount=scoped.scheduled.filter(r=>r.status==="rescheduled").length;
     const unrecorded=scheduled.filter(s=>showDate(s.starts_at)<=today&&!scoped.sessions.some(r=>r.timetable_id===s.id));
-    metrics=[["Scheduled sessions",String(scheduled.length)],["Completed sessions",String(scoped.sessions.length)],["Cancelled sessions",String(scoped.scheduled.length-scheduled.length)],["Rescheduled sessions",String(scoped.scheduled.filter(r=>r.status==="rescheduled").length)],["Planned teaching hours",(scheduled.reduce((sum,r)=>sum+(+new Date(String(r.ends_at))- +new Date(String(r.starts_at))),0)/3600000).toFixed(1)],["Actual teaching hours",(scoped.sessions.reduce((sum,r)=>sum+Number(r.duration_minutes),0)/60).toFixed(1)],["Syllabus progress",pct(syllabusProgress(data,scoped.progress,scoped.assignments))],["Pending session records",String(unrecorded.length)],["Assignments",String(scoped.work.length)],["Assessments",String(scoped.assessments.length)]];
-    const completed=scoped.progress.filter(row=>row.status==="completed"&&row.completed_on&&row.target_on);
-    metrics.push(["Met topic deadlines",String(completed.filter(row=>String(row.completed_on)<=String(row.target_on)).length)],
-       ["Completed after target",String(completed.filter(row=>String(row.completed_on)>String(row.target_on)).length)],
-       ["Tracked topics pending",String(scoped.progress.filter(row=>Number(row.completion)<100).length)]);
-    add("Teaching sessions",["Date","Subject","Minutes","Notes"],scoped.sessions.map(row=>[text(row.date),subject(row),text(row.duration_minutes),text(row.notes)]));
+    const lessonsShortfall=Math.max(0,scheduled.length-scoped.sessions.length);
+    const plannedHours=scheduled.reduce((sum,r)=>sum+(+new Date(String(r.ends_at))- +new Date(String(r.starts_at))),0)/3600000;
+    const actualHours=scoped.sessions.reduce((sum,r)=>sum+Number(r.duration_minutes),0)/60;
+    const hoursDiff=Math.round((actualHours-plannedHours)*10)/10;
+
+    // Per-assignment target vs actual syllabus coverage & topic breakdown
+    const assignmentTargetStats=scoped.assignments.map(asgn=>{
+      const batchObj=list(data,"batches").find(b=>b.id===asgn.batch_id);
+      const subName=rowName(data,"subjects",asgn.subject_id);
+      const batchName=rowName(data,"batches",asgn.batch_id);
+      const latestTarget=targetRows
+        .filter(r=>r.staff_assignment_id===asgn.id&&String(r.target_on)<=asOfDate)
+        .sort((a,b)=>String(b.target_on).localeCompare(String(a.target_on)))[0];
+      const targetPct=latestTarget?Number(latestTarget.target_completion):null;
+      const asgnProg=scoped.progress.filter(p=>p.staff_assignment_id===asgn.id);
+      const actualPct=syllabusProgress(data,asgnProg,[asgn]);
+      const gap=targetPct!==null&&actualPct!==null?Math.round((actualPct-targetPct)*10)/10:null;
+
+      // Expected topics for this assignment's syllabus
+      const expectedTopicIds=new Set<string>();
+      for(const syl of list(data,"syllabi").filter(s=>s.class_id===batchObj?.class_id&&s.academic_year_id===batchObj?.academic_year_id&&s.subject_id===asgn.subject_id)){
+        for(const ch of list(data,"chapters").filter(c=>c.syllabus_id===syl.id)){
+          for(const tp of list(data,"topics").filter(t=>t.chapter_id===ch.id))expectedTopicIds.add(tp.id);
+        }
+      }
+      for(const p of asgnProg)expectedTopicIds.add(String(p.topic_id));
+      const completedTopicCount=asgnProg.filter(p=>!p.subtopic_id&&(p.status==="completed"||Number(p.completion)>=100)).length;
+      const behindTopicCount=asgnProg.filter(p=>p.target_on&&String(p.target_on)<today&&Number(p.completion)<100).length;
+      return {asgn,subName,batchName,targetPct,actualPct,gap,expectedTotal:expectedTopicIds.size,completedTopicCount,behindTopicCount};
+    });
+
+    const overallTarget=average(assignmentTargetStats.flatMap(s=>s.targetPct!==null?[s.targetPct]:[]));
+    const overallActual=syllabusProgress(data,scoped.progress,scoped.assignments);
+    const overallGap=overallTarget!==null&&overallActual!==null?Math.round((overallActual-overallTarget)*10)/10:null;
+
+    staffSyllabusCompare=assignmentTargetStats.filter(s=>s.targetPct!==null||s.actualPct!==null).map(s=>({
+      label:`${s.subName} (${s.batchName})`,
+      target:s.targetPct??0,
+      actual:s.actualPct??0,
+      gap:s.gap??0,
+    }));
+
+    const completedProgress=scoped.progress.filter(row=>row.status==="completed"||Number(row.completion)>=100);
+    const completedWithTargets=scoped.progress.filter(row=>row.status==="completed"&&row.completed_on&&row.target_on);
+    const delayedProgress=scoped.progress.filter(row=>row.status==="delayed"||(row.target_on&&String(row.target_on)<today&&Number(row.completion)<100));
+    const delayedSet=new Set(delayedProgress.map(r=>r.id));
+    const revisionProgress=scoped.progress.filter(row=>row.status==="revision_required"&&!delayedSet.has(row.id));
+    const inProgList=scoped.progress.filter(row=>row.status==="in_progress"&&Number(row.completion)<100&&!delayedSet.has(row.id));
+    const notStartedList=scoped.progress.filter(row=>row.status==="not_started"&&!delayedSet.has(row.id));
+
+    staffSessionBreakdown=[
+      {name:"Completed",value:scoped.sessions.length,color:"#10b981"},
+      {name:"Pending record",value:unrecorded.length,color:"#f59e0b"},
+      {name:"Rescheduled",value:rescheduledCount,color:"#6366f1"},
+      {name:"Cancelled",value:cancelledCount,color:"#ef4444"},
+    ].filter(x=>x.value>0);
+
+    staffTopicBreakdown=[
+      {name:"Completed",value:completedProgress.length,color:"#10b981"},
+      {name:"In progress",value:inProgList.length,color:"#6366f1"},
+      {name:"Behind target",value:delayedProgress.length,color:"#ef4444"},
+      {name:"Revision required",value:revisionProgress.length,color:"#f59e0b"},
+      {name:"Not started",value:notStartedList.length,color:"#94a3b8"},
+    ].filter(x=>x.value>0);
+
+    const finalizedTeacherScores=scoreRows.filter(row=>row.draft!==true&&row.status==="evaluated"&&row.marks!=null);
+    const teacherScoreAvg=average(marks(data,finalizedTeacherScores));
+    const observationsCount=list(data,"student_observations").filter(o=>sessions.has(String(o.session_id))).length;
+    const attentiveCount=scoped.records.filter(r=>r.attentive===true).length;
+    const attentivePct=percent(attentiveCount,scoped.records.length);
+
+    add("Staff details",["Staff member","Email","Subjects handled","Qualifications","Experience","Status"],[[
+      String(teacher.name),
+      text(teacher.email),
+      text(teacher.handled_subjects),
+      text(teacher.qualifications),
+      teacher.experience_years!=null?`${teacher.experience_years} yrs`:"—",
+      text(teacher.employment_status),
+    ]]);
+
+    metrics=[
+      ["Scheduled sessions",String(scheduled.length)],
+      ["Completed sessions",String(scoped.sessions.length)],
+      ["Lessons less (uncompleted)",String(lessonsShortfall)],
+      ["Pending session records",String(unrecorded.length)],
+      ["Planned teaching hours",plannedHours.toFixed(1)],
+      ["Actual teaching hours",actualHours.toFixed(1)],
+      ["Hours variance",`${hoursDiff>=0?"+":""}${hoursDiff.toFixed(1)} hrs`],
+      ["Target syllabus",pct(overallTarget)],
+      ["Syllabus progress",pct(overallActual)],
+      ["Syllabus gap",overallGap===null?"—":`${overallGap>=0?"+":""}${overallGap.toFixed(1)}%`],
+      ["Topics completed",String(completedProgress.length)],
+      ["Topics behind target",String(delayedProgress.length)],
+      ["Tracked topics pending",String(scoped.progress.filter(row=>Number(row.completion)<100).length)],
+      ["Met topic deadlines",String(completedWithTargets.filter(row=>String(row.completed_on)<=String(row.target_on)).length)],
+      ["Completed after target",String(completedWithTargets.filter(row=>String(row.completed_on)>String(row.target_on)).length)],
+      ["Student attendance (classes)",pct(attendanceTotals.rate)],
+      ["Student attentiveness",pct(attentivePct)],
+      ["Student score avg",pct(teacherScoreAvg)],
+      ["Assignments",String(scoped.work.length)],
+      ["Assessments",String(scoped.assessments.length)],
+      ["Observations logged",String(observationsCount)],
+      ["Cancelled / Rescheduled",`${cancelledCount} / ${rescheduledCount}`],
+    ];
+
+    add(
+      "Syllabus target vs actual",
+      ["Class & batch","Subject","Target %","Actual covered %","Gap / Variance","Topics completed","Behind target"],
+      assignmentTargetStats.map(s=>[
+        s.batchName,
+        s.subName,
+        pct(s.targetPct),
+        pct(s.actualPct),
+        s.gap===null?"—":(s.gap<0?`${s.gap.toFixed(1)}% behind`:s.gap>0?`+${s.gap.toFixed(1)}% ahead`:"On target"),
+        `${s.completedTopicCount} / ${s.expectedTotal}`,
+        String(s.behindTopicCount),
+      ])
+    );
+
+    add("Teaching assignments",["Class and batch","Subject","Active"],scoped.assignments.map(r=>[rowName(data,"batches",r.batch_id),rowName(data,"subjects",r.subject_id),r.active?"Yes":"No"]));
+
+    // Enriched teaching sessions with actual covered chapters, topics & subtopics + attendance
+    const attBySession=Map.groupBy(scoped.records,r=>String(r.session_id));
+    add(
+      "Teaching sessions",
+      ["Date","Subject","Class & batch","Minutes","Chapters / Topics / Subtopics covered","Class attendance","Notes"],
+      scoped.sessions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(row=>{
+        const asgn=allAssignmentsMap.get(String(row.staff_assignment_id));
+        const sessSubs=sessionSubtopicsList.filter(ss=>ss.session_id===row.id);
+        const sessTops=sessionTopicsList.filter(st=>st.session_id===row.id);
+        const coveredText=sessSubs.length
+          ? sessSubs.map(ss=>{
+              const st=subtopicsMap.get(String(ss.subtopic_id));
+              const t=st?topicsMap.get(String(st.topic_id)):undefined;
+              const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+              return [ch?.name,t?.name,st?.name].filter(Boolean).join(" › ");
+            }).join("; ")
+          : sessTops.map(st=>{
+              const t=topicsMap.get(String(st.topic_id));
+              const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+              return [ch?.name,t?.name].filter(Boolean).join(" › ");
+            }).join("; ");
+        const recs=attBySession.get(row.id)??[];
+        const presentInSess=recs.filter(r=>r.status==="present"||r.status==="late").length;
+        return [
+          showDate(row.date),
+          subject(row),
+          rowName(data,"batches",asgn?.batch_id),
+          text(row.duration_minutes),
+          coveredText||"—",
+          recs.length?`${presentInSess} / ${recs.length}`:"—",
+          text(row.notes),
+        ];
+      })
+    );
+
+    const completedTimetableIds=new Set(scoped.sessions.map(s=>String(s.timetable_id)).filter(Boolean));
+    if(scoped.scheduled.length){
+      add(
+        "Timetable schedule & pending sessions",
+        ["Date","Title","Subject & batch","Status"],
+        scoped.scheduled.slice().sort((a,b)=>String(b.starts_at).localeCompare(String(a.starts_at))).map(s=>{
+          const isCompleted=completedTimetableIds.has(s.id);
+          const isPending=s.status!=="cancelled"&&!isCompleted&&showDate(s.starts_at)<=today;
+          const statusLabel=s.status==="cancelled"?"Cancelled":isCompleted?"Completed":isPending?"Pending record":text(s.status);
+          return [showDate(s.starts_at),text(s.title),rowName(data,"staff_assignments",s.staff_assignment_id),statusLabel];
+        })
+      );
+    }
+
+    if(scoped.work.length){
+      const subsByWork=Map.groupBy(scoped.submissions,s=>String(s.assignment_id));
+      add(
+        "Assignments given by teacher",
+        ["Assigned / Due","Subject","Class & batch","Assignment","Type","Submitted","Late submissions"],
+        scoped.work.slice().sort((a,b)=>String(b.due_on??b.assigned_on).localeCompare(String(a.due_on??a.assigned_on))).map(w=>{
+          const meta=parseAssignmentDetails(w);
+          const asgn=allAssignmentsMap.get(String(w.staff_assignment_id));
+          const subs=subsByWork.get(w.id)??[];
+          const handedIn=subs.filter(s=>["submitted","late","under_review","evaluated"].includes(String(s.status))).length;
+          const lateCount=subs.filter(s=>s.status==="late").length;
+          return [`${showDate(w.assigned_on)} → ${showDate(w.due_on)}`,rowName(data,"subjects",meta.subjectId||asgn?.subject_id),rowName(data,"batches",meta.batchId||asgn?.batch_id),text(w.title),meta.kind,`${handedIn} / ${subs.length}`,String(lateCount)];
+        })
+      );
+    }
+
     const teacherAssessments = scoped.assessments.slice().sort((a,b)=>String(b.assessment_on).localeCompare(String(a.assessment_on)));
     if(teacherAssessments.length){
-      add("Assessments given by teacher",["Date","Assessment type","Title","Subject","Class and batch","Max marks","Pass marks"],teacherAssessments.map(a=>{
+      const scoresByAssm=Map.groupBy(scoreRows,r=>String(r.assessment_id));
+      add("Assessments given by teacher",["Date","Assessment type","Title","Subject","Class and batch","Max / Pass marks","Avg score / Evaluated"],teacherAssessments.map(a=>{
         const asgn = scoped.assignments.find(r=>r.id===a.staff_assignment_id);
-        return [showDate(a.assessment_on),text(a.assessment_type),text(a.title),rowName(data,"subjects",asgn?.subject_id),rowName(data,"batches",asgn?.batch_id),String(a.max_marks??"—"),String(a.pass_marks??"—")];
+        const aScores=(scoresByAssm.get(a.id)??[]).filter(r=>r.draft!==true&&r.status==="evaluated");
+        const aAvg=average(marks(data,aScores));
+        return [showDate(a.assessment_on),text(a.assessment_type),text(a.title),rowName(data,"subjects",asgn?.subject_id),rowName(data,"batches",asgn?.batch_id),`${a.max_marks??"—"} / ${a.pass_marks??"—"}`,aScores.length?`${pct(aAvg)} (${aScores.length} eval)`:"Awaiting marks"];
       }));
     }
   }
@@ -359,7 +551,12 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
       return [text(work?.title),showDate(work?.due_on),rowName(data,"students",r.student_id),text(r.status),text(r.marks)];
     }));
   }
-  if(included("staff","syllabus"))add("Teaching progress",["Topic","Teaching assignment","Target","Actual completion","Progress","Status"],scoped.progress.map(r=>[rowName(data,r.subtopic_id?"subtopics":"topics",r.subtopic_id??r.topic_id),rowName(data,"staff_assignments",r.staff_assignment_id),showDate(r.target_on),showDate(r.completed_on),text(r.completion)+"%",text(r.status)]));
+  if(included("staff","syllabus"))add("Teaching progress",["Chapter","Topic / Subtopic","Teaching assignment","Target","Actual completion","Progress","Status"],scoped.progress.map(r=>{
+    const t=topicsMap.get(String(r.topic_id));
+    const ch=t?chaptersMap.get(String(t.chapter_id)):undefined;
+    const itemName=r.subtopic_id?`${t?String(t.name)+" › ":""}${rowName(data,"subtopics",r.subtopic_id)}`:rowName(data,"topics",r.topic_id);
+    return [ch?String(ch.name):"—",itemName,rowName(data,"staff_assignments",r.staff_assignment_id),showDate(r.target_on),showDate(r.completed_on),text(r.completion)+"%",text(r.status)];
+  }));
   if(type==="analysis")add("Saved analyses",["Generated","Scope","Findings"],list(data,"ai_analysis_results").filter(row=>inRange(row.created_at,filters.from,filters.to)).flatMap(row=>{
     const result=row.result as {findings?:{student_id?:string;summary?:string;recommendations?:string[]}[]}|undefined;
     return (result?.findings??[]).map(item=>[showDate(row.created_at),rowName(data,"students",item.student_id),[item.summary,...(item.recommendations??[])].join("\n")]);
@@ -367,5 +564,5 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
   if(type==="communication")add("Campaigns",["Campaign","Created","Status","Scheduled"],list(data,"communication_campaigns").filter(row=>inRange(row.created_at,filters.from,filters.to)).map(row=>[text(row.title),showDate(row.created_at),text(row.status),showDate(row.next_run_at)]));
   if(type==="communication")add("Delivery outcomes",["Date","Channel","Status","Attempts"],list(data,"communication_delivery_logs").filter(row=>inRange(row.occurrence,filters.from,filters.to)).map(row=>[showDate(row.occurrence),text(row.channel),text(row.status),text(row.attempts)]));
   const trendData=student?{...data,attendance_records:attendanceRows,assessment_scores:scoreRows,assignment_submissions:submissionRows}:data;
-  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today),subjectScores,attendanceBreakdown,submissionBreakdown,subjectAttendanceChart};
+  return {institution:String(settings?.institution_name??list(data,"institutions")[0]?.name??"Study Case Manager"),title:template?String(template.name):(reportTypes[type]??"Academic")+" report",signature:template?.signature_label?String(template.signature_label):undefined,person:student?String(student.name):teacher?String(teacher.name):undefined,period:(filters.from??"Earliest record")+" to "+(filters.to??"Latest record"),generated:today,academicYear:String(academicYear),metrics,sections,trend:byPeriod(trendData,scopedFilters,today),subjectScores,attendanceBreakdown,submissionBreakdown,subjectAttendanceChart,staffSessionBreakdown,staffTopicBreakdown,staffSyllabusCompare};
 }

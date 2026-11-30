@@ -136,4 +136,55 @@ describe("workspace integrity",()=>{
     ]);
     expect(result.subjectAttendanceChart?.length).toBeGreaterThan(0);
   });
+  it("builds an individual staff report with lessons less, syllabus target vs actual gap, covered topics, and breakdowns",()=>{
+    const data=demoData("2026-11-30");
+    const teacher=data.staff[0];
+    const asgn=data.staff_assignments.find(a=>a.staff_id===teacher.id)!;
+    const chapter=data.chapters.find(c=>data.syllabi.some(sy=>sy.id===c.syllabus_id&&sy.subject_id===asgn.subject_id))!;
+    const topic=data.topics.find(t=>t.chapter_id===chapter.id)!;
+    const subtopic=data.subtopics.find(st=>st.topic_id===topic.id)!;
+    const staffData={
+      ...data,
+      staff_assignments:[asgn],
+      timetable_entries:[
+        {id:"tt-done",staff_assignment_id:asgn.id,title:"Lecture 1",starts_at:"2026-11-28T09:00:00+05:30",ends_at:"2026-11-28T10:00:00+05:30",status:"scheduled"},
+        {id:"tt-miss",staff_assignment_id:asgn.id,title:"Lecture 2",starts_at:"2026-11-29T09:00:00+05:30",ends_at:"2026-11-29T10:00:00+05:30",status:"scheduled"},
+      ],
+      class_sessions:[
+        {id:"cs-done",timetable_id:"tt-done",staff_assignment_id:asgn.id,date:"2026-11-28",duration_minutes:45,status:"completed",notes:"Covered intro"},
+      ],
+      session_topics:[{id:"st-done",session_id:"cs-done",topic_id:topic.id,revision:false}],
+      session_subtopics:[{id:"sst-done",session_id:"cs-done",subtopic_id:subtopic.id,revision:false}],
+      syllabus_targets:[{id:"tgt-1",staff_assignment_id:asgn.id,target_on:"2026-11-30",target_completion:80}],
+      topic_progress:[{id:"tp-1",staff_assignment_id:asgn.id,topic_id:topic.id,completion:50,target_on:"2026-11-27",status:"delayed"}],
+    };
+    const result=makeReport(staffData,{type:"staff",personId:teacher.id,from:"2026-11-01",to:"2026-11-30"});
+    const metricsMap=new Map(result.metrics);
+    expect(result.person).toBe(teacher.name);
+    expect(metricsMap.get("Scheduled sessions")).toBe("2");
+    expect(metricsMap.get("Completed sessions")).toBe("1");
+    expect(metricsMap.get("Lessons less (uncompleted)")).toBe("1");
+    expect(metricsMap.get("Pending session records")).toBe("1");
+    expect(metricsMap.get("Target syllabus")).toBe("80.0%");
+    expect(metricsMap.get("Syllabus progress")).toBe("50.0%");
+    expect(metricsMap.get("Syllabus gap")).toBe("-30.0%");
+    expect(metricsMap.get("Topics behind target")).toBe("1");
+
+    const targetSection=result.sections.find(s=>s.title==="Syllabus target vs actual");
+    expect(targetSection?.rows[0]).toContain("80.0%");
+    expect(targetSection?.rows[0]).toContain("50.0%");
+    expect(targetSection?.rows[0]).toContain("-30.0% behind");
+
+    const sessionsSection=result.sections.find(s=>s.title==="Teaching sessions");
+    expect(sessionsSection?.rows[0]?.[4]).toContain(String(subtopic.name));
+
+    expect(result.staffSessionBreakdown).toEqual([
+      {name:"Completed",value:1,color:"#10b981"},
+      {name:"Pending record",value:1,color:"#f59e0b"},
+    ]);
+    expect(result.staffTopicBreakdown).toEqual([
+      {name:"Behind target",value:1,color:"#ef4444"},
+    ]);
+    expect(result.staffSyllabusCompare?.[0]).toMatchObject({target:80,actual:50,gap:-30});
+  });
 });

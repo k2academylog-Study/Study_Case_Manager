@@ -22,7 +22,7 @@ import { Shell } from "./shell";
 import { Empty, Notice, PageHeading } from "./ui";
 const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), { ssr: false, loading: () => <div className="skeleton" aria-label="Loading calendar" /> });
 
-type Query = { create?: string; student?: string; campaign?: string; report?: string; recipient?: string };
+type Query = { create?: string; student?: string; staff?: string; campaign?: string; report?: string; recipient?: string };
 export function Workspace({ role, route, demo = false, source, name, institution, online = false, query, staffId }: { role: Role; route: string; demo?: boolean; source: Data; name: string; institution: string; online?: boolean; query: Query; staffId?: string | null }) {
   const base = (demo ? "/demo" : "") + "/" + role;
   const router = useRouter();
@@ -114,6 +114,7 @@ export function Workspace({ role, route, demo = false, source, name, institution
         demo={demo}
         analytics={second}
         initialStudentId={second === "students" ? query.student : undefined}
+        initialStaffId={second === "staff" ? (query.staff ?? query.recipient) : undefined}
         renderStudentReport={
           second === "students"
             ? (studentId: string) => (
@@ -123,6 +124,21 @@ export function Workspace({ role, route, demo = false, source, name, institution
                   demo={demo}
                   type="student"
                   personId={studentId}
+                  defaultPeriod="month"
+                  embeddedAnalytics
+                />
+              )
+            : undefined
+        }
+        renderStaffReport={
+          second === "staff"
+            ? (targetStaffId: string) => (
+                <ReportPage
+                  data={data}
+                  base={base}
+                  demo={demo}
+                  type="staff"
+                  personId={targetStaffId}
                   defaultPeriod="month"
                   embeddedAnalytics
                 />
