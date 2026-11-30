@@ -262,21 +262,23 @@ export async function POST(request: Request) {
 
     // Include Student Stress Level in Student Academic PDF ONLY if explicitly authorised for Admin!
     if (type === "student" && personId) {
-      const { data: stressRows } = await user.client.rpc("read_shared_student_stress", { p_student_id: personId });
-      const sharedStress = (stressRows as { has_shared_stress?: boolean; stress_level?: number; assessment_date?: string; guidance_summary?: string }[] | null)?.[0];
-      if (sharedStress?.has_shared_stress && sharedStress.stress_level != null) {
-        const desc = stressDescriptor(sharedStress.stress_level);
-        report.sections.push({
-          title: "Student Stress Level (Authorised)",
-          headers: ["Stress level", "Description", "Assessment date", "Authorised guidance"],
-          rows: [[
-            `Level ${sharedStress.stress_level}`,
-            desc?.label ?? "—",
-            String(sharedStress.assessment_date ?? "—"),
-            sharedStress.guidance_summary ? String(sharedStress.guidance_summary) : "—",
-          ]],
-        });
-      }
+      try {
+        const { data: stressRows } = await user.client.rpc("read_shared_student_stress", { p_student_id: personId });
+        const sharedStress = (stressRows as { has_shared_stress?: boolean; stress_level?: number; assessment_date?: string; guidance_summary?: string }[] | null)?.[0];
+        if (sharedStress?.has_shared_stress && sharedStress.stress_level != null) {
+          const desc = stressDescriptor(sharedStress.stress_level);
+          report.sections.push({
+            title: "Student Stress Level (Authorised)",
+            headers: ["Stress level", "Description", "Assessment date", "Authorised guidance"],
+            rows: [[
+              `Level ${sharedStress.stress_level}`,
+              desc?.label ?? "—",
+              String(sharedStress.assessment_date ?? "—"),
+              sharedStress.guidance_summary ? String(sharedStress.guidance_summary) : "—",
+            ]],
+          });
+        }
+      } catch {}
     }
 
     const logo = data.institution_settings?.[0]?.logo_path;

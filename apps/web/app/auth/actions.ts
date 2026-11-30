@@ -34,12 +34,14 @@ export async function signIn(role: "admin" | "staff", _state: Result, data: Form
   let dbMustChangePassword = false;
 
   if (user?.id) {
-    const { data: profileRow } = await service
-      .from("profiles")
-      .select("must_change_password")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    dbMustChangePassword = Boolean((profileRow as { must_change_password?: boolean } | null)?.must_change_password);
+    try {
+      const { data: profileRow } = await service
+        .from("profiles")
+        .select("must_change_password")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      dbMustChangePassword = Boolean((profileRow as { must_change_password?: boolean } | null)?.must_change_password);
+    } catch {}
 
     if (actorRole === "psychologist" && institutionId) {
       const { data: psychProfile } = await service
@@ -99,10 +101,12 @@ export async function setFirstTimePassword(_state: Result, data: FormData): Prom
     return { error: adminUpdateError.message || "This password could not be saved. Try again." };
   }
 
-  await service
-    .from("profiles")
-    .update({ must_change_password: false })
-    .eq("user_id", userData.user.id);
+  try {
+    await service
+      .from("profiles")
+      .update({ must_change_password: false })
+      .eq("user_id", userData.user.id);
+  } catch {}
 
   const jar = await cookies();
   const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");

@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS public.psychologist_scope_assignments (
   FOREIGN KEY (batch_id, institution_id) REFERENCES public.batches(id, institution_id) ON DELETE CASCADE,
   assigned_by uuid REFERENCES auth.users(id),
   assigned_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
   is_active boolean NOT NULL DEFAULT true,
   CHECK (class_id IS NOT NULL OR batch_id IS NOT NULL),
   UNIQUE (institution_id, psychologist_id, class_id, batch_id)
@@ -154,6 +155,7 @@ CREATE TABLE IF NOT EXISTS public.psychologist_student_assignments (
   FOREIGN KEY (student_id, institution_id) REFERENCES public.students(id, institution_id) ON DELETE CASCADE,
   assigned_by uuid REFERENCES auth.users(id),
   assigned_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
   is_active boolean NOT NULL DEFAULT true,
   UNIQUE (institution_id, psychologist_id, student_id)
 );

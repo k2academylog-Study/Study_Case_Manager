@@ -138,13 +138,21 @@ export const actor = cache(async () => {
       const service = serviceDb();
       const { data: profile } = await service
         .from("profiles")
-        .select("institution_id, staff_id, display_name, active, must_change_password, user_roles(role), staff(active)")
+        .select("institution_id, staff_id, display_name, active, user_roles(role), staff(active)")
         .eq("user_id", userId)
         .eq("active", true)
         .maybeSingle();
 
       if (profile) {
-        dbMustChange = Boolean((profile as { must_change_password?: boolean }).must_change_password);
+        try {
+          const { data: pwdFlag } = await service
+            .from("profiles")
+            .select("must_change_password")
+            .eq("user_id", userId)
+            .maybeSingle();
+          dbMustChange = Boolean((pwdFlag as { must_change_password?: boolean } | null)?.must_change_password);
+        } catch {}
+
         if (!membership) {
           const roles = Array.isArray(profile.user_roles) ? profile.user_roles : [profile.user_roles];
           const role = roles?.[0]?.role as ActorRole | undefined;

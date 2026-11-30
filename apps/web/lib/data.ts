@@ -67,9 +67,9 @@ const records = [
 
 const usages: Record<string, string[]> = {
   students: ["students", "student_enrollments"],
-  staff: ["staff", "psychologist_profiles", "psychologist_scope_assignments", "psychologist_student_assignments", "profiles"],
+  staff: ["staff"],
   psychologists: ["students", "staff", "psychologist_profiles", "psychologist_scope_assignments", "psychologist_student_assignments", "profiles"],
-  "staff-permissions": ["staff_permissions", "role_permissions"],
+  "staff-permissions": ["role_permissions"],
   "guidance-reports": ["students", "student_enrollments"],
   "class-sessions": [
     "students",
@@ -215,12 +215,23 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     ...(root === "dashboard" && user.role === "admin" ? ["communication_campaigns", "ai_analysis_results"] : []),
   ]);
 
-  if (user.role === "admin" && (root === "staff" || root === "psychologists")) {
+  if (user.role === "admin" && root === "psychologists") {
     tables.add("psychologist_profiles");
     tables.add("psychologist_scope_assignments");
     tables.add("psychologist_student_assignments");
     tables.add("profiles");
   }
+
+  const optionalTables = new Set([
+    "psychologist_profiles",
+    "psychologist_scope_assignments",
+    "psychologist_student_assignments",
+    "profiles",
+  ]);
+  const noCreatedAtTables = new Set([
+    "psychologist_scope_assignments",
+    "psychologist_student_assignments",
+  ]);
 
   const exact = modules[route] ?? modules[root];
   if (exact) tables.add(exact.table);
@@ -228,14 +239,13 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   const limited: string[] = [];
   const result = await Promise.all(
     [...tables].map(async table => {
-      if (table === "staff_permissions") return ["role_permissions", [] as Item[]] as const;
       const rows: Item[] = [];
       const privateProfile = user.role === "admin" && table === "students" && root === "students";
       const columns =
         table === "students"
           ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
           : table === "profiles"
-          ? "id,institution_id,staff_id,display_name,active,must_change_password,created_at"
+          ? "id,institution_id,staff_id,display_name,active,created_at"
           : "*";
       const recent =
         table === "ai_analysis_results" && root === "dashboard"
@@ -255,7 +265,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
             : range?.parent && (options.from || options.to)
             ? "," + range.parent + "!inner(" + range.field + ")"
             : "";
-        let query = user.client.from(table).select(columns + join).order("created_at", { ascending: false }).order("id");
+        let query = user.client.from(table).select(columns + join);
+        query = noCreatedAtTables.has(table)
+          ? query.order("id")
+          : query.order("created_at", { ascending: false }).order("id");
         if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
         if (studentId && table === "students") query = query.eq("id", studentId);
         if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
@@ -268,6 +281,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
           ? await user.client.rpc("read_student_profiles", { p_offset: start, p_limit: requested, p_id: studentId ?? null })
           : await query.range(start, start + requested - 1);
         if (error) {
+          if (optionalTables.has(table)) {
+            console.warn("Optional table query skipped:", table, error.message);
+            break;
+          }
           console.error("loadData error on table:", table, "error:", error);
           throw new Error("Academic records could not be loaded: " + error.message);
         }
