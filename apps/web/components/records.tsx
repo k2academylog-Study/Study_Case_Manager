@@ -9,6 +9,7 @@ import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
+import { StaffSubNav } from "./psychologist-admin";
 import { Button } from "./ui/button";
 import { StudentPromotionModal } from "./student-promotion";
 
@@ -597,6 +598,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":"Add record"}</button>)}
     </PageHeading>
     {syllabusTabs&&<div className="section-tabs">{["curricula","chapters","topics","subtopics","syllabus-targets"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
+    {base.endsWith("/admin")&&(module==="staff"||module==="staff-permissions")&&<StaffSubNav base={base} active={module==="staff"?"staff":"permissions"}/>}
     {module==="settings"&&<div className="section-tabs">{["academic-years","academic-terms","class-subjects","teaching-assignments","staff-permissions","report-templates"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
     {notice.error&&<Notice type="error">{notice.error}</Notice>}{notice.success&&<Notice type="success">{notice.success}</Notice>}
     {(states.length>1||spec.columns.includes("batch_id"))&&<div className="filter-bar">

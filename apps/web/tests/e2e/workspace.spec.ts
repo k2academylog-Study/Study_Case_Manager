@@ -75,3 +75,29 @@ test("staff edits scores and rejects marks above the maximum",async({page})=>{
   await dialog.getByRole("button",{name:"Submit final marks"}).click();
   await expect(dialog).not.toBeVisible();
 });
+
+test("admin manages psychologists and psychologist completes assessment flow in demo",async({page})=>{
+  const errors:string[]=[];
+  page.on("pageerror",error=>errors.push(error.message));
+
+  await page.goto("/demo/admin/psychologists");
+  await expect(page.getByRole("heading",{name:"Psychologist Management"})).toBeVisible();
+  await page.getByRole("button",{name:"Add Psychologist"}).click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByRole("heading",{name:"Add Psychologist"})).toBeVisible();
+  await dialog.getByLabel("Cancel").or(dialog.getByRole("button",{name:"Cancel"})).click();
+
+  await page.goto("/demo/staff/psychology/dashboard");
+  await expect(page.getByText("Confidentiality by default")).toBeVisible();
+  await page.goto("/demo/staff/psychology/assessment");
+  await expect(page.getByText("Section 1 of 8")).toBeVisible();
+  await expect(page.getByText("Section 8 of 8")).toBeVisible();
+  await expect(page.getByText("0 / 250 words").first()).toBeVisible();
+
+  await page.goto("/demo/staff/psychology/stress");
+  await expect(page.getByRole("heading",{name:"Student Stress Level Tracking"})).toBeVisible();
+
+  await page.goto("/demo/admin/guidance-reports");
+  await expect(page.getByRole("heading",{name:"Guidance Reports"})).toBeVisible();
+  expect(errors).toEqual([]);
+});

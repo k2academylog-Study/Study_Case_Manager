@@ -9,6 +9,7 @@ import { makeReport, reportTypes, type PieSlice, type ReportFilters } from "@/li
 import { dateKey, relativeDate, type Filters } from "@/lib/metrics";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordTable, recordValue, StaffInvite, type RunCommand } from "./records";
+import { StudentGuidanceReportTab, StudentStressLevelSection } from "./psychologist-guidance";
 import { Empty, Initials, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
 
@@ -196,6 +197,7 @@ export function ReportPage({
   embedded = false,
   embeddedAnalytics = false,
   defaultPeriod,
+  viewerRole,
 }: {
   data: Data;
   base: string;
@@ -205,12 +207,14 @@ export function ReportPage({
   embedded?: boolean;
   embeddedAnalytics?: boolean;
   defaultPeriod?: Exclude<ReportPeriod, "custom">;
+  viewerRole?: "admin" | "staff";
 }) {
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
 
   const [kind, setKind] = useState(type);
   const [person, setPerson] = useState(personId ?? "");
+  const [studentViewTab, setStudentViewTab] = useState<"academic" | "guidance">("academic");
   const [periodMode, setPeriodMode] = useState<ReportPeriod>(initialMode);
   const [selectedDay, setSelectedDay] = useState(today);
   const [weekEnd, setWeekEnd] = useState(today);
@@ -475,6 +479,35 @@ export function ReportPage({
             </div>
           )}
 
+          {/* Student Report Sub-tabs (Academic Report vs Guidance Reports & Stress Level) */}
+          {isStudentView && (
+            <div className="section-tabs no-print" style={{ marginBottom: 14 }}>
+              <button
+                type="button"
+                className={studentViewTab === "academic" ? "selected" : ""}
+                onClick={() => setStudentViewTab("academic")}
+              >
+                Academic Report
+              </button>
+              <button
+                type="button"
+                className={studentViewTab === "guidance" ? "selected" : ""}
+                onClick={() => setStudentViewTab("guidance")}
+              >
+                Guidance Reports &amp; Stress Level
+              </button>
+            </div>
+          )}
+
+          {isStudentView && studentViewTab === "guidance" ? (
+            <StudentGuidanceReportTab
+              data={data}
+              studentId={person}
+              demo={demo}
+              viewerRole={viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff")}
+            />
+          ) : (
+            <>
           {/* Student Hero Cards + Secondary Strip OR Generic KPIs */}
           {isStudentView ? (
             <>
@@ -849,6 +882,13 @@ export function ReportPage({
               );
             })}
           </div>
+          {isStudentView && (
+            <div style={{ marginTop: 14 }}>
+              <StudentStressLevelSection data={data} studentId={person} />
+            </div>
+          )}
+            </>
+          )}
           <p className="print-only">Authorized signature __________________________ · Generated {report.generated}</p>
         </section>
       ) : (
@@ -895,15 +935,23 @@ export function PersonPage({ module, entry, data, base, demo, run }: { module: "
         <Link className="button button-primary" href={base + "/reports/" + module + "/" + entry.id}><Download size={16} /> Full report</Link>
         <button type="button" className="button button-secondary" style={{ color: "#dc2626", borderColor: "#fecaca" }} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete {student ? "student" : "staff member"}</button>
       </PageHeading>
-      <div className="section-tabs">{["Profile", student ? "Academic history" : "Teaching activity"].map(value => <button className={tab === value ? "selected" : ""} key={value} onClick={() => setTab(value)}>{value}</button>)}</div>
+      <div className="section-tabs">
+        {["Profile", student ? "Academic history" : "Teaching activity", ...(student ? ["Guidance Reports"] : [])].map(value => (
+          <button className={tab === value ? "selected" : ""} key={value} onClick={() => setTab(value)}>
+            {value}
+          </button>
+        ))}
+      </div>
       {tab === "Profile" ? (
         <section className="panel padded-panel">
           <div className="panel-head"><div className="person-cell"><Initials name={String(entry.name)} /><h2>{student ? "Student details" : "Staff details"}</h2></div>{!student && <StaffInvite staff={list(data, "staff")} base={base} entry={entry} run={run} />}</div>
           {!demo && <div style={{ marginBottom: 13 }}><RecordFile type={student ? "student" : "staff"} id={entry.id} exists={Boolean(entry.photo_path)} /></div>}
           <dl className="details-grid">{modules[module].fields?.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{recordValue(data, entry, field.key)}</dd></div>)}</dl>
         </section>
+      ) : tab === "Guidance Reports" && student ? (
+        <StudentGuidanceReportTab data={data} studentId={entry.id} demo={demo} viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
       ) : (
-        <ReportPage data={data} base={base} demo={demo} type={student ? "student" : "staff"} personId={entry.id} embedded />
+        <ReportPage data={data} base={base} demo={demo} type={student ? "student" : "staff"} personId={entry.id} embedded viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
       )}
       {confirmDelete && (
         <Modal title={"Delete " + (student ? "student" : "staff member")} close={() => setConfirmDelete(false)}>

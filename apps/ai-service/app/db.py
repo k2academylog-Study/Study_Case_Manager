@@ -65,6 +65,8 @@ def lookup_actor(user: UUID, token: str = "") -> Actor:
         """, (user,)).fetchone()
     if not row:
         raise HTTPException(403, "Institutional membership is unavailable.")
+    if row["role"] == "psychologist":
+        raise HTTPException(403, "AI agents do not access psychologist accounts or confidential counselling workflows.")
     return Actor(user, row["institution_id"], row["role"], row["staff_id"], token)
 
 

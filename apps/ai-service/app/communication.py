@@ -16,7 +16,7 @@ from .model import model_call, COMMUNICATION_DRAFT, COMMUNICATION_INTENT
 from .providers import approved_template
 from .schemas import CampaignAction, DraftContent, DraftIntent, DraftRequest, EditDraft, Filters, TemplateRequest
 from .tools import assessments_with_pending_scores, load_bundle, resolve_filter
-from .workflows import checkpointer
+from .workflows import checkpointer, is_psychology_related_query
 
 
 def normalized_contact(channel, value):
@@ -134,6 +134,8 @@ def snapshot_hash(recipients):
 
 def create_draft(actor: Actor,request: DraftRequest,run_id: UUID,usage: list[int]):
     admin(actor)
+    if is_psychology_related_query(request.command):
+        raise HTTPException(422,"There is no relevant answer.")
     intent=model_call(DraftIntent,COMMUNICATION_INTENT,{"command":request.command,"selected_staff_count":len(request.staff_ids),"has_selected_student":bool(request.student_id)},usage)
     staff_ids,context,guardian=selection(actor,request,intent)
     if len(set(staff_ids))>300 or (intent.personalized and len(set(staff_ids))>20):

@@ -14,6 +14,7 @@ async function forward(request:NextRequest,{params}:{params:Promise<{path:string
   if(method!=="GET"&&![request.nextUrl.origin,new URL(appUrl()).origin].includes(request.headers.get("origin")??""))return fail("Invalid request origin.",403);
   const user=await actor();
   if(!user)return fail("Sign in to continue.",401);
+  if(user.role==="psychologist")return fail("Confidential psychologist accounts do not access AI agent workflows.",403);
   if(user.role!=="admin"&&!path.startsWith("assistant/")&&!path.startsWith("runs/"))return fail("Administrator access is required.",403);
   const quota=method!=="GET"?"agent_write":path==="integrations"&&request.nextUrl.searchParams.get("verify")==="true"?"provider_check":null;
   if(quota&&!await apiAllowed(user.client,quota))return fail("Too many AI requests. Try again shortly.",429);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export type Role = "admin" | "staff";
+export type ActorRole = Role | "psychologist";
 export type Item = { id: string } & Record<string, unknown>;
 export type Data = Record<string, Item[]>;
 export type Field = {

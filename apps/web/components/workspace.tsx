@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Server } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
-import { list, modules, type Data, type Item, type Role } from "@/lib/catalog";
+import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
 import { staffDemo } from "@/lib/demo";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
@@ -19,11 +19,196 @@ import { SubjectsSyllabus } from "./subjects-syllabus";
 import { IntegrationCheck } from "./integration-check";
 import { WorkTopics } from "./work-topics";
 import { Shell } from "./shell";
+import { PsychologistManagement } from "./psychologist-admin";
+import {
+  PsychologistDashboard,
+  PsychologistProfilePage,
+  PsychologistStudentsPage,
+  type PsychCommandRunner,
+} from "./psychologist-portal";
+import { PsychologyAssessmentForm } from "./psychologist-assessment";
+import {
+  AssessmentHistoryPage,
+  FollowupManagementPage,
+  StressLevelTrackingPage,
+} from "./psychologist-tracking";
+import { PsychologistGuidancePage, SharedGuidancePortal } from "./psychologist-guidance";
 import { Empty, Notice, PageHeading } from "./ui";
-const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), { ssr: false, loading: () => <div className="skeleton" aria-label="Loading calendar" /> });
 
-type Query = { create?: string; student?: string; staff?: string; campaign?: string; report?: string; recipient?: string };
-export function Workspace({ role, route, demo = false, source, name, institution, online = false, query, staffId }: { role: Role; route: string; demo?: boolean; source: Data; name: string; institution: string; online?: boolean; query: Query; staffId?: string | null }) {
+const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), {
+  ssr: false,
+  loading: () => <div className="skeleton" aria-label="Loading calendar" />,
+});
+
+type Query = { create?: string; student?: string; staff?: string; campaign?: string; report?: string; recipient?: string; assessment?: string };
+
+function applyPsychDemo(local: Data, command: Record<string, unknown>, psychologistId: string): Data {
+  const op = String(command.operation ?? "");
+  const payload = (command.payload as Record<string, unknown> | undefined) ?? {};
+  const next = { ...local };
+
+  if (op === "save-assessment") {
+    const id = String(payload.id);
+    const prevRows = list(local, "psychology_assessments").filter(r => r.id !== id);
+    const row: Item = {
+      id,
+      psychologist_id: psychologistId,
+      student_id: payload.student_id,
+      academic_year_id: payload.academic_year_id,
+      assessment_date: payload.assessment_date,
+      assessment_month: payload.assessment_month,
+      status: payload.status,
+      overall_monthly_rating: payload.overall_monthly_rating,
+      revision_number: payload.revision_number ?? 1,
+      request_id: payload.request_id,
+      created_at: new Date().toISOString(),
+    };
+    const secs = Array.isArray(payload.sections)
+      ? payload.sections.map((s: Record<string, unknown>) => ({
+          id: crypto.randomUUID(),
+          assessment_id: id,
+          section_key: s.section_key,
+          selected_observations: s.selected_observations,
+          observation_details: s.observation_details,
+          manual_notes: s.manual_notes,
+          is_completed: s.is_completed,
+        }))
+      : [];
+    const ratings = Array.isArray(payload.monthly_ratings)
+      ? payload.monthly_ratings.map((r: Record<string, unknown>) => ({
+          id: crypto.randomUUID(),
+          assessment_id: id,
+          assessment_area: r.assessment_area,
+          rating: r.rating,
+        }))
+      : [];
+    next.psychology_assessments = [row, ...prevRows];
+    next.psychology_assessment_sections = [
+      ...list(local, "psychology_assessment_sections").filter(s => s.assessment_id !== id),
+      ...secs,
+    ];
+    next.psychology_monthly_ratings = [
+      ...list(local, "psychology_monthly_ratings").filter(r => r.assessment_id !== id),
+      ...ratings,
+    ];
+    return next;
+  }
+
+  if (op === "save-stress") {
+    const id = String(payload.id ?? crypto.randomUUID());
+    next.student_stress_assessments = [
+      {
+        id,
+        psychologist_id: psychologistId,
+        student_id: payload.student_id,
+        stress_level: payload.stress_level,
+        assessment_date: payload.assessment_date,
+        observation_source: payload.observation_source,
+        confidential_notes: payload.confidential_notes,
+        next_review_date: payload.next_review_date,
+        created_at: new Date().toISOString(),
+      },
+      ...list(local, "student_stress_assessments"),
+    ];
+    return next;
+  }
+
+  if (op === "save-guidance") {
+    const id = String(payload.id);
+    next.psychology_guidance_reports = [
+      {
+        id,
+        psychologist_id: psychologistId,
+        student_id: payload.student_id,
+        assessment_id: payload.assessment_id,
+        report_title: payload.report_title,
+        report_date: payload.report_date,
+        next_review_date: payload.next_review_date,
+        status: payload.status,
+        shared_stress_level: payload.shared_stress_level,
+        share_stress_level: payload.share_stress_level,
+        share_stress_trend: payload.share_stress_trend,
+        share_with_student: payload.share_with_student,
+        approved_report_content: {
+          selected_sections: payload.selected_sections,
+          selected_observations: payload.selected_observations,
+          guidance_summary: payload.guidance_summary,
+          recommended_academic_support: payload.recommended_academic_support,
+          recommended_emotional_support: payload.recommended_emotional_support,
+          recommended_classroom_adjustments: payload.recommended_classroom_adjustments,
+          teacher_action_points: payload.teacher_action_points,
+          followup_instructions: payload.followup_instructions,
+        },
+        student_approved_content: payload.student_approved_content,
+        created_at: new Date().toISOString(),
+      },
+      ...list(local, "psychology_guidance_reports").filter(g => g.id !== id),
+    ];
+    return next;
+  }
+
+  if (op === "revoke-share") {
+    const resourceId = String(command.resource_id);
+    next.psychology_report_shares = list(local, "psychology_report_shares").map(s =>
+      s.resource_id === resourceId ? { ...s, is_active: false, revoked_at: new Date().toISOString() } : s
+    );
+    next.psychology_guidance_reports = list(local, "psychology_guidance_reports").map(g =>
+      g.id === resourceId ? { ...g, status: "access_revoked", share_with_student: false } : g
+    );
+    return next;
+  }
+
+  if (op === "save-followup") {
+    const id = String(payload.id);
+    next.psychology_followups = [
+      {
+        id,
+        psychologist_id: psychologistId,
+        student_id: payload.student_id,
+        assessment_id: payload.assessment_id,
+        guidance_report_id: payload.guidance_report_id,
+        scheduled_date: payload.scheduled_date,
+        scheduled_time: payload.scheduled_time,
+        purpose: payload.purpose,
+        progress_notes: payload.progress_notes,
+        confidential_notes: payload.confidential_notes,
+        status: payload.status,
+        created_at: new Date().toISOString(),
+      },
+      ...list(local, "psychology_followups").filter(f => f.id !== id),
+    ];
+    return next;
+  }
+
+  return next;
+}
+
+export function Workspace({
+  role,
+  actorRole,
+  route,
+  demo = false,
+  source,
+  name,
+  institution,
+  online = false,
+  query,
+  staffId,
+  psychologistId,
+}: {
+  role: Role;
+  actorRole?: ActorRole;
+  route: string;
+  demo?: boolean;
+  source: Data;
+  name: string;
+  institution: string;
+  online?: boolean;
+  query: Query;
+  staffId?: string | null;
+  psychologistId?: string | null;
+}) {
+  const effectiveRole: ActorRole = actorRole ?? role;
   const base = (demo ? "/demo" : "") + "/" + role;
   const router = useRouter();
   const [local, setLocal] = useState<Data>(source);
@@ -31,20 +216,30 @@ export function Workspace({ role, route, demo = false, source, name, institution
   const [feedback, setFeedback] = useState("");
   const [workTopics, setWorkTopics] = useState<{ kind: "assignments" | "assessments"; entry: Item } | null>(null);
   const storageKey = "study-case-manager-demo-v1";
+
   useEffect(() => {
     if (!demo) return;
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) setLocal(JSON.parse(saved) as Data);
-    } catch { /* Use the initial demonstration records if older browser storage is invalid. */ }
+    } catch {
+      /* Use the initial demonstration records if older browser storage is invalid. */
+    }
   }, [demo]);
+
   useEffect(() => {
     if (demo || route !== "notifications") return;
     const feed = new EventSource("/api/academic/notifications");
     feed.onmessage = () => router.refresh();
     return () => feed.close();
   }, [demo, route, router]);
-  const data = demo ? (role === "staff" ? staffDemo(local) : local) : source;
+
+  const data = demo
+    ? effectiveRole === "staff"
+      ? staffDemo(local)
+      : local
+    : source;
+
   const run: RunCommand = async command => {
     if (demo) {
       if (command.operation === "invite") {
@@ -54,22 +249,32 @@ export function Workspace({ role, route, demo = false, source, name, institution
           email: String(staffMember?.email || "staff@demo.edu"),
           name: String(staffMember?.name || "Staff Member"),
           temporaryPassword: "K2@Staff" + Math.floor(1000 + Math.random() * 9000) + "!",
-          mustChangePassword: true
+          mustChangePassword: true,
         };
       }
       if (command.operation === "save" && command.module === "staff" && command.values.email) {
-        const result = applyDemo(local, command); setLocal(result);
-        try { localStorage.setItem(storageKey, JSON.stringify(result)); } catch { setFeedback("Saved for this session. Browser storage is unavailable."); }
+        const result = applyDemo(local, command);
+        setLocal(result);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(result));
+        } catch {
+          setFeedback("Saved for this session. Browser storage is unavailable.");
+        }
         return {
           id: command.id,
           email: String(command.values.email),
           name: String(command.values.name || "Staff Member"),
           temporaryPassword: "K2@Staff" + Math.floor(1000 + Math.random() * 9000) + "!",
-          mustChangePassword: true
+          mustChangePassword: true,
         };
       }
-      const result = applyDemo(local, command); setLocal(result);
-      try { localStorage.setItem(storageKey, JSON.stringify(result)); } catch { setFeedback("Saved for this session. Browser storage is unavailable."); }
+      const result = applyDemo(local, command);
+      setLocal(result);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(result));
+      } catch {
+        setFeedback("Saved for this session. Browser storage is unavailable.");
+      }
       return;
     }
     const response = await fetch("/api/academic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
@@ -78,7 +283,31 @@ export function Workspace({ role, route, demo = false, source, name, institution
     router.refresh();
     return result;
   };
-  const permitted = (capability: string) => role === "admin" || !list(data, "role_permissions").some(row => row.permission === capability && row.enabled === false);
+
+  const runPsych: PsychCommandRunner = async payload => {
+    if (demo) {
+      const updated = applyPsychDemo(local, payload, psychologistId ?? "00000000-0000-4000-8000-000000003001");
+      setLocal(updated);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch {
+        setFeedback("Saved for this demo session.");
+      }
+      return { saved: true };
+    }
+    const response = await fetch("/api/psychology", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    router.refresh();
+    return result;
+  };
+
+  const permitted = (capability: string) =>
+    role === "admin" || !list(data, "role_permissions").some(row => row.permission === capability && row.enabled === false);
   const enabled = online && list(data, "institution_settings")[0]?.ai_enabled === true && permitted("academic_assistant");
   const [first, second, third] = route.split("/");
   const create = query.create === "1";
@@ -86,25 +315,97 @@ export function Workspace({ role, route, demo = false, source, name, institution
   const isAi = first === "ai";
   const isReporting = first === "reports" || first === "reporting" || first === "analytics" || route === "report-templates";
 
-  const pageTabs = role === "admin" && isAi ? (
-    <nav className="page-tabs" aria-label="AI agents navigation">
-      <Link className={"page-tab " + (route === "ai" || route === "ai/assistant" ? "active" : "")} href={base + "/ai"}>Academic assistant</Link>
-      <Link className={"page-tab " + (route === "ai/student-performance" ? "active" : "")} href={base + "/ai/student-performance"}>Student performance</Link>
-      <Link className={"page-tab " + (route === "ai/communication" ? "active" : "")} href={base + "/ai/communication"}>Communication</Link>
-      <Link className={"page-tab " + (route === "ai/interventions" ? "active" : "")} href={base + "/ai/interventions"}>Interventions</Link>
-    </nav>
-  ) : role === "admin" && isReporting ? (
-    <nav className="page-tabs" aria-label="Reports and analytics navigation">
-      <Link className={"page-tab " + (first === "reports" || first === "reporting" ? "active" : "")} href={base + "/reports"}>Report centre</Link>
-      <Link className={"page-tab " + (first === "analytics" && second === "students" ? "active" : "")} href={base + "/analytics/students"}>Student analytics</Link>
-      <Link className={"page-tab " + (first === "analytics" && second === "staff" ? "active" : "")} href={base + "/analytics/staff"}>Staff analytics</Link>
-      <Link className={"page-tab " + (first === "analytics" && second === "academic" ? "active" : "")} href={base + "/analytics/academic"}>Academic analytics</Link>
-      <Link className={"page-tab " + (route === "report-templates" ? "active" : "")} href={base + "/report-templates"}>Report templates</Link>
-    </nav>
-  ) : null;
+  const pageTabs =
+    role === "admin" && isAi ? (
+      <nav className="page-tabs" aria-label="AI agents navigation">
+        <Link className={"page-tab " + (route === "ai" || route === "ai/assistant" ? "active" : "")} href={base + "/ai"}>
+          Academic assistant
+        </Link>
+        <Link className={"page-tab " + (route === "ai/student-performance" ? "active" : "")} href={base + "/ai/student-performance"}>
+          Student performance
+        </Link>
+        <Link className={"page-tab " + (route === "ai/communication" ? "active" : "")} href={base + "/ai/communication"}>
+          Communication
+        </Link>
+        <Link className={"page-tab " + (route === "ai/interventions" ? "active" : "")} href={base + "/ai/interventions"}>
+          Interventions
+        </Link>
+      </nav>
+    ) : role === "admin" && isReporting ? (
+      <nav className="page-tabs" aria-label="Reports and analytics navigation">
+        <Link className={"page-tab " + (first === "reports" || first === "reporting" ? "active" : "")} href={base + "/reports"}>
+          Report centre
+        </Link>
+        <Link className={"page-tab " + (first === "analytics" && second === "students" ? "active" : "")} href={base + "/analytics/students"}>
+          Student analytics
+        </Link>
+        <Link className={"page-tab " + (first === "analytics" && second === "staff" ? "active" : "")} href={base + "/analytics/staff"}>
+          Staff analytics
+        </Link>
+        <Link className={"page-tab " + (first === "analytics" && second === "academic" ? "active" : "")} href={base + "/analytics/academic"}>
+          Academic analytics
+        </Link>
+        <Link className={"page-tab " + (route === "report-templates" ? "active" : "")} href={base + "/report-templates"}>
+          Report templates
+        </Link>
+      </nav>
+    ) : null;
 
   let page: React.ReactNode;
-  if (first === "dashboard" || first === "analytics") {
+
+  if (effectiveRole === "psychologist" && first === "psychology") {
+    if (second === "dashboard") {
+      page = <PsychologistDashboard data={data} base={base} psychologistId={psychologistId} name={name} />;
+    } else if (second === "students") {
+      page = <PsychologistStudentsPage data={data} base={base} demo={demo} psychologistId={psychologistId} initialStudentId={query.student} />;
+    } else if (second === "assessment") {
+      page = (
+        <PsychologyAssessmentForm
+          data={data}
+          base={base}
+          psychologistId={psychologistId}
+          initialStudentId={query.student}
+          initialAssessmentId={query.assessment}
+          runPsych={runPsych}
+        />
+      );
+    } else if (second === "history") {
+      page = <AssessmentHistoryPage data={data} base={base} psychologistId={psychologistId} initialStudentId={query.student} />;
+    } else if (second === "stress") {
+      page = (
+        <StressLevelTrackingPage
+          data={data}
+          base={base}
+          psychologistId={psychologistId}
+          initialStudentId={query.student}
+          runPsych={runPsych}
+        />
+      );
+    } else if (second === "guidance" || second === "shared") {
+      page = (
+        <PsychologistGuidancePage
+          data={data}
+          demo={demo}
+          psychologistId={psychologistId}
+          initialStudentId={query.student}
+          initialAssessmentId={query.assessment}
+          initialReportId={query.report}
+          sharedOnly={second === "shared"}
+          runPsych={runPsych}
+        />
+      );
+    } else if (second === "followups") {
+      page = <FollowupManagementPage data={data} psychologistId={psychologistId} initialStudentId={query.student} runPsych={runPsych} />;
+    } else if (second === "profile") {
+      page = <PsychologistProfilePage data={data} psychologistId={psychologistId} name={name} />;
+    } else {
+      page = <div className="panel"><Empty title="Page not found" /></div>;
+    }
+  } else if (role === "admin" && route === "psychologists") {
+    page = <PsychologistManagement data={data} base={base} demo={demo} />;
+  } else if (route === "guidance-reports" && (role === "admin" || effectiveRole === "staff")) {
+    page = <SharedGuidancePortal data={data} viewerRole={role === "admin" ? "admin" : "staff"} demo={demo} />;
+  } else if (first === "dashboard" || first === "analytics") {
     page = (
       <Dashboard
         data={data}
@@ -114,7 +415,7 @@ export function Workspace({ role, route, demo = false, source, name, institution
         demo={demo}
         analytics={second}
         initialStudentId={second === "students" ? query.student : undefined}
-        initialStaffId={second === "staff" ? (query.staff ?? query.recipient) : undefined}
+        initialStaffId={second === "staff" ? query.staff ?? query.recipient : undefined}
         renderStudentReport={
           second === "students"
             ? (studentId: string) => (
@@ -126,6 +427,7 @@ export function Workspace({ role, route, demo = false, source, name, institution
                   personId={studentId}
                   defaultPeriod="month"
                   embeddedAnalytics
+                  viewerRole={role}
                 />
               )
             : undefined
@@ -141,23 +443,49 @@ export function Workspace({ role, route, demo = false, source, name, institution
                   personId={targetStaffId}
                   defaultPeriod="month"
                   embeddedAnalytics
+                  viewerRole={role}
                 />
               )
             : undefined
         }
       />
     );
-  }
-  else if (first === "reports" || first === "reporting") {
+  } else if (first === "reports" || first === "reporting") {
     const type = second === "students" ? "student" : second === "staff" ? "staff" : undefined;
     const person = third && type ? list(data, type === "student" ? "students" : "staff").find(row => row.id === third) : undefined;
-    page = third && !person ? <div className="panel"><Empty title="Report subject not found" /></div> : <ReportPage data={data} base={base} demo={demo} type={type} personId={third} />;
+    page =
+      third && !person ? (
+        <div className="panel"><Empty title="Report subject not found" /></div>
+      ) : (
+        <ReportPage data={data} base={base} demo={demo} type={type} personId={third} viewerRole={role} />
+      );
   } else if (isPerson && second) {
     const entry = list(data, first).find(row => row.id === second);
     const noun = first === "students" ? "student" : "staff member";
-    if (second === "add" || third === "edit" && entry) {
+    if (second === "add" || (third === "edit" && entry)) {
       const back = base + "/" + first + (entry ? "/" + entry.id : "");
-      page = <><PageHeading title={(entry ? "Edit " : "Add ") + noun} detail={entry ? "Update the profile and enrollment or employment status." : "Create a new institutional record."}><Link className="button button-secondary" href={back}>Back</Link></PageHeading><div className="panel padded-panel"><RecordForm module={first} entry={entry} data={data} run={run} cancel={() => router.push(back)} onDone={() => router.push(base + "/" + first)} /></div></>;
+      page = (
+        <>
+          <PageHeading
+            title={(entry ? "Edit " : "Add ") + noun}
+            detail={entry ? "Update the profile and enrollment or employment status." : "Create a new institutional record."}
+          >
+            <Link className="button button-secondary" href={back}>
+              Back
+            </Link>
+          </PageHeading>
+          <div className="panel padded-panel">
+            <RecordForm
+              module={first}
+              entry={entry}
+              data={data}
+              run={run}
+              cancel={() => router.push(back)}
+              onDone={() => router.push(base + "/" + first)}
+            />
+          </div>
+        </>
+      );
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
   } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
   else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={first === "attendance" && role === "admin" ? false : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
@@ -169,19 +497,83 @@ export function Workspace({ role, route, demo = false, source, name, institution
   else {
     const spec = modules[route];
     const rosterKind = route === "assignments" ? "assignments" : route === "assessments" || route === "marks" ? "marks" : route === "student-performance" ? "student" : null;
-    const editable = Boolean(spec?.fields && (role === "admin" || spec.staffWrite && permitted(route)));
-    page = spec ? <><ModulePage module={route} data={data} base={base} editable={editable} run={run} create={create} openTopics={editable && (route === "assignments" || route === "assessments") ? entry => setWorkTopics({ kind: route, entry }) : undefined} openRoster={rosterKind && (rosterKind === "student" || permitted(rosterKind === "marks" ? "assessments" : "assignments")) ? row => setRoster({ kind: rosterKind, row }) : undefined} />
-      {route === "syllabus" && <div style={{ marginTop: 14 }}><SyllabusTree data={data} /></div>}
-      {route === "settings" && !demo && list(data, "institution_settings").map(settings => <section className="panel padded-panel" style={{ marginTop: 14 }} key={settings.id}><div className="panel-head"><h2>Institution logo</h2></div><RecordFile type="institution" id={settings.id} exists={Boolean(settings.logo_path)} /></section>)}
-      {route === "settings" && <section className="panel padded-panel" style={{ marginTop: 14 }}><div className="panel-head"><div><h2>Integrations</h2><p>Credentials are configured on the web and AI services.</p></div><span className="feature-icon purple"><Server size={20} /></span></div><IntegrationCheck online={online} /></section>}</> : <div className="panel"><Empty title="Page not found" /></div>;
+    const editable = Boolean(spec?.fields && (role === "admin" || (spec.staffWrite && permitted(route))));
+    page = spec ? (
+      <>
+        <ModulePage
+          module={route}
+          data={data}
+          base={base}
+          editable={editable}
+          run={run}
+          create={create}
+          openTopics={editable && (route === "assignments" || route === "assessments") ? entry => setWorkTopics({ kind: route, entry }) : undefined}
+          openRoster={
+            rosterKind && (rosterKind === "student" || permitted(rosterKind === "marks" ? "assessments" : "assignments"))
+              ? row => setRoster({ kind: rosterKind, row })
+              : undefined
+          }
+        />
+        {route === "syllabus" && (
+          <div style={{ marginTop: 14 }}>
+            <SyllabusTree data={data} />
+          </div>
+        )}
+        {route === "settings" &&
+          !demo &&
+          list(data, "institution_settings").map(settings => (
+            <section className="panel padded-panel" style={{ marginTop: 14 }} key={settings.id}>
+              <div className="panel-head">
+                <h2>Institution logo</h2>
+              </div>
+              <RecordFile type="institution" id={settings.id} exists={Boolean(settings.logo_path)} />
+            </section>
+          ))}
+        {route === "settings" && (
+          <section className="panel padded-panel" style={{ marginTop: 14 }}>
+            <div className="panel-head">
+              <div>
+                <h2>Integrations</h2>
+                <p>Credentials are configured on the web and AI services.</p>
+              </div>
+              <span className="feature-icon purple">
+                <Server size={20} />
+              </span>
+            </div>
+            <IntegrationCheck online={online} />
+          </section>
+        )}
+      </>
+    ) : (
+      <div className="panel">
+        <Empty title="Page not found" />
+      </div>
+    );
   }
-  return <Shell role={role} route={route} demo={demo} institution={institution} name={name}><MotionConfig reducedMotion="user"><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .17 }}>
-    {list(data, "dataset_limits").length > 0 && <div style={{ marginBottom: 14 }}><Notice>This preview shows the most recent records within the workspace limit. Use a narrower reporting period for a complete PDF export.</Notice></div>}
-    {feedback && <Notice>{feedback}</Notice>}
-    {pageTabs}
-    {page}
-    {workTopics && <WorkTopics data={data} kind={workTopics.kind} entry={workTopics.entry} run={run} close={() => setWorkTopics(null)} />}
-    {roster && (roster.kind === "student" ? <Modal title={String(roster.row.name) + " · performance"} close={() => setRoster(null)}><ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded /></Modal> : <WorkRoster kind={roster.kind} parent={roster.row} data={data} demo={demo} run={run} close={() => setRoster(null)} />)}
-  </motion.div></MotionConfig></Shell>;
-}
 
+  return (
+    <Shell role={role} actorRole={effectiveRole} route={route} demo={demo} institution={institution} name={name}>
+      <MotionConfig reducedMotion="user">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.17 }}>
+          {list(data, "dataset_limits").length > 0 && (
+            <div style={{ marginBottom: 14 }}>
+              <Notice>This preview shows the most recent records within the workspace limit. Use a narrower reporting period for a complete PDF export.</Notice>
+            </div>
+          )}
+          {feedback && <Notice>{feedback}</Notice>}
+          {pageTabs}
+          {page}
+          {workTopics && <WorkTopics data={data} kind={workTopics.kind} entry={workTopics.entry} run={run} close={() => setWorkTopics(null)} />}
+          {roster &&
+            (roster.kind === "student" ? (
+              <Modal title={String(roster.row.name) + " · performance"} close={() => setRoster(null)}>
+                <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded viewerRole={role} />
+              </Modal>
+            ) : (
+              <WorkRoster kind={roster.kind} parent={roster.row} data={data} demo={demo} run={run} close={() => setRoster(null)} />
+            ))}
+        </motion.div>
+      </MotionConfig>
+    </Shell>
+  );
+}

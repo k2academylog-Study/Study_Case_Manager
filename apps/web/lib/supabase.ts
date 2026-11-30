@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import type { Role } from "./catalog";
+import type { ActorRole } from "./catalog";
 
 export function configured() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -120,38 +120,59 @@ export const actor = cache(async () => {
   if (!userId) return null;
 
   // 4. Resolve membership via current_actor RPC
-  let membership: { institution_id: string; role: Role; staff_id: string | null; display_name: string } | null = null;
+  let membership: { institution_id: string; role: ActorRole; staff_id: string | null; display_name: string } | null = null;
   try {
     const { data } = await client.rpc("current_actor").maybeSingle();
     if (data) {
-      membership = data as any;
+      membership = data as { institution_id: string; role: ActorRole; staff_id: string | null; display_name: string };
     }
   } catch {}
 
-  // 5. Fallback: If current_actor RPC was null (e.g. auth.uid() not set in session context),
-  // retrieve profile directly by verified userId via serviceDb
-  if (!membership && userId) {
+  let dbMustChange = false;
+  let psychologistId: string | null = null;
+  let psychologistActive = true;
+
+  // 5. Read server-side onboarding flag & psychologist profile (and fallback if current_actor RPC was null)
+  if (userId) {
     try {
       const service = serviceDb();
       const { data: profile } = await service
         .from("profiles")
-        .select("institution_id, staff_id, display_name, active, user_roles(role), staff(active)")
+        .select("institution_id, staff_id, display_name, active, must_change_password, user_roles(role), staff(active)")
         .eq("user_id", userId)
         .eq("active", true)
         .maybeSingle();
 
       if (profile) {
-        const roles = Array.isArray(profile.user_roles) ? profile.user_roles : [profile.user_roles];
-        const role = roles?.[0]?.role;
-        const staffObj = Array.isArray(profile.staff) ? profile.staff[0] : profile.staff;
-        const staffActive = !profile.staff_id || staffObj?.active !== false;
-        if (role && (role === "admin" || (profile.staff_id && staffActive))) {
-          membership = {
-            institution_id: profile.institution_id,
-            role: role as Role,
-            staff_id: profile.staff_id,
-            display_name: profile.display_name,
-          };
+        dbMustChange = Boolean((profile as { must_change_password?: boolean }).must_change_password);
+        if (!membership) {
+          const roles = Array.isArray(profile.user_roles) ? profile.user_roles : [profile.user_roles];
+          const role = roles?.[0]?.role as ActorRole | undefined;
+          const staffObj = Array.isArray(profile.staff) ? profile.staff[0] : profile.staff;
+          const staffActive = !profile.staff_id || staffObj?.active !== false;
+          if (role && (role === "admin" || (profile.staff_id && staffActive))) {
+            membership = {
+              institution_id: profile.institution_id,
+              role,
+              staff_id: profile.staff_id,
+              display_name: profile.display_name,
+            };
+          }
+        }
+      }
+
+      if (membership?.role === "psychologist") {
+        const { data: psychProfile } = await service
+          .from("psychologist_profiles")
+          .select("id, account_status")
+          .eq("user_id", userId)
+          .eq("institution_id", membership.institution_id)
+          .maybeSingle();
+        if (psychProfile) {
+          psychologistId = psychProfile.id;
+          psychologistActive = psychProfile.account_status === "active";
+        } else {
+          psychologistActive = false;
         }
       }
     } catch (e) {
@@ -160,13 +181,14 @@ export const actor = cache(async () => {
   }
 
   if (!membership) return null;
+  if (membership.role === "psychologist" && !psychologistActive) return null;
 
   const passwordUpdated = jar.get("scm-password-updated")?.value === "1";
   const mustChangeCookie = jar.get("scm-must-change-password")?.value === "1";
   const isMetaFlagged = Boolean(userMeta && typeof userMeta === "object" && userMeta.must_change_password === true);
-  const mustChangePassword = !passwordUpdated && (mustChangeCookie || isMetaFlagged);
+  const mustChangePassword = dbMustChange || (!passwordUpdated && (mustChangeCookie || isMetaFlagged));
 
-  return { ...membership, userId, client, mustChangePassword };
+  return { ...membership, userId, client, mustChangePassword, psychologistId };
 });
 
 export async function apiAllowed(client: Awaited<ReturnType<typeof db>>, route: string) {

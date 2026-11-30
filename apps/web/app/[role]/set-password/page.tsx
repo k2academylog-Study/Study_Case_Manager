@@ -11,7 +11,7 @@ export default async function Page({ params }: { params: Promise<{ role: string 
     const user = await actor();
     if (!user) redirect("/staff/login");
     if (!user.mustChangePassword) {
-      redirect("/staff/dashboard");
+      redirect(user.role === "psychologist" ? "/staff/psychology/dashboard" : "/staff/dashboard");
     }
   }
   return <AuthForm mode="set-password" configured={configured()} />;

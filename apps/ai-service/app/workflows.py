@@ -1,9 +1,23 @@
 from contextlib import contextmanager
 from hashlib import sha256
 from datetime import datetime
+import re
 from typing import TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo
+
+PSYCHOLOGY_QUERY_PATTERN = re.compile(
+    r"\b(psycholog\w*|counsell?\w*|stress[\s_-]*(level|score|assessment|rating|track\w*|trend|history|note\w*)|"
+    r"mental[\s_-]*health|therap\w*|psychiatr\w*|clinical[\s_-]*diagnos\w*|"
+    r"emotional[\s_-]*well[- ]?being|learning[\s_-]*attitude|attention[\s_-]*and[\s_-]*concentration|"
+    r"social[\s_-]*behaviou?r|personality[\s_-]*development|academic[\s_-]*psychology|"
+    r"support[\s_-]*and[\s_-]*intervention|guidance[\s_-]*report\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def is_psychology_related_query(text: str | None) -> bool:
+    return bool(text and PSYCHOLOGY_QUERY_PATTERN.search(text))
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
@@ -137,6 +151,21 @@ def conversation(actor: Actor, conversation_id: UUID):
 def assistant(actor: Actor,request: AssistantQuery,usage:list[int],on_handoff):
     past=conversation(actor,request.conversation_id) if request.conversation_id else {}
     history=[{"role":r["role"],"body":r["body"][:1200]} for r in past.get("messages",[])[-8:]]
+    if is_psychology_related_query(request.question):
+        result={"body":"There is no relevant answer.","sources":[],"datasets":[],"links":[],"follow_up":None}
+        with database() as db:
+            if request.conversation_id:
+                conversation_id=request.conversation_id
+                title=past["title"]
+            else:
+                title=request.question.strip().splitlines()[0][:90] or "Academic question"
+                conversation_id=db.execute("insert into public.ai_conversations(institution_id,user_id,title,access_scope) values(%s,%s,%s,%s) returning id",
+                                           (actor.institution,actor.user,title,access_scope(db,actor))).fetchone()["id"]
+            db.execute("insert into public.ai_messages(institution_id,conversation_id,role,body) values(%s,%s,'user',%s)",
+                       (actor.institution,conversation_id,request.question))
+            message=db.execute("insert into public.ai_messages(institution_id,conversation_id,role,body,sources,created_at) values(%s,%s,'assistant',%s,%s,clock_timestamp()) returning id",
+                               (actor.institution,conversation_id,result["body"],Jsonb({"sources":[],"links":[],"follow_up":None,"datasets":[]}))).fetchone()
+        return {"conversation_id":str(conversation_id),"title":title,"message":{"id":str(message["id"]),"role":"assistant",**result}}
     with database() as db:
         settings=db.execute("select timezone from public.institution_settings where institution_id=%s",(actor.institution,)).fetchone()
     today=datetime.now(ZoneInfo(settings["timezone"] if settings else "Asia/Kolkata")).date()

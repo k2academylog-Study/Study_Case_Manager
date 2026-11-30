@@ -57,3 +57,31 @@ def test_missing_scores_are_not_zero_and_excused_sessions_excluded():
     assert result["attendance"] is None
     assert result["average_assessment"] is None
     assert result["flags"]==[]
+
+
+def test_ai_tools_exclude_all_psychologist_tables():
+    from app.tools import COLUMNS
+
+    forbidden = {
+        "psychologist_profiles",
+        "psychologist_scope_assignments",
+        "psychologist_student_assignments",
+        "psychology_assessments",
+        "psychology_assessment_sections",
+        "psychology_monthly_ratings",
+        "student_stress_assessments",
+        "psychology_guidance_reports",
+        "psychology_report_shares",
+        "psychology_followups",
+        "psychology_audit_logs",
+    }
+    assert set(COLUMNS.keys()).isdisjoint(forbidden)
+
+
+def test_ai_assistant_refuses_psychologist_questions():
+    from app.workflows import is_psychology_related_query
+
+    assert is_psychology_related_query("What is the student's stress level?") is True
+    assert is_psychology_related_query("Show me the psychologist guidance report for Aarav") is True
+    assert is_psychology_related_query("Can I see the counselling notes and emotional well-being?") is True
+    assert is_psychology_related_query("Which classes have low math attendance?") is False
