@@ -49,6 +49,50 @@ test("demo report exports a PDF",async({page})=>{
   expect((await downloadPromise).suggestedFilename()).toBe("demo-academic-report.pdf");
 });
 
+test("in-app messages reach the selected staff Notifications inbox", async ({ page, context }) => {
+  const inbox = await context.newPage();
+  await inbox.goto("/demo/staff/notifications");
+  await expect(inbox.getByRole("heading", { name: "Faculty planning meeting" })).toBeVisible();
+
+  await page.goto("/demo/admin/ai/communication");
+  const compose = page.getByRole("region", { name: "Compose in-app staff message" });
+  await expect(page.getByRole("button", { name: "Quick send", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Scheduled messaging", exact: true })).toHaveCount(0);
+  await expect(compose.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await compose.getByLabel("Search staff recipients").fill("Meera");
+  await compose.getByRole("checkbox", { name: "Meera Iyer" }).check();
+  await compose.getByLabel("Title", { exact: true }).fill("Individual check-in");
+  await compose.getByLabel("Message", { exact: true }).fill("Please review your timetable.");
+  await compose.getByRole("button", { name: "Send message" }).click();
+  await expect(compose.getByText("Message sent to 1 staff member.")).toBeVisible();
+
+  await compose.getByRole("radio", { name: /All staff/ }).check();
+  await compose.getByLabel("Title", { exact: true }).fill("Faculty briefing");
+  await compose.getByLabel("Message", { exact: true }).fill("The briefing starts at 10:00.");
+  await compose.getByRole("button", { name: "Send message" }).click();
+  await expect(compose.getByText("Message sent to 8 staff members.")).toBeVisible();
+  await expect(inbox.getByRole("heading", { name: "Faculty briefing" })).toBeVisible();
+  await expect(inbox.getByRole("heading", { name: "Individual check-in" })).toHaveCount(0);
+
+  await compose.getByRole("checkbox", { name: "Priya Sharma" }).check();
+  await compose.getByLabel("Title", { exact: true }).fill("Classroom reminder");
+  await compose.getByLabel("Message", { exact: true }).fill("Please confirm your classroom.\nThe timetable has changed.");
+  await compose.getByRole("button", { name: "Send message" }).click();
+  await expect(inbox.getByRole("heading", { name: "Classroom reminder" })).toBeVisible();
+  await expect(inbox.getByText("Please confirm your classroom. The timetable has changed.")).toBeVisible();
+  await page.getByText("Classroom reminder", { exact: true }).click();
+  await expect(page.getByText("To Priya Sharma", { exact: true })).toBeVisible();
+
+  await page.goto("/demo/admin/ai/communication?student=00000000-0000-4000-8000-000000000500");
+  await expect(compose.getByRole("checkbox", { name: "Priya Sharma" })).toBeChecked();
+  await expect(compose.getByRole("checkbox", { name: "Meera Iyer" })).not.toBeChecked();
+  await page.goto("/demo/admin/ai/communication?recipient=00000000-0000-4000-8000-000000000301");
+  await expect(compose.getByRole("checkbox", { name: "Meera Iyer" })).toBeChecked();
+  await expect(compose.getByRole("checkbox", { name: "Priya Sharma" })).not.toBeChecked();
+  const externalApi = await page.request.post("/api/ai/communication/send", { data: {} });
+  expect(externalApi.status()).toBe(404);
+});
+
 test("a student report displays only its own shared stress level", async ({ page }) => {
   const reportPath = "/demo/admin/reports/students/00000000-0000-4000-8000-000000000";
   await page.goto(reportPath + "500");

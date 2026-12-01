@@ -606,12 +606,13 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {states.length>1&&<select aria-label="Filter by status" value={state} onChange={e=>setState(e.target.value)}><option value="">All statuses</option>{states.map(value=><option key={value} value={value}>{label(value)}</option>)}</select>}
     </div>}
     <RecordTable data={data} items={items} columns={spec.columns} person={profile||module==="student-performance"} renderAction={profile||editable&&spec.fields||openRoster?row=><>
+      {module==="notifications"&&Boolean(row.staff_message_audience)&&<span className="tag">In-app message</span>}
       {profile&&<Link className="text-link" href={base+"/"+module+"/"+row.id}>View</Link>}
       {openTopics&&<button className="text-link" onClick={()=>openTopics(row)}>Topics</button>}
       {openRoster&&<button className="text-link" onClick={()=>openRoster(row)}>{module==="assignments"?"Submissions":module==="student-performance"?"View performance":"Enter marks"}</button>}
-      {editable&&spec.fields&&(profile?<Link className="text-link" href={base+"/"+module+"/"+row.id+"/edit"}>Edit</Link>:<button className="text-link" onClick={()=>setEditing(row)}>Edit</button>)}
+      {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&(profile?<Link className="text-link" href={base+"/"+module+"/"+row.id+"/edit"}>Edit</Link>:<button className="text-link" onClick={()=>setEditing(row)}>Edit</button>)}
       {profile&&module==="staff"&&row.email&&<button type="button" className="text-link" onClick={()=>setCredentialsStaff(row)}>Login credentials</button>}
-      {editable&&spec.fields&&<button type="button" className="text-link" style={{color:"#dc2626"}} onClick={()=>setDeletingItem(row)}>Delete</button>}
+      {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&<button type="button" className="text-link" style={{color:"#dc2626"}} onClick={()=>setDeletingItem(row)}>Delete</button>}
     </>:undefined}/>
     {credentialsStaff&&<StaffInvite staff={allItems} base={base} entry={credentialsStaff} run={run} autoOpen onClose={()=>setCredentialsStaff(null)}/>}
     {editing&&<Modal title={editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}><RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/></Modal>}

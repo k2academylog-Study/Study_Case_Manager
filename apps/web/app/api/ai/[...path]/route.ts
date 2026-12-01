@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { aiServiceBaseUrl } from "@/lib/ai-service";
 import { actor, apiAllowed, appUrl } from "@/lib/supabase";
 export const maxDuration=120;
-const getRoutes=/^(assistant\/conversations(?:\/[\w-]+)?|performance\/results\/[\w-]+|communication\/status\/[\w-]+|runs\/[\w-]+|integrations|usage)$/;
-const postRoutes=/^(assistant\/chat|performance\/analyze|interventions|communication\/(draft|edit|approve|send|schedule|cancel|retry|templates))$/;
+const getRoutes=/^(assistant\/conversations(?:\/[\w-]+)?|performance\/results\/[\w-]+|runs\/[\w-]+|integrations|usage)$/;
+const postRoutes=/^(assistant\/chat|performance\/analyze|interventions)$/;
 const patchRoutes=/^interventions\/[\w-]+$/;
 const fail=(message:string,status:number)=>NextResponse.json({error:message},{status});
 async function forward(request:NextRequest,{params}:{params:Promise<{path:string[]}>}){

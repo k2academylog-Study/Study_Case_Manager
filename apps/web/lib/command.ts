@@ -12,8 +12,18 @@ export const participation=["active","moderate","limited","not_observed"] as con
 export const understanding=["demonstrated_understanding","requires_practice","requires_revision","not_assessed"] as const;
 export const workStatuses=["submitted","not_submitted","late","excused","under_review","evaluated"] as const;
 export const scoreStatuses=["evaluated","absent","not_evaluated"] as const;
+export const staffMessage = z.object({
+  requestId: id,
+  audience: z.enum(["all_staff", "selected_staff"]),
+  staffIds: z.array(id).max(500),
+  title: z.string().trim().min(1).max(160),
+  body: z.string().trim().min(1).max(4000),
+}).refine(message => (message.audience === "selected_staff") === (message.staffIds.length > 0), {
+  message: "Choose all staff or select the staff members to receive this message.",
+});
 
 const schema=z.discriminatedUnion("operation",[
+  z.object({ operation: z.literal("send-staff-message"), message: staffMessage }),
   z.object({operation:z.literal("save"),module:z.string().max(60),id,values:z.record(z.string(),z.unknown()),create:z.boolean(),weeks:z.number().int().min(1).max(52).optional()}),
   z.object({operation:z.literal("import"),module:z.enum(["students","staff","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1).max(300)}),
   z.object({

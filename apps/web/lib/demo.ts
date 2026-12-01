@@ -567,6 +567,11 @@ export function sharedStressDemo(data: Data, role: "admin" | "staff", staffId?: 
   return [...shared.values()];
 }
 
+export function demoStaffMessageRecipients(data: Data): Item[] {
+  const psychologistStaffIds = new Set(list(data, "psychologist_profiles").map(profile => profile.staff_id));
+  return list(data, "staff").filter(staff => staff.active === true && !psychologistStaffIds.has(staff.id));
+}
+
 export function staffDemo(data: Data): Data {
   const staff = list(data, "staff").slice(0, 1);
   const staff_assignments = list(data, "staff_assignments").filter(r => r.staff_id === staff[0]?.id && r.active);
@@ -616,7 +621,12 @@ export function staffDemo(data: Data): Data {
     assessment_topics: matched(list(data, "assessment_topics"), "assessment_id", assessments.map(r => r.id)),
     assignment_topics: matched(list(data, "assignment_topics"), "assignment_id", assignments.map(r => r.id)),
     calendar_events: list(data, "calendar_events").filter(r => !r.batch_id || batchIds.includes(String(r.batch_id))),
-    notifications: list(data, "notifications"),
+    notifications: list(data, "notifications").flatMap(({ notification_staff_recipients: recipients, ...message }) => {
+      const visible = message.staff_message_audience
+        ? Array.isArray(recipients) && recipients.some(recipient => recipient.staff_id === staff[0]?.id)
+        : !message.staff_id || message.staff_id === staff[0]?.id;
+      return visible ? [message] : [];
+    }),
     shared_guidance_reports: guidanceDemoReports(data, "staff", staff[0]?.id).filter(
       report => allowedStudentIds.has(String(report.student_id))
     ),

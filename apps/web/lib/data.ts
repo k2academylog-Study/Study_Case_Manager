@@ -113,7 +113,7 @@ const usages: Record<string, string[]> = {
   timetable: ["timetable_entries", "calendar_events", "assignments", "assessments", "topic_progress", "topics", "syllabus_targets"],
   calendar: ["timetable_entries", "calendar_events", "assignments", "assessments", "topic_progress", "topics", "syllabus_targets"],
   "ai/student-performance": ["students", "ai_analysis_results"],
-  "ai/communication": ["students", "communication_campaigns", "communication_recipients", "communication_delivery_logs"],
+  "ai/communication": ["students"],
   "ai/interventions": ["students", "academic_interventions"],
   ai: ["students", "ai_analysis_results"],
   "ai/assistant": ["students", "ai_analysis_results"],
@@ -212,7 +212,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
           "assessment_topics",
         ]
       : []),
-    ...(root === "dashboard" && user.role === "admin" ? ["communication_campaigns", "ai_analysis_results"] : []),
+    ...(root === "dashboard" && user.role === "admin" ? ["ai_analysis_results"] : []),
   ]);
 
   if (user.role === "admin" && root === "psychologists") {
@@ -247,12 +247,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
           : table === "profiles"
           ? "id,institution_id,staff_id,display_name,active,created_at"
           : "*";
-      const recent =
-        table === "ai_analysis_results" && root === "dashboard"
-          ? 1
-          : table === "communication_campaigns" && root === "dashboard"
-          ? 8
-          : null;
+      const recent = table === "ai_analysis_results" && root === "dashboard" ? 1 : null;
       const cap = recent ?? limit;
       const batchSize = Math.min(cap, 500);
       for (let start = 0; start <= cap; start += batchSize) {
@@ -301,6 +296,33 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (user.role === "staff") {
     data.staff = list(data, "staff").filter(row => row.id === user.staff_id);
+  }
+
+  const isCommunication = route === "ai/communication";
+  if (user.role === "admin" && (isCommunication || ["dashboard", "analytics", "assessments"].includes(root))) {
+    const staff = async () => {
+      const recipients: Item[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data: rows, error } = await user.client.rpc("list_staff_message_recipients").range(offset, offset + 499);
+        if (error) return undefined;
+        const page = (rows ?? []) as unknown as Item[];
+        recipients.push(...page);
+        if (page.length < 500) return recipients;
+      }
+    };
+    const [recipients, { data: messages }] = await Promise.all([
+      isCommunication ? staff() : Promise.resolve(undefined),
+      user.client.from("notifications")
+        .select(isCommunication
+          ? "id,title,body,published_at,staff_message_audience,staff_message_recipient_count,notification_staff_recipients(staff_id)"
+          : "id,title,staff_message_recipient_count,published_at")
+        .not("staff_message_audience", "is", null)
+        .order("published_at", { ascending: false })
+        .order("id")
+        .limit(isCommunication ? 10 : 4),
+    ]);
+    if (recipients) data.staff_message_recipients = recipients;
+    data.sent_staff_messages = (messages ?? []) as unknown as Item[];
   }
 
   // Load ONLY explicitly shared psychology guidance & stress summaries via strict scoped RPCs

@@ -4,21 +4,18 @@ import logging
 from typing import Annotated
 from uuid import UUID, uuid5
 
-import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from psycopg import Error as DatabaseError
 from psycopg.types.json import Jsonb
 from svix.webhooks import Webhook, WebhookVerificationError
 
-from .communication import approval_action, campaign_status, create_draft, edit_draft, open_approval, queue_action, save_template
 from .config import config
 from .db import Actor, admin, authorize, begin_run, database, finish_run
 from .delivery import apply_event
-from .providers import graph_api
-from .schemas import Analyze, AssistantQuery, CampaignAction, DraftRequest, EditDraft, Intervention, TemplateRequest
+from .schemas import Analyze, AssistantQuery, Intervention
 from .tools import tool_filters
-from .worker import analyze_task, delivery_tick
+from .worker import analyze_task
 from .workflows import access_scope, assistant, conversation
 
 app=FastAPI(title="Study Case Manager AI",version="1.0.0",description="Institution-scoped academic agents and provider webhooks.")
@@ -61,27 +58,10 @@ def usage(actor:Member):
 
 
 @app.get(prefix+"/integrations")
-def integrations(actor:Member,verify:bool=False):
+def integrations(actor:Member):
     admin(actor)
-    with database() as db:
-        templates=db.execute("select id,name,channel from public.communication_templates where institution_id=%s and active order by name limit 200",
-                             (actor.institution,)).fetchall()
     settings=config()
-    verified={}
-    if verify:
-        for channel in ("email","whatsapp"):
-            if not settings.channel_ready(channel):
-                continue
-            try:
-                if channel=="email":
-                    verified[channel]=httpx.get("https://api.resend.com/domains",headers={"Authorization":"Bearer "+settings.resend_api_key},timeout=6).is_success
-                elif settings.whatsapp_phone_number_id.isdecimal():
-                    verified[channel]=httpx.get(f"{graph_api()}/{settings.whatsapp_phone_number_id}",params={"fields":"id"},
-                                                 headers={"Authorization":"Bearer "+settings.whatsapp_access_token},timeout=6).is_success
-            except (httpx.HTTPError,HTTPException):
-                verified[channel]=False
-    return {"model":settings.model_ready,"email":settings.channel_ready("email"),"whatsapp":settings.channel_ready("whatsapp"),
-            "background_delivery":bool(settings.broker),"templates":templates,"verified":verified}
+    return {"model":settings.model_ready,"redis":bool(settings.broker)}
 
 
 def enqueue_analysis(actor,request):
@@ -133,7 +113,7 @@ def chat(request:AssistantQuery,actor:Member):
             return run["details"]
         raise HTTPException(409,"This question is already processing or failed. Start a new request to retry.")
     usage=[0,0]
-    def handoff(plan,sources,question):
+    def handoff(plan,_sources,_question):
         scope=tool_filters(actor,plan.tools[0]).model_dump() if plan.tools else {}
         if plan.handoff=="performance":
             payload=Analyze(request_id=uuid5(request.request_id,"performance"),**scope)
@@ -141,13 +121,13 @@ def chat(request:AssistantQuery,actor:Member):
             return {"note":"The academic analysis was queued. Open the analysis history after it completes.",
                     "links":[{"path":"/ai/student-performance","label":"Open performance analysis"}]}
         if plan.handoff=="communication":
-            if "whatsapp" in question.casefold():
-                return {"note":"Choose the approved WhatsApp template in the communication workspace before creating the draft.",
-                        "links":[{"path":"/ai/communication","label":"Open communication workspace"}]}
-            data=DraftRequest(request_id=uuid5(request.request_id,"communication"),command=question,channel="email")
-            preview=draft_message(data,actor)
-            return {"note":"An email draft is waiting for human review. No message has been sent.",
-                    "links":[{"path":"/ai/communication?campaign="+str(preview["id"]),"label":"Review communication draft"}]}
+            composer="/ai/communication"
+            if scope.get("student_id"):
+                composer+="?student="+str(scope["student_id"])
+            elif scope.get("staff_id"):
+                composer+="?recipient="+str(scope["staff_id"])
+            return {"note":"Use the in-app composer to select staff recipients, write the message, and send it to their Notifications inbox.",
+                    "links":[{"path":composer,"label":"Open in-app messaging"}]}
         if plan.handoff=="student_report" and scope.get("student_id"):
             return {"note":"The authorized student report can be previewed and downloaded from the linked page.",
                     "links":[{"path":"/reports/students/"+str(scope["student_id"]),"label":"Open student report"}]}
@@ -218,85 +198,6 @@ def interventions(request:Intervention,actor:Member):
 @app.patch(prefix+"/interventions/{identifier}")
 def edit_intervention(identifier:UUID,request:Intervention,actor:Member):
     return write_intervention(actor,request,identifier)
-
-
-@app.post(prefix+"/communication/draft")
-def draft_message(request:DraftRequest,actor:Member):
-    admin(actor)
-    run,created=begin_run(actor,"communication",request.request_id)
-    identifier=run["id"]
-    if not created:
-        if run["status"] in ("awaiting_approval","completed"):
-            return campaign_status(actor,identifier)
-        raise HTTPException(409,"This draft request is processing or failed.")
-    usage=[0,0]
-    try:
-        checksum=create_draft(actor,request,identifier,usage)
-        open_approval(identifier,checksum)
-        preview=campaign_status(actor,identifier)
-        finish_run(actor,identifier,"awaiting_approval",{"campaign_id":str(identifier)},tuple(usage),
-                   [{"tool":"validate_recipients","count":len(preview["recipients"])}])
-        return preview
-    except HTTPException as error:
-        finish_run(actor,identifier,"failed",{"error":error.detail},tuple(usage))
-        raise
-    except Exception:
-        finish_run(actor,identifier,"failed",{"error":"The draft could not be prepared."},tuple(usage))
-        raise HTTPException(502,"The draft could not be prepared.")
-
-
-@app.post(prefix+"/communication/edit")
-def edit_message(request:EditDraft,actor:Member):
-    return edit_draft(actor,request)
-
-
-@app.post(prefix+"/communication/approve")
-def approve(request:CampaignAction,actor:Member):
-    return approval_action(actor,request)
-
-
-@app.post(prefix+"/communication/send")
-def send(request:CampaignAction,actor:Member):
-    return queue_action(actor,request,"send")
-
-
-@app.post(prefix+"/communication/schedule")
-def schedule(request:CampaignAction,actor:Member):
-    return queue_action(actor,request,"schedule")
-
-
-@app.post(prefix+"/communication/cancel")
-def cancel(request:CampaignAction,actor:Member):
-    return queue_action(actor,request,"cancel")
-
-
-@app.post(prefix+"/communication/retry")
-def retry(request:CampaignAction,actor:Member):
-    return queue_action(actor,request,"retry")
-
-
-@app.get(prefix+"/communication/status/{identifier}")
-def status(identifier:UUID,actor:Member):
-    return campaign_status(actor,identifier)
-
-
-@app.post(prefix+"/communication/templates")
-def template(request:TemplateRequest,actor:Member):
-    return save_template(actor,request)
-
-
-@app.post("/api/v1/internal/delivery-tick",status_code=202)
-def tick(x_internal_secret:str=Header(default="")):
-    settings=config()
-    if not settings.internal_api_secret or not hmac.compare_digest(settings.internal_api_secret,x_internal_secret):
-        raise HTTPException(403,"Service authentication failed.")
-    if not settings.broker:
-        raise HTTPException(503,"Background delivery is awaiting Redis configuration.")
-    try:
-        delivery_tick.delay()
-    except Exception:
-        raise HTTPException(503,"Background delivery could not be queued.")
-    return {"queued":True}
 
 
 @app.get("/api/v1/webhooks/whatsapp")

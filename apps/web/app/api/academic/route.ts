@@ -28,6 +28,19 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Check the submitted fields.");
   const cmd = parsed.data, client = user.client, admin = user.role === "admin", institution_id = user.institution_id;
   try {
+    if (cmd.operation === "send-staff-message") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const message = cmd.message;
+      const { data: count, error } = await client.rpc("send_staff_message", {
+        p_request_id: message.requestId,
+        p_audience: message.audience,
+        p_staff_ids: message.staffIds,
+        p_title: message.title,
+        p_body: message.body,
+      });
+      if (error?.code === "PGRST202") return fail("In-app messaging is unavailable until the database update is applied.", 503);
+      return error ? databaseError(error) : NextResponse.json({ id: message.requestId, count });
+    }
     const permission = cmd.operation === "work-topics" ? cmd.kind : cmd.operation === "session" ? "record_sessions" : cmd.operation === "roster" ? (cmd.kind === "marks" ? "assessments" : "assignments") :
       cmd.operation === "save" && ["syllabus", "assignments", "assessments"].includes(cmd.module) ? cmd.module : null;
     if (!admin && permission) {

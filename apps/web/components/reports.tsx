@@ -952,8 +952,8 @@ export function ReportPage({
             renderAction={row => (
               <>
                 <a className="text-link" href={"/api/reports?id=" + row.id}>Download again</a>
-                {!demo && row.subject_id && ["student", "staff"].includes(String(row.report_type)) ? (
-                  <Link className="text-link" href={base + "/ai/communication?report=" + row.id + "&" + (row.report_type === "student" ? "student" : "recipient") + "=" + row.subject_id}>Prepare approved email</Link>
+                {row.subject_id && row.report_type === "staff" ? (
+                  <Link className="text-link" href={base + "/ai/communication?recipient=" + row.subject_id}>Message staff member</Link>
                 ) : null}
               </>
             )}

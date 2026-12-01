@@ -11,7 +11,7 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ role: string; path: string[] }>;
-  searchParams: Promise<{ create?: string; student?: string; staff?: string; campaign?: string; report?: string; recipient?: string }>;
+  searchParams: Promise<{ create?: string; student?: string; staff?: string; report?: string; recipient?: string }>;
 }) {
   const { role, path } = await params;
   const route = path.join("/");

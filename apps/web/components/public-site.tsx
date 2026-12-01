@@ -14,7 +14,7 @@ const features=[
 const agents=[
   {title:"Student Performance Analysis",copy:"Use verified attendance, assessment and assignment records to find where a student could benefit from support.",icon:Activity},
   {title:"Academic Assistant",copy:"Ask a question in plain language and get an answer grounded in the academic records you can access.",icon:Sparkles},
-  {title:"Communication & Notifications",copy:"Prepare WhatsApp and email drafts, verify recipients, and review the exact message before sending.",icon:MessageSquareText},
+  {title:"Communication & Notifications",copy:"Send in-app messages to all staff or selected staff. Recipients read them in Notifications.",icon:MessageSquareText},
 ];
 
 function Header(){

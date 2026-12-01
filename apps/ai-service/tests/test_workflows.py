@@ -1,4 +1,5 @@
 from datetime import date
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -19,6 +20,33 @@ def test_health_and_unauthorized_webhook(monkeypatch):
         assert client.post("/api/v1/webhooks/whatsapp",json={"entry":[]}).status_code == 403
         assert client.get("/api/v1/ai/assistant/conversations").status_code in (401,403,503)
     config.cache_clear()
+
+
+def test_communication_handoff_opens_in_app_composer(monkeypatch):
+    from app import main
+    from app.schemas import AssistantQuery
+
+    monkeypatch.setattr(main, "begin_run", lambda *_: ({"id": uuid4()}, True))
+    monkeypatch.setattr(main, "finish_run", lambda *_: None)
+
+    def run_handoff(_actor, request, _usage, handoff):
+        result = handoff(SimpleNamespace(handoff="communication", tools=[]), [], request.question)
+        return {"message": {"sources": [], "links": result["links"]}}
+
+    monkeypatch.setattr(main, "assistant", run_handoff)
+    result = main.chat(AssistantQuery(request_id=uuid4(), question="Email the staff a reminder."), None)
+    assert result["message"]["links"] == [{"path": "/ai/communication", "label": "Open in-app messaging"}]
+
+
+def test_external_communication_send_routes_and_schedule_are_retired():
+    from app.worker import celery, delivery_tick
+
+    with TestClient(app) as client:
+        for path in ("draft", "send", "schedule", "retry"):
+            assert client.post(f"/api/v1/ai/communication/{path}", json={}).status_code == 404
+        assert client.post("/api/v1/internal/delivery-tick").status_code == 404
+    assert "delivery-due" not in celery.conf.beat_schedule
+    assert delivery_tick.run() is None
 
 
 def test_approval_interrupt_and_exact_hash():

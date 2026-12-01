@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Server } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
-import { guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
+import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
@@ -34,6 +34,7 @@ import {
   StressLevelTrackingPage,
 } from "./psychologist-tracking";
 import { PsychologistGuidancePage, SharedGuidancePortal } from "./psychologist-guidance";
+import { NotificationsInbox } from "./staff-messages";
 import { Empty, Notice, PageHeading } from "./ui";
 
 const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), {
@@ -41,7 +42,7 @@ const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.Calendar
   loading: () => <div className="skeleton" aria-label="Loading calendar" />,
 });
 
-type Query = { create?: string; student?: string; staff?: string; campaign?: string; report?: string; recipient?: string; assessment?: string };
+type Query = { create?: string; student?: string; staff?: string; report?: string; recipient?: string; assessment?: string };
 
 function applyPsychDemo(local: Data, command: Record<string, unknown>, psychologistId: string): Data {
   const op = String(command.operation ?? "");
@@ -237,17 +238,27 @@ export function Workspace({
 
   useEffect(() => {
     if (!demo) return;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setLocal(JSON.parse(saved) as Data);
-    } catch {
-      /* Use the initial demonstration records if older browser storage is invalid. */
+    function loadDemo() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) setLocal(JSON.parse(saved) as Data);
+      } catch {
+        /* Use the initial demonstration records if older browser storage is invalid. */
+      }
     }
-  }, [demo]);
+    loadDemo();
+    if (route !== "notifications") return;
+    function onStorage(event: StorageEvent) {
+      if (event.key === storageKey) loadDemo();
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [demo, route]);
 
   useEffect(() => {
     if (demo || route !== "notifications") return;
     const feed = new EventSource("/api/academic/notifications");
+    feed.onopen = () => router.refresh();
     feed.onmessage = () => router.refresh();
     return () => feed.close();
   }, [demo, route, router]);
@@ -260,12 +271,17 @@ export function Workspace({
             ...local,
             shared_guidance_reports: guidanceDemoReports(local, "admin"),
             shared_student_stress: sharedStressDemo(local, "admin"),
+            staff_message_recipients: demoStaffMessageRecipients(local),
+            sent_staff_messages: list(local, "notifications").filter(row => row.staff_message_audience).slice(0, 10),
           }
         : local
     : source;
 
   const run: RunCommand = async command => {
     if (demo) {
+      if (command.operation === "send-staff-message" && effectiveRole !== "admin") {
+        throw new Error("Administrator access is required.");
+      }
       if (command.operation === "invite") {
         const staffMember = list(local, "staff").find(s => s.id === command.id);
         return {
@@ -292,12 +308,16 @@ export function Workspace({
           mustChangePassword: true,
         };
       }
-      const result = applyDemo(local, command);
+      const result = applyDemo(local, command, name);
       setLocal(result);
       try {
         localStorage.setItem(storageKey, JSON.stringify(result));
       } catch {
         setFeedback("Saved for this session. Browser storage is unavailable.");
+      }
+      if (command.operation === "send-staff-message") {
+        const sent = list(result, "notifications").find(row => row.id === command.message.requestId);
+        return { id: sent?.id, count: sent?.staff_message_recipient_count };
       }
       return;
     }
@@ -519,7 +539,8 @@ export function Workspace({
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent enabled={enabled} base={base} role={role} />;
   else if (route === "ai/student-performance") page = <PerformanceAgent data={data} base={base} enabled={enabled} demo={demo} />;
-  else if (route === "ai/communication") page = <CommunicationAgent data={data} enabled={enabled} demo={demo} studentId={query.student} campaignId={query.campaign} reportId={query.report} recipientId={query.recipient} />;
+  else if (route === "ai/communication") page = <CommunicationAgent data={data} base={base} run={run} studentId={query.student} recipientId={query.recipient} />;
+  else if (route === "notifications" && effectiveRole !== "admin") page = <NotificationsInbox data={data} />;
   else {
     const spec = modules[route];
     const rosterKind = route === "assignments" ? "assignments" : route === "assessments" || route === "marks" ? "marks" : route === "student-performance" ? "student" : null;

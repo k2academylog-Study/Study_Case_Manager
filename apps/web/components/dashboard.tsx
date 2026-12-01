@@ -96,6 +96,7 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
     return latest?[Number(latest.target_completion)]:[];
   }));
   const latestAnalysis=list(data,"ai_analysis_results")[0];
+  const staffMessages=list(data,"sent_staff_messages").slice(0,4);
   const summaries=(latestAnalysis?.result as {findings?:{summary:string}[]}|undefined)?.findings??[];
   const classes=list(data,"classes").filter(row=>!filters.classId||row.id===filters.classId);
   const [cohort,setCohort]=useState<"class"|"batch">("class");
@@ -434,7 +435,7 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
       </section>
     )}
     {role==="admin"&&<div className="dashboard-grid" style={{marginTop:14}}><section className="panel dashboard-panel"><div className="panel-head"><div><h2>Planned and actual syllabus</h2><p>Scheduled targets as of {filters.to??today}</p></div></div><div className="report-kpis"><div><span>Weighted actual</span><strong>{pct(syllabusProgress(data,scoped.progress,scoped.assignments))}</strong></div><div><span>Planned target</span><strong>{pct(planned)}</strong></div><div><span>Topics past target</span><strong>{delayed.length}</strong></div></div>{summaries[0]&&<p><Sparkles size={14} style={{display:"inline",marginRight:6}}/>{summaries[0].summary}</p>}</section>
-    <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Institutional communications</h2><p>Recent campaigns and their current status</p></div><Link className="text-link" href={base+"/ai/communication"}>View campaigns</Link></div>{list(data,"communication_campaigns").length?<div className="event-rows">{list(data,"communication_campaigns").slice(0,4).map(row=><div key={row.id}><strong>{String(row.title)}</strong><Status value={row.status}/></div>)}</div>:<Empty title="No communications yet"/>}</section></div>}
+    <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Staff messages</h2><p>Recent messages sent through the website</p></div><Link className="text-link" href={base+"/ai/communication"}>Open communication</Link></div>{staffMessages.length?<div className="event-rows">{staffMessages.map(row=><div key={row.id}><div><strong>{String(row.title)}</strong><small>{String(row.staff_message_recipient_count)} {row.staff_message_recipient_count===1?"recipient":"recipients"}</small></div></div>)}</div>:<Empty title="No staff messages yet"/>}</section></div>}
     </>
     )}
     {demo&&<p className="demo-foot">Northview Academy is a fictional institution. All records in this workspace are demonstration data.</p>}

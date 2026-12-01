@@ -4,7 +4,6 @@ from celery import Celery
 
 from .config import config
 from .db import admin, database, finish_run, lookup_actor
-from .delivery import create_occurrences, recover_stalled, work_delivery
 from .schemas import Analyze
 from .workflows import performance
 
@@ -13,15 +12,13 @@ celery=Celery("study-case-manager",broker=settings.broker or "memory://",backend
 celery.conf.update(
     timezone="UTC",enable_utc=True,task_serializer="json",accept_content=["json"],task_ignore_result=True,
     task_acks_late=True,worker_prefetch_multiplier=1,broker_connection_retry_on_startup=True,
-    beat_schedule={"delivery-due":{"task":"scm.delivery_tick","schedule":30.0}},
 )
 
 
 @celery.task(name="scm.delivery_tick")
 def delivery_tick():
-    create_occurrences()
-    recover_stalled()
-    work_delivery()
+    # Acknowledge delivery ticks queued by older workers during the rollout.
+    return None
 
 
 @celery.task(name="scm.analyze")

@@ -2,8 +2,9 @@ import { list, type Data, type Item } from "./catalog";
 import { validateValues, type Command } from "./command";
 import { dateKey, relativeDate } from "./metrics";
 import { modules } from "./catalog";
+import { demoStaffMessageRecipients } from "./demo";
 
-export function applyDemo(current:Data,command:Command):Data{
+export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
   const next=structuredClone(current);
   const rows=(key:string)=>next[key]??(next[key]=[]);
   const upsert=(key:string,value:Item)=>{
@@ -11,6 +12,34 @@ export function applyDemo(current:Data,command:Command):Data{
     if(index<0)rows(key).unshift(value);else rows(key)[index]={...rows(key)[index],...value};
   };
   const stamp=()=>({created_at:new Date().toISOString()});
+  if (command.operation === "send-staff-message") {
+    const { requestId, audience, staffIds, title, body } = command.message;
+    const existing = rows("notifications").find(row => row.id === requestId);
+    const selected = [...new Set(staffIds)].sort();
+    if (existing) {
+      const previous = (existing.notification_staff_recipients as { staff_id: string }[] | undefined)?.map(row => row.staff_id).sort();
+      if (existing.staff_message_audience === audience && existing.title === title && existing.body === body &&
+        (audience === "all_staff" || JSON.stringify(previous) === JSON.stringify(selected))) return next;
+      throw new Error("This send request is already in use.");
+    }
+    const recipients = demoStaffMessageRecipients(next).filter(staff => audience === "all_staff" || selected.includes(staff.id));
+    if (audience === "selected_staff" && recipients.length !== selected.length) {
+      throw new Error("One or more selected staff accounts are no longer available.");
+    }
+    if (!recipients.length) throw new Error("There are no active staff accounts in this audience.");
+    upsert("notifications", {
+      id: requestId,
+      title,
+      body,
+      published_at: stamp().created_at,
+      staff_message_audience: audience,
+      staff_message_sender: sender,
+      staff_message_recipient_count: recipients.length,
+      notification_staff_recipients: recipients.map(staff => ({ staff_id: staff.id })),
+    });
+    return next;
+  }
+
   function save(module:string,values:Record<string,unknown>,id=crypto.randomUUID(),weeks=1){
     const table=modules[module].table;
     if(module==="students" && (!values.admission_number || String(values.admission_number).trim() === "")){
