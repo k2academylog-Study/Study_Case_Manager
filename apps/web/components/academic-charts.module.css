@@ -1,0 +1,260 @@
+.analytics {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-bottom: 18px;
+  container-type: inline-size;
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 2px 2px 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.scope strong {
+  color: var(--ink);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.scope a:hover {
+  text-decoration: underline;
+}
+
+.stats,
+.overview,
+.comparisons {
+  display: grid;
+  gap: 14px;
+}
+
+.stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.overview {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+}
+
+.comparisons {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+}
+
+.stat:hover {
+  border-color: #d9cced;
+}
+
+.stat > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #47546a;
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.stat > strong,
+.donutValue > strong {
+  font-family: "Manrope Variable", Manrope, system-ui, sans-serif;
+  font-size: clamp(1.55rem, 3vw, 2rem);
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat > small,
+.donutValue > small {
+  color: var(--muted);
+  font-size: .74rem;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 17px 18px 15px;
+  border-radius: 16px;
+  container-type: inline-size;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.cardHeader h2 {
+  font-size: 1.13rem;
+}
+
+.cardHeader p {
+  margin-top: 4px;
+  font-size: .8rem;
+}
+
+.cardHeader select {
+  padding-block: 7px;
+  font-size: .78rem;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-self: start;
+  padding: 3px;
+  margin-bottom: 8px;
+  background: #f3f1f8;
+  border-radius: 10px;
+}
+
+.segmented button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: #4b546a;
+  font-size: .78rem;
+  font-weight: 660;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: white;
+  color: var(--purple-dark);
+  box-shadow: 0 1px 4px #24134d20;
+}
+
+.distribution {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.donut {
+  position: relative;
+  min-width: 0;
+}
+
+.donutValue {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.seriesLegend,
+.countLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 0;
+  margin: 0 0 8px;
+  list-style: none;
+}
+
+.countLegend {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.seriesLegend li,
+.countLegend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #47546a;
+  font-size: .78rem;
+}
+
+.countLegend li {
+  min-height: 31px;
+  border-top: 1px solid #eeedf4;
+}
+
+.countLegend strong {
+  margin-left: auto;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.seriesLegend i,
+.countLegend i {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.comparisonScroll {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.dataTable {
+  border-top: 1px solid #eeedf4;
+  padding-top: 10px;
+  margin-top: 5px;
+}
+
+.dataTable summary {
+  width: fit-content;
+  color: var(--purple-dark);
+  cursor: pointer;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.dataTable table {
+  margin-top: 8px;
+  min-width: 0;
+}
+
+@container (min-width: 360px) {
+  .distribution {
+    grid-template-columns: minmax(175px, 1fr) minmax(124px, .8fr);
+    min-height: 236px;
+  }
+}
+
+@container (max-width: 690px) {
+  .overview,
+  .comparisons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 570px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat,
+  .card {
+    padding: 12px;
+  }
+
+  .scope {
+    gap: 4px 12px;
+  }
+}

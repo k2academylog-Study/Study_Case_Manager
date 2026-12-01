@@ -5,6 +5,7 @@ import { Activity, ArrowLeft, BookOpen, CalendarClock, CalendarDays, ChartNoAxes
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { list, rowName, type Data, type Role } from "@/lib/catalog";
 import { academicDate, academicDateTime, attendance, average, byPeriod, dateKey, inRange, marks, relativeDate, scope, subjectBreakdown, support, syllabusProgress, workCompletion, type Filters } from "@/lib/metrics";
+import { AcademicCharts } from "./academic-charts";
 import { Empty, Initials, PageHeading, Status } from "./ui";
 
 const pct=(value:number|null)=>value===null?"—":value+"%";
@@ -58,6 +59,7 @@ function assessmentBadge(type: unknown) {
   );
 }
 export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,renderStudentReport,initialStaffId,renderStaffReport}:{data:Data;role:Role;base:string;name:string;demo:boolean;analytics?:string;initialStudentId?:string;renderStudentReport?:(studentId:string)=>ReactNode;initialStaffId?:string;renderStaffReport?:(staffId:string)=>ReactNode}){
+  const academic=analytics==="academic";
   const [filters,setFilters]=useState<Filters>({});
   const [showFilters,setShowFilters]=useState(Boolean(analytics));
   const [metric,setMetric]=useState<"Attendance"|"Assessment"|"Submissions">("Attendance");
@@ -87,7 +89,7 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
   const latest=scope(data,{...filters,from:today,to:today});
   const work=workCompletion(data,scoped,today);
   const needsSupport=support(data,scoped);
-  const bySubject=subjectBreakdown(data,scoped);
+  const bySubject=useMemo(()=>subjectBreakdown(data,scoped),[data,scoped]);
   const targetRows=list(data,"syllabus_targets");
   const planned=average(scoped.assignments.flatMap(assignment=>{
     const latest=targetRows.filter(row=>row.staff_assignment_id===assignment.id&&String(row.target_on)<=(filters.to??today)).sort((a,b)=>String(b.target_on).localeCompare(String(a.target_on)))[0];
@@ -97,7 +99,7 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
   const summaries=(latestAnalysis?.result as {findings?:{summary:string}[]}|undefined)?.findings??[];
   const classes=list(data,"classes").filter(row=>!filters.classId||row.id===filters.classId);
   const [cohort,setCohort]=useState<"class"|"batch">("class");
-  const cohortMetrics=(cohort==="class"?classes:scoped.batches).map(row=>{
+  const cohortMetrics=(academic?[]:cohort==="class"?classes:scoped.batches).map(row=>{
     const subset=scope(data,{...filters,[cohort==="class"?"classId":"batchId"]:row.id});
     return {name:cohort==="class"?String(row.name):rowName(data,"batches",row.id),average:average(marks(data,subset.scores))};
   }).filter(row=>row.average!==null).slice(0,16);
@@ -130,8 +132,9 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
   const activeStudentReport=analytics==="students"&&selectedStudentId&&renderStudentReport;
   const activeStaffReport=analytics==="staff"&&selectedStaffId&&renderStaffReport;
   const firstChart=analytics==="staff"?"Teaching activity":metric==="Attendance"?"Attendance overview":metric==="Assessment"?"Assessment trends":"Assignment submissions";
+  const upcomingEvents=<section className="panel dashboard-panel"><div className="panel-head"><div><h2>Upcoming events</h2><p>Classes, deadlines, and institutional dates</p></div><Link className="text-link" href={base+"/calendar"}>Calendar</Link></div>{events.length?<div className="event-rows">{events.map(row=><div key={row.id}><span className="small-icon purple"><CalendarDays size={17}/></span><div><strong>{String(row.title)}</strong><small>{academicDateTime(row.starts_at,String(settings?.timezone??"Asia/Kolkata"))}</small></div><Status value={row.event_type}/></div>)}</div>:<Empty title="No upcoming events"/>}</section>;
   return <div className="dashboard">
-    <PageHeading title={title} detail={analytics?"Review performance and academic operations across your institution.":"Here’s what’s happening across your academic workspace today."}>
+    <PageHeading title={title} detail={academic?"Compare attendance, assessment results, submissions, and syllabus coverage.":analytics?"Review performance and academic operations across your institution.":"Here’s what’s happening across your academic workspace today."}>
       {!activeStudentReport&&!activeStaffReport&&<button className="button button-secondary" onClick={()=>setShowFilters(!showFilters)}><Layers size={16}/> Filters</button>}
       {activeStudentReport&&<button type="button" className="button button-secondary" onClick={()=>setSelectedStudentId("")}><ArrowLeft size={16}/> All student analytics</button>}
       {activeStaffReport&&<button type="button" className="button button-secondary" onClick={()=>setSelectedStaffId("")}><ArrowLeft size={16}/> All staff analytics</button>}
@@ -226,34 +229,34 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
       <div className="dashboard-banner-content"><span><CalendarDays size={15}/>{academicDate(new Date(today+"T12:00:00Z"),"UTC",true)}</span><h2>Welcome, {firstName}.</h2><p>{role==="admin"?"Track academic activity and see where your team can offer support.":"Review your classes, teaching progress, and pending academic work."}</p><Link href={base+"/calendar"} className="button">View academic calendar</Link></div>
       <div className="banner-art" aria-hidden="true"><div className="banner-ring ring-one"/><div className="banner-ring ring-two"/><div className="banner-ring ring-three"/><div className="art-tile art-tile-main"><GraduationCap size={57} strokeWidth={1.5}/></div><div className="art-tile art-tile-first"><ChartNoAxesCombined size={25}/></div><div className="art-tile art-tile-second"><BookOpen size={23}/></div><span className="art-spark"><Sparkles size={21}/></span></div>
     </section>}
-    <div className="stats-grid">
+    {academic?<AcademicCharts base={base} data={data} scoped={scoped} filters={filters} subjects={bySubject} today={today}/>:<div className="stats-grid">
       <Stat title={role==="admin"?"Total students":"Assigned students"} value={scoped.students.filter(r=>r.active!==false).length} note={new Set(scoped.batches.map(row=>row.class_id)).size+" classes ? "+scoped.batches.length+" batches"} icon={GraduationCap} tone="purple" link={base+(role==="admin"?"/students":"/student-performance")}/>
       <Stat title={role==="admin"?"Teaching staff":"Scheduled classes"} value={role==="admin"?staffCount:activeSession.length} note={role==="admin"?"Active staff members":latest.sessions.length+" completed today"} icon={UsersRound} tone="blue" link={base+(role==="admin"?"/staff":"/my-classes")}/>
       <Stat title="Overall attendance" value={pct(totalAttendance)} note={scoped.records.length+" attendance entries"} icon={ClipboardCheck} tone="green" link={base+"/attendance"}/>
       <Stat title="Syllabus completion" value={pct(syllabusProgress(data,scoped.progress,scoped.assignments))} note={delayed.length+" topics past target"} icon={BookOpen} tone="amber" link={base+"/syllabus"}/>
-    </div>
+    </div>}
     {role==="staff"&&<div className="quick-grid">{tabs.map(({name,icon:Icon,href})=><Link href={base+"/"+href} key={href}><Icon size={19}/><span>{name}</span></Link>)}</div>}
     <div className="dashboard-grid">
-      <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{firstChart}</h2><p>{analytics==="staff"?"Completed teaching hours by staff member":"Weekly trends for the selected academic scope"}</p></div>{analytics!=="staff"&&<select aria-label="Trend metric" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option>Attendance</option><option>Assessment</option><option>Submissions</option></select>}</div>
+      {academic?upcomingEvents:<section className="panel dashboard-panel"><div className="panel-head"><div><h2>{firstChart}</h2><p>{analytics==="staff"?"Completed teaching hours by staff member":"Weekly trends for the selected academic scope"}</p></div>{analytics!=="staff"&&<select aria-label="Trend metric" value={metric} onChange={e=>setMetric(e.target.value as typeof metric)}><option>Attendance</option><option>Assessment</option><option>Submissions</option></select>}</div>
         {analytics==="staff"? <div className="chart-wrap"><ResponsiveContainer width="100%" height={235} minWidth={0}><BarChart data={list(data,"staff").map(s=>({name:String(s.name).split(" ")[0],hours:Math.round(scoped.sessions.filter(c=>scoped.assignments.some(a=>a.id===c.staff_assignment_id&&a.staff_id===s.id)).reduce((sum,c)=>sum+Number(c.duration_minutes),0)/6)/10}))}><CartesianGrid stroke="#edf0f5" vertical={false}/><XAxis dataKey="name" tick={{fontSize:12}}/><YAxis/><Tooltip/><Bar dataKey="hours" fill="#7c3aed" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div>:<Trend data={data} filters={filters} today={today} metric={metric}/>}
-      </section>
+      </section>}
       <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{analytics?"Academic snapshot":"Today at a glance"}</h2><p>{analytics?"Progress in the selected scope":"Classes and work that need your attention"}</p></div><span className="feature-icon purple"><CalendarClock size={19}/></span></div>
         <div className="snapshot">{[
-          ["Scheduled classes",activeSession.length,CalendarDays,"purple","calendar"],["Completed sessions",latest.sessions.length,ClipboardCheck,"green","class-sessions"],["Pending session records",pastWithoutSession.length,ClipboardList,"amber","class-sessions"],
+          [academic?"Scheduled today":"Scheduled classes",activeSession.length,CalendarDays,"purple","calendar"],[academic?"Completed today":"Completed sessions",latest.sessions.length,ClipboardCheck,"green","class-sessions"],["Pending session records",pastWithoutSession.length,ClipboardList,"amber","class-sessions"],
           ...(role==="admin"?[["Overdue assignments",work.overdue,BookOpen,"blue","assignments"],["Assessment average",pct(average(marks(data,scoped.scores))),Activity,"purple","#staff-assessments"]]:[]),
         ].map(([text,value,icon,tone,url])=>{const Icon=icon as LucideIcon;return <Link href={base+"/"+url} key={String(text)}><span className={"small-icon "+tone}><Icon size={16}/></span><span>{String(text)}</span><strong>{String(value)}</strong></Link>;})}</div>
       </section>
     </div>
     {(role !== "admin" || Boolean(analytics)) && (
       <>
-        <div className="dashboard-grid">
+        {!academic&&<div className="dashboard-grid">
           <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{bySubject.length?<div className="subject-rows">{bySubject.slice(0,8).map(row=><div key={row.name}><span>{row.name}</span><span className="progress-track"><i style={{width:(row["Average score"]??0)+"%"}}/></span><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div>:<Empty/>}</section>
-          <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Upcoming events</h2><p>Classes, deadlines, and institutional dates</p></div><Link className="text-link" href={base+"/calendar"}>Calendar</Link></div>{events.length?<div className="event-rows">{events.map(row=><div key={row.id}><span className="small-icon purple"><CalendarDays size={17}/></span><div><strong>{String(row.title)}</strong><small>{academicDateTime(row.starts_at,String(settings?.timezone??"Asia/Kolkata"))}</small></div><Status value={row.event_type}/></div>)}</div>:<Empty title="No upcoming events"/>}</section>
-        </div>
-        <div className="dashboard-grid"><section className="panel dashboard-panel">
+          {upcomingEvents}
+        </div>}
+        <div className={academic?undefined:"dashboard-grid"} style={academic?{marginBottom:14}:undefined}>{!academic&&<section className="panel dashboard-panel">
           <div className="panel-head"><div><h2>{role==="admin"?"Performance by cohort":"Teaching progress against target"}</h2><p>{role==="admin"?"Average finalized assessment results":"Weighted topic completion across assigned classes"}</p></div>{role==="admin"&&<select aria-label="Performance grouping" value={cohort} onChange={e=>setCohort(e.target.value as typeof cohort)}><option value="class">Class</option><option value="batch">Batch</option></select>}</div>
           {role==="admin"?cohortMetrics.length?<div className="chart-wrap"><ResponsiveContainer width="100%" height={221} minWidth={0}><BarChart data={cohortMetrics}><CartesianGrid vertical={false} stroke="#edf0f5"/><XAxis dataKey="name" tick={{fontSize:11}}/><YAxis domain={[0,100]} tick={{fontSize:11}} tickFormatter={value=>value+"%"}/><Tooltip formatter={value=>[String(value)+"%","Average score"]}/><Bar dataKey="average" fill="#8b55eb" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div>:<Empty title="No assessment results"/>:<div className="report-kpis"><div><span>Actual completion</span><strong>{pct(syllabusProgress(data,scoped.progress,scoped.assignments))}</strong></div><div><span>Planned completion</span><strong>{pct(planned)}</strong></div><div><span>Past target</span><strong>{delayed.length}</strong></div></div>}
-        </section>
+        </section>}
         <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{role==="admin"?"Recent academic activity":"Syllabus deadlines"}</h2><p>{role==="admin"?"Submitted teaching records and notices":"Upcoming targets in your syllabus"}</p></div></div>
         <div className="event-rows">{role==="admin"?scoped.sessions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4).map(row=><div key={row.id}><span className="small-icon purple"><ClipboardCheck size={17}/></span><div><strong>{rowName(data,"staff_assignments",row.staff_assignment_id)}</strong><small>Completed session ? {String(row.date)}</small></div></div>):scoped.progress.filter(row=>row.target_on&&String(row.target_on)>=today&&Number(row.completion)<100).sort((a,b)=>String(a.target_on).localeCompare(String(b.target_on))).slice(0,4).map(row=><div key={row.id}><span className="small-icon amber"><BookOpen size={17}/></span><div><strong>{rowName(data,"topics",row.topic_id)}</strong><small>Target {String(row.target_on)}</small></div></div>)}</div>
         {list(data,"notifications").slice(0,1).map(row=><Link key={row.id} className="text-link" href={base+"/notifications"}>{String(row.title)}</Link>)}
