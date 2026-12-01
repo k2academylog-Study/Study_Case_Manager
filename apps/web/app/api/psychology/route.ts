@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  buildGuidanceRecord,
   saveAssessmentSchema,
   saveFollowupSchema,
   saveGuidanceSchema,
@@ -220,117 +221,23 @@ export async function POST(request: Request) {
 
     if (cmd.operation === "save-guidance") {
       const p = cmd.payload;
-      const { data: studentRow } = await client
-        .from("students")
-        .select("id")
-        .eq("id", p.student_id)
-        .maybeSingle();
-      if (!studentRow) return fail("Student is not assigned to your caseload.", 403);
-
-      const approvedContent = {
-        selected_sections: p.selected_sections,
-        selected_observations: p.selected_observations,
-        manual_notes: p.approved_fields.include_manual_notes ? p.manual_notes : {},
-        monthly_ratings: p.approved_fields.include_monthly_ratings ? p.monthly_ratings : {},
-        guidance_summary: p.guidance_summary,
-        recommended_academic_support: p.recommended_academic_support,
-        recommended_emotional_support: p.recommended_emotional_support,
-        recommended_classroom_adjustments: p.recommended_classroom_adjustments,
-        teacher_action_points: p.teacher_action_points,
-        followup_instructions: p.followup_instructions,
-      };
-
-      const { error: grErr } = await client.from("psychology_guidance_reports").upsert(
-        {
-          id: p.id,
-          institution_id: institutionId,
-          psychologist_id: psychologistId,
-          student_id: p.student_id,
-          assessment_id: p.assessment_id ?? null,
-          stress_assessment_id: p.stress_assessment_id ?? null,
-          report_title: p.report_title,
-          report_date: p.report_date,
-          next_review_date: p.next_review_date ?? null,
-          approved_report_content: approvedContent,
-          student_approved_content: p.share_with_student ? p.student_approved_content ?? null : null,
-          shared_stress_level: p.share_stress_level ? p.shared_stress_level ?? null : null,
-          share_stress_level: p.share_stress_level,
-          share_stress_trend: p.share_stress_trend,
-          share_with_student: p.share_with_student,
-          status: p.status,
-        },
-        { onConflict: "id" }
-      );
-      if (grErr) return fail(grErr.message || "Could not save guidance report.", 403);
-
-      // Reset active shares for this guidance report and re-create according to explicit permissions
-      await client
-        .from("psychology_report_shares")
-        .update({ is_active: false, revoked_at: new Date().toISOString() })
-        .eq("institution_id", institutionId)
-        .eq("psychologist_id", psychologistId)
-        .eq("resource_type", "guidance_report")
-        .eq("resource_id", p.id)
-        .eq("is_active", true);
-
-      const isPublishable = p.status === "published" || p.status === "updated";
-      if (isPublishable && p.recipient_type !== "psychologist_only") {
-        const fields = {
-          ...p.approved_fields,
-          section_keys: p.selected_sections,
-          include_stress_level: p.share_stress_level && p.approved_fields.include_stress_level,
-          include_stress_trend: p.share_stress_trend && p.approved_fields.include_stress_trend,
-          share_with_student: false,
-        };
-        if (p.recipient_type === "specific_staff") {
-          for (const staffId of p.recipient_staff_ids) {
-            await client.from("psychology_report_shares").insert({
-              institution_id: institutionId,
-              psychologist_id: psychologistId,
-              student_id: p.student_id,
-              resource_type: "guidance_report",
-              resource_id: p.id,
-              recipient_type: "specific_staff",
-              recipient_staff_id: staffId,
-              approved_fields: fields,
-              is_active: true,
-            });
-          }
-        } else {
-          await client.from("psychology_report_shares").insert({
-            institution_id: institutionId,
-            psychologist_id: psychologistId,
-            student_id: p.student_id,
-            resource_type: "guidance_report",
-            resource_id: p.id,
-            recipient_type: p.recipient_type,
-            approved_fields: fields,
-            is_active: true,
-          });
-        }
-      }
-
-      // Separate Student Approval Permission (never implicit via Admin/Staff shares)
-      if (isPublishable && p.share_with_student) {
-        await client.from("psychology_report_shares").insert({
-          institution_id: institutionId,
-          psychologist_id: psychologistId,
-          student_id: p.student_id,
-          resource_type: "guidance_report",
-          resource_id: p.id,
-          recipient_type: "student",
-          approved_fields: {
-            share_with_student: true,
-            include_stress_level: Boolean(p.student_approved_content?.include_stress_level && p.share_stress_level),
-          },
-          is_active: true,
-        });
-      }
+      const { report, shares } = buildGuidanceRecord(p);
+      const { error } = await client.rpc("save_psychology_guidance", { p_report: report, p_shares: shares });
+      if (error) return fail(error.message || "Could not save guidance report.", error.code === "42501" ? 403 : 400);
 
       return NextResponse.json({ id: p.id, saved: true, status: p.status });
     }
 
     if (cmd.operation === "revoke-share") {
+      if (cmd.resource_type === "guidance_report") {
+        const { error } = await client.rpc("revoke_psychology_guidance", {
+          p_report_id: cmd.resource_id,
+          p_share_id: cmd.share_id ?? null,
+        });
+        if (error) return fail(error.message || "Could not revoke access.", 403);
+        return NextResponse.json({ revoked: true });
+      }
+
       let q = client
         .from("psychology_report_shares")
         .update({ is_active: false, revoked_at: new Date().toISOString() })
@@ -341,15 +248,6 @@ export async function POST(request: Request) {
       if (cmd.share_id) q = q.eq("id", cmd.share_id);
       const { error: revErr } = await q;
       if (revErr) return fail(revErr.message || "Could not revoke access.", 403);
-
-      if (!cmd.share_id && cmd.resource_type === "guidance_report") {
-        await client
-          .from("psychology_guidance_reports")
-          .update({ status: "access_revoked", share_with_student: false })
-          .eq("id", cmd.resource_id)
-          .eq("institution_id", institutionId)
-          .eq("psychologist_id", psychologistId);
-      }
 
       return NextResponse.json({ revoked: true });
     }

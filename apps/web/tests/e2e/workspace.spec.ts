@@ -101,3 +101,44 @@ test("admin manages psychologists and psychologist completes assessment flow in 
   await expect(page.getByRole("heading",{name:"Guidance Reports"})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("guidance shares only the sections and notes approved for each recipient", async ({ page }) => {
+  const title = "Section permissions test report";
+  await page.goto("/demo/staff/psychology/guidance");
+  await expect(page.getByRole("combobox", { name: /^Section \d access$/ })).toHaveCount(8);
+  await page.getByLabel("Report Title").fill(title);
+  await page.getByLabel("Section 3 notes").fill("Psychologist’s private notes");
+  await page.getByLabel("Section 6 notes").fill("Support approved for admin");
+  await page.getByLabel("Section 6 access").selectOption("admin");
+  await page.getByRole("checkbox", { name: "Share notes from this section" }).check();
+  await page.getByLabel("Section 8 access").selectOption("admin");
+  await page.getByRole("button", { name: "Preview Before Publishing" }).click();
+  const preview = page.getByRole("dialog");
+  await expect(preview.getByText("Support approved for admin")).toBeVisible();
+  await expect(preview.getByText("Psychologist’s private notes")).toHaveCount(0);
+  await preview.getByRole("button", { name: "Staff View" }).click();
+  await expect(preview.getByText("This recipient has no access to this report.")).toBeVisible();
+  await preview.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Publish / Share Report" }).click();
+  await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
+
+  await page.goto("/demo/admin/guidance-reports");
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await expect(page.getByText("Support approved for admin")).toBeVisible();
+  await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
+  await expect(page.getByText(/^Section 3 ·/)).toHaveCount(0);
+  await expect(page.getByText("Psychologist’s private notes")).toHaveCount(0);
+
+  await page.goto("/demo/staff/psychology/guidance");
+  await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Edit / Permissions" }).click();
+  await expect(page.getByLabel("Section 3 notes")).toHaveValue("Psychologist’s private notes");
+  await expect(page.getByLabel("Section 6 access")).toHaveValue("admin");
+  await page.getByLabel("Section 6 access").selectOption("psychologist_only");
+  await page.getByRole("button", { name: "Publish / Share Report" }).click();
+  await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
+
+  await page.goto("/demo/admin/guidance-reports");
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
+  await expect(page.getByText(/^Section 6 ·/)).toHaveCount(0);
+});

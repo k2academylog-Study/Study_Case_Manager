@@ -1,5 +1,6 @@
 import { type Data, type Item, list, rowName } from "./catalog";
 import { dateKey, relativeDate } from "./metrics";
+import { guidanceNarrativeFields, matchesGuidanceAudience, PSYCHOLOGY_SECTIONS, sectionPermissionsSchema } from "./psychology";
 
 const id = (value: number) => "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
 
@@ -305,6 +306,10 @@ export function demoData(today = dateKey()): Data {
       share_stress_level: true,
       share_stress_trend: true,
       share_with_student: true,
+      section_permissions: {
+        academic_psychology: { audience: "admin_and_staff", include_observations: true, include_notes: false },
+        support_intervention: { audience: "admin_and_staff", include_observations: true, include_notes: false },
+      },
       approved_report_content: {
         selected_sections: ["academic_psychology", "support_intervention"],
         selected_observations: {
@@ -384,29 +389,6 @@ export function demoData(today = dateKey()): Data {
     },
   ];
 
-  // Shared read projections for Admin/Staff demo parity
-  const shared_guidance_reports = [
-    {
-      id: guidanceReportId,
-      student_id: students[0].id,
-      psychologist_id: psychologistId,
-      psychologist_name: "Dr. Kavitha Nair",
-      psychologist_designation: "School Psychologist",
-      report_title: "Classroom Confidence & Exam Readiness Support",
-      report_date: relativeDate(today, -4),
-      next_review_date: relativeDate(today, 14),
-      status: "published",
-      shared_at: relativeDate(today, -4) + "T12:05:00Z",
-      updated_at: relativeDate(today, -4) + "T12:05:00Z",
-      recipient_type: "admin_and_staff",
-      approved_fields: psychology_report_shares[0].approved_fields,
-      approved_content: psychology_guidance_reports[0].approved_report_content,
-      shared_stress_level: 3,
-      share_stress_trend: true,
-      share_with_student: true,
-      student_approved_content: psychology_guidance_reports[0].student_approved_content,
-    },
-  ];
   const shared_student_stress = [
     {
       id: students[0].id,
@@ -493,10 +475,64 @@ export function demoData(today = dateKey()): Data {
     psychology_report_shares,
     psychology_followups,
     psychology_audit_logs: [],
-    shared_guidance_reports,
     shared_student_stress,
     student_approved_guidance,
   };
+}
+
+export function guidanceDemoReports(data: Data, role: "admin" | "staff", staffId?: string): Item[] {
+  const shares = list(data, "psychology_report_shares");
+  return list(data, "psychology_guidance_reports").flatMap(report => {
+    if (report.status !== "published" && report.status !== "updated") return [];
+    const grants = shares.filter(share =>
+      share.resource_type === "guidance_report" && share.resource_id === report.id && share.is_active && !share.revoked_at &&
+      matchesGuidanceAudience(share.recipient_type, role, [String(share.recipient_staff_id)], staffId)
+    );
+    if (!grants.length) return [];
+
+    const parsed = sectionPermissionsSchema.safeParse(report.section_permissions);
+    const permissions = parsed.success ? parsed.data : {};
+    const source = (report.approved_report_content ?? {}) as Record<string, unknown>;
+    const observations = (source.selected_observations ?? {}) as Record<string, string[]>;
+    const notes = (source.manual_notes ?? {}) as Record<string, string>;
+    const visible = PSYCHOLOGY_SECTIONS.filter(({ key }) => {
+      const permission = permissions[key];
+      return permission && matchesGuidanceAudience(permission.audience, role, permission.staff_ids, staffId) &&
+        grants.some(share => {
+          const keys = (share.approved_fields as Record<string, unknown> | undefined)?.section_keys;
+          return share.recipient_type === permission.audience && Array.isArray(keys) && keys.includes(key);
+        });
+    });
+    const writtenFields = grants.map(share => share.approved_fields as Record<string, unknown> | undefined)
+      .find(fields => fields && fields.guidance_content !== false);
+    if (!visible.length && !writtenFields) return [];
+
+    const narrative = writtenFields ? Object.fromEntries(Object.entries(guidanceNarrativeFields)
+      .filter(([, flag]) => writtenFields[flag] !== false)
+      .map(([field]) => [field, source[field]])) : {};
+    const psychologist = list(data, "psychologist_profiles").find(profile => profile.id === report.psychologist_id);
+    return [{
+      id: report.id,
+      student_id: report.student_id,
+      report_title: report.report_title,
+      report_date: report.report_date,
+      status: report.status,
+      psychologist_name: rowName(data, "staff", psychologist?.staff_id),
+      psychologist_designation: psychologist?.designation,
+      next_review_date: writtenFields && writtenFields.include_followup_instructions !== false ? report.next_review_date : undefined,
+      shared_stress_level: writtenFields?.include_stress_level && report.share_stress_level ? report.shared_stress_level : null,
+      approved_content: {
+        ...narrative,
+        selected_sections: visible.map(({ key }) => key),
+        selected_observations: Object.fromEntries(visible
+          .filter(({ key }) => permissions[key]?.include_observations).map(({ key }) => [key, observations[key] ?? []])),
+        manual_notes: Object.fromEntries(visible
+          .filter(({ key }) => permissions[key]?.include_notes).map(({ key }) => [key, notes[key] ?? ""])),
+        monthly_ratings: visible.some(({ key }) => key === "monthly_assessment" && permissions[key]?.include_observations)
+          ? source.monthly_ratings : {},
+      },
+    }];
+  });
 }
 
 export function staffDemo(data: Data): Data {
@@ -549,8 +585,8 @@ export function staffDemo(data: Data): Data {
     assignment_topics: matched(list(data, "assignment_topics"), "assignment_id", assignments.map(r => r.id)),
     calendar_events: list(data, "calendar_events").filter(r => !r.batch_id || batchIds.includes(String(r.batch_id))),
     notifications: list(data, "notifications"),
-    shared_guidance_reports: list(data, "shared_guidance_reports").filter(
-      r => allowedStudentIds.has(String(r.student_id)) && ["staff", "admin_and_staff", "specific_staff"].includes(String(r.recipient_type))
+    shared_guidance_reports: guidanceDemoReports(data, "staff", staff[0]?.id).filter(
+      report => allowedStudentIds.has(String(report.student_id))
     ),
     shared_student_stress: list(data, "shared_student_stress").filter(r => allowedStudentIds.has(String(r.student_id))),
     student_approved_guidance: list(data, "student_approved_guidance").filter(r => allowedStudentIds.has(String(r.student_id))),

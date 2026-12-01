@@ -6,7 +6,8 @@ import Link from "next/link";
 import { Server } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
-import { staffDemo } from "@/lib/demo";
+import { guidanceDemoReports, staffDemo } from "@/lib/demo";
+import { buildGuidanceRecord, saveGuidanceSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
 import { Dashboard } from "./dashboard";
@@ -114,35 +115,27 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
   }
 
   if (op === "save-guidance") {
-    const id = String(payload.id);
+    const parsed = saveGuidanceSchema.parse(payload);
+    const { report, shares } = buildGuidanceRecord(parsed);
+    const now = new Date().toISOString();
     next.psychology_guidance_reports = [
-      {
-        id,
+      { ...report, psychologist_id: psychologistId, created_at: now, updated_at: now },
+      ...list(local, "psychology_guidance_reports").filter(g => g.id !== report.id),
+    ];
+    next.psychology_report_shares = [
+      ...shares.map(share => ({
+        ...share,
+        id: crypto.randomUUID(),
         psychologist_id: psychologistId,
-        student_id: payload.student_id,
-        assessment_id: payload.assessment_id,
-        report_title: payload.report_title,
-        report_date: payload.report_date,
-        next_review_date: payload.next_review_date,
-        status: payload.status,
-        shared_stress_level: payload.shared_stress_level,
-        share_stress_level: payload.share_stress_level,
-        share_stress_trend: payload.share_stress_trend,
-        share_with_student: payload.share_with_student,
-        approved_report_content: {
-          selected_sections: payload.selected_sections,
-          selected_observations: payload.selected_observations,
-          guidance_summary: payload.guidance_summary,
-          recommended_academic_support: payload.recommended_academic_support,
-          recommended_emotional_support: payload.recommended_emotional_support,
-          recommended_classroom_adjustments: payload.recommended_classroom_adjustments,
-          teacher_action_points: payload.teacher_action_points,
-          followup_instructions: payload.followup_instructions,
-        },
-        student_approved_content: payload.student_approved_content,
-        created_at: new Date().toISOString(),
-      },
-      ...list(local, "psychology_guidance_reports").filter(g => g.id !== id),
+        student_id: report.student_id,
+        resource_type: "guidance_report",
+        resource_id: report.id,
+        shared_at: now,
+        is_active: true,
+      })),
+      ...list(local, "psychology_report_shares").map(share =>
+        share.resource_id === report.id && share.is_active ? { ...share, is_active: false, revoked_at: now } : share
+      ),
     ];
     return next;
   }
@@ -153,7 +146,7 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
       s.resource_id === resourceId ? { ...s, is_active: false, revoked_at: new Date().toISOString() } : s
     );
     next.psychology_guidance_reports = list(local, "psychology_guidance_reports").map(g =>
-      g.id === resourceId ? { ...g, status: "access_revoked", share_with_student: false } : g
+      g.id === resourceId ? { ...g, status: "access_revoked", share_with_student: false, section_permissions: {} } : g
     );
     return next;
   }
@@ -237,7 +230,9 @@ export function Workspace({
   const data = demo
     ? effectiveRole === "staff"
       ? staffDemo(local)
-      : local
+      : effectiveRole === "admin"
+        ? { ...local, shared_guidance_reports: guidanceDemoReports(local, "admin") }
+        : local
     : source;
 
   const run: RunCommand = async command => {
@@ -384,6 +379,7 @@ export function Workspace({
     } else if (second === "guidance" || second === "shared") {
       page = (
         <PsychologistGuidancePage
+          key={`${second}:${query.student ?? ""}:${query.assessment ?? ""}:${query.report ?? ""}`}
           data={data}
           demo={demo}
           psychologistId={psychologistId}

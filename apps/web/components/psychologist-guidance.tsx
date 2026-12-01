@@ -30,7 +30,14 @@ import { dateKey } from "@/lib/metrics";
 import {
   PSYCHOLOGY_SECTIONS,
   RECIPIENT_TYPES,
+  guidanceSectionBlocks,
+  matchesGuidanceAudience,
+  privateSectionPermission,
+  sectionPermissionsSchema,
   stressDescriptor,
+  type SectionPermission,
+  type SectionPermissions,
+  type SectionShareAudience,
   type SectionKey,
 } from "@/lib/psychology";
 import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist-portal";
@@ -38,9 +45,47 @@ import { Modal } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
 
 type PreviewAudience = "admin" | "staff" | "student";
+type GuidanceObservations = Record<string, string[]>;
+type GuidanceNotes = Record<string, string>;
+type GuidanceRatings = Record<string, number | null>;
+
+function assessmentSnapshot(sections: Item[], ratings: Item[], assessment?: Item) {
+  const observations: GuidanceObservations = {};
+  const notes: GuidanceNotes = {};
+  const monthlyRatings: GuidanceRatings = {};
+  if (!assessment) return { observations, notes, monthlyRatings };
+  for (const row of sections.filter(section => section.assessment_id === assessment.id)) {
+    const key = String(row.section_key);
+    if (Array.isArray(row.selected_observations)) observations[key] = row.selected_observations.map(String);
+    if (row.manual_notes) notes[key] = String(row.manual_notes);
+  }
+  for (const row of ratings.filter(rating => rating.assessment_id === assessment.id)) {
+    monthlyRatings[String(row.assessment_area)] = row.rating == null ? null : Number(row.rating);
+  }
+  if (assessment.overall_monthly_rating != null) {
+    monthlyRatings.overall_monthly_rating = Number(assessment.overall_monthly_rating);
+  }
+  return { observations, notes, monthlyRatings };
+}
+
+function savedSectionPermissions(report?: Item): SectionPermissions {
+  const parsed = sectionPermissionsSchema.safeParse(report?.section_permissions);
+  return parsed.success ? parsed.data : {};
+}
+
+function writtenGuidanceRecipients(shares: Item[], reportId: string) {
+  const writtenShares = shares.filter(s =>
+    s.resource_type === "guidance_report" && s.resource_id === reportId && s.is_active && !s.revoked_at &&
+    s.recipient_type !== "student" && (s.approved_fields as Record<string, unknown> | undefined)?.guidance_content !== false
+  );
+  return {
+    audience: (writtenShares[0]?.recipient_type ?? "psychologist_only") as SectionShareAudience,
+    staffIds: writtenShares.filter(s => s.recipient_staff_id).map(s => String(s.recipient_staff_id)),
+  };
+}
 
 async function fetchScopedPdf(
-  pdfType: "psych_assessment" | "guidance_admin" | "guidance_staff" | "guidance_student",
+  pdfType: "psych_assessment" | "guidance_private" | "guidance_admin" | "guidance_staff" | "guidance_student",
   studentId: string,
   targetId: string
 ) {
@@ -141,14 +186,25 @@ export function PsychologistGuidancePage({
   );
 
   const existingContent = (existingReport?.approved_report_content as Record<string, unknown> | undefined) ?? {};
-  const [selectedSections, setSelectedSections] = useState<SectionKey[]>(
-    Array.isArray(existingContent.selected_sections) ? (existingContent.selected_sections as SectionKey[]) : []
+  const [sectionPermissions, setSectionPermissions] = useState<SectionPermissions>(() => savedSectionPermissions(existingReport));
+  const initialSnapshot = useMemo(
+    () => assessmentSnapshot(allSections, allRatings, allAssessments.find(a => a.id === assessmentId && a.student_id === studentId)),
+    [allSections, allRatings, allAssessments, assessmentId, studentId]
   );
-  const [selectedObservations, setSelectedObservations] = useState<Record<string, string[]>>(
-    (existingContent.selected_observations as Record<string, string[]>) ?? {}
+  const [selectedObservations, setSelectedObservations] = useState<GuidanceObservations>(
+    () => (existingContent.selected_observations as GuidanceObservations) ?? initialSnapshot.observations
   );
-  const [manualNotesSnapshot, setManualNotesSnapshot] = useState<Record<string, string>>(
-    (existingContent.manual_notes as Record<string, string>) ?? {}
+  const [manualNotesSnapshot, setManualNotesSnapshot] = useState<GuidanceNotes>(
+    () => ({
+      ...(Object.keys(sectionPermissions).length === 0 ? initialSnapshot.notes : {}),
+      ...(existingContent.manual_notes as GuidanceNotes | undefined),
+    })
+  );
+  const [monthlyRatings, setMonthlyRatings] = useState<GuidanceRatings>(
+    () => ({
+      ...(Object.keys(sectionPermissions).length === 0 ? initialSnapshot.monthlyRatings : {}),
+      ...(existingContent.monthly_ratings as GuidanceRatings | undefined),
+    })
   );
   const [guidanceSummary, setGuidanceSummary] = useState<string>(
     String(existingContent.guidance_summary ?? "")
@@ -169,38 +225,11 @@ export function PsychologistGuidancePage({
     String(existingContent.followup_instructions ?? "")
   );
 
-  // Granular sharing permissions (Private by default!)
-  const activeShareForReport = useMemo(
-    () =>
-      reportShares.find(
-        s =>
-          s.resource_type === "guidance_report" &&
-          s.resource_id === reportId &&
-          s.is_active &&
-          s.recipient_type !== "student"
-      ),
-    [reportShares, reportId]
+  const [recipientType, setRecipientType] = useState<SectionShareAudience>(
+    () => writtenGuidanceRecipients(reportShares, reportId).audience
   );
-
-  const [recipientType, setRecipientType] = useState<
-    "psychologist_only" | "admin" | "staff" | "specific_staff" | "admin_and_staff"
-  >((activeShareForReport?.recipient_type as "psychologist_only" | "admin" | "staff" | "specific_staff" | "admin_and_staff") ?? "psychologist_only");
-
-  const [recipientStaffIds, setRecipientStaffIds] = useState<string[]>(() =>
-    reportShares
-      .filter(s => s.resource_id === reportId && s.recipient_type === "specific_staff" && s.is_active && s.recipient_staff_id)
-      .map(s => String(s.recipient_staff_id))
-  );
-
-  const initialApproved = (activeShareForReport?.approved_fields as Record<string, unknown> | undefined) ?? {};
-  const [includeObservations, setIncludeObservations] = useState<boolean>(
-    initialApproved.include_observations !== false
-  );
-  const [includeManualNotes, setIncludeManualNotes] = useState<boolean>(
-    Boolean(initialApproved.include_manual_notes)
-  );
-  const [includeMonthlyRatings, setIncludeMonthlyRatings] = useState<boolean>(
-    Boolean(initialApproved.include_monthly_ratings)
+  const [recipientStaffIds, setRecipientStaffIds] = useState<string[]>(
+    () => writtenGuidanceRecipients(reportShares, reportId).staffIds
   );
   const [shareStressLevel, setShareStressLevel] = useState<boolean>(
     Boolean(existingReport?.share_stress_level)
@@ -223,6 +252,7 @@ export function PsychologistGuidancePage({
   );
 
   const [previewOpen, setPreviewOpen] = useState<PreviewAudience | null>(null);
+  const [previewStaffId, setPreviewStaffId] = useState("");
   const [historyReportId, setHistoryReportId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error?: string; success?: string }>({});
@@ -243,29 +273,56 @@ export function PsychologistGuidancePage({
     return list(data, "staff").filter(st => st.active !== false && assignedStaffIds.has(st.id));
   }, [data, selectedStudent]);
 
+  function setSectionPermission(key: SectionKey, changes: Partial<SectionPermission>) {
+    setSectionPermissions(prev => ({
+      ...prev,
+      [key]: { ...privateSectionPermission, ...prev[key], ...changes },
+    }));
+  }
+
   function loadFromAssessment(targetAssessId: string) {
+    const assessment = studentAssessments.find(a => a.id === targetAssessId);
+    const snapshot = assessmentSnapshot(allSections, allRatings, assessment);
     setAssessmentId(targetAssessId);
-    if (!targetAssessId) return;
-    const secs = allSections.filter(s => s.assessment_id === targetAssessId);
-    const obsMap: Record<string, string[]> = {};
-    const notesMap: Record<string, string> = {};
-    const activeKeys: SectionKey[] = [];
-    for (const s of secs) {
-      const key = String(s.section_key) as SectionKey;
-      const obs = Array.isArray(s.selected_observations) ? s.selected_observations.map(String) : [];
-      if (obs.length > 0 || s.manual_notes) {
-        activeKeys.push(key);
-      }
-      if (obs.length > 0) obsMap[key] = obs;
-      if (s.manual_notes) notesMap[key] = String(s.manual_notes);
-    }
-    setSelectedSections(activeKeys);
-    setSelectedObservations(obsMap);
-    setManualNotesSnapshot(notesMap);
-    if (!reportTitle.trim() && selectedStudent) {
+    setSelectedObservations(snapshot.observations);
+    setManualNotesSnapshot(snapshot.notes);
+    setMonthlyRatings(snapshot.monthlyRatings);
+    setSectionPermissions({});
+    if (assessment && !reportTitle.trim() && selectedStudent) {
       setReportTitle(`${String(selectedStudent.name)} — Guidance & Support Report`);
     }
-    setNotice({ success: "Draft fields populated from selected assessment. Review and explicitly choose only the observations safe to include." });
+  }
+
+  function startNewReport(targetStudentId: string) {
+    setReportId(crypto.randomUUID());
+    setStudentId(targetStudentId);
+    setAssessmentId("");
+    setReportTitle("");
+    setReportDate(today);
+    setNextReviewDate("");
+    setStatus("draft");
+    setSelectedObservations({});
+    setManualNotesSnapshot({});
+    setMonthlyRatings({});
+    setSectionPermissions({});
+    setGuidanceSummary("");
+    setRecommendedAcademic("");
+    setRecommendedEmotional("");
+    setClassroomAdjustments("");
+    setTeacherActionPoints("");
+    setFollowupInstructions("");
+    setRecipientType("psychologist_only");
+    setRecipientStaffIds([]);
+    setShareStressLevel(false);
+    setShareStressTrend(false);
+    setShareWithStudent(false);
+    setStudentSummary("");
+    setStudentEncouragement("");
+    setStudentStudyTips("");
+    setStudentNextSteps("");
+    setStudentIncludeStress(false);
+    setPreviewStaffId("");
+    setNotice({});
   }
 
   function loadExistingReport(gr: Item) {
@@ -277,9 +334,23 @@ export function PsychologistGuidancePage({
     setNextReviewDate(String(gr.next_review_date ?? ""));
     setStatus((gr.status as typeof status) ?? "draft");
     const c = (gr.approved_report_content as Record<string, unknown> | undefined) ?? {};
-    setSelectedSections(Array.isArray(c.selected_sections) ? (c.selected_sections as SectionKey[]) : []);
-    setSelectedObservations((c.selected_observations as Record<string, string[]>) ?? {});
-    setManualNotesSnapshot((c.manual_notes as Record<string, string>) ?? {});
+    const source = allAssessments.find(a => a.id === gr.assessment_id && a.student_id === gr.student_id);
+    const snapshot = assessmentSnapshot(allSections, allRatings, source);
+    const permissions = savedSectionPermissions(gr);
+    setSelectedObservations((c.selected_observations as GuidanceObservations) ?? snapshot.observations);
+    setManualNotesSnapshot({
+      ...(Object.keys(permissions).length === 0 ? snapshot.notes : {}),
+      ...(c.manual_notes as GuidanceNotes | undefined),
+    });
+    setMonthlyRatings({
+      ...(Object.keys(permissions).length === 0 ? snapshot.monthlyRatings : {}),
+      ...(c.monthly_ratings as GuidanceRatings | undefined),
+    });
+    setSectionPermissions(permissions);
+    const { audience, staffIds } = writtenGuidanceRecipients(reportShares, gr.id);
+    setRecipientType(audience);
+    setRecipientStaffIds(staffIds);
+    setPreviewStaffId("");
     setGuidanceSummary(String(c.guidance_summary ?? ""));
     setRecommendedAcademic(String(c.recommended_academic_support ?? ""));
     setRecommendedEmotional(String(c.recommended_emotional_support ?? ""));
@@ -306,6 +377,11 @@ export function PsychologistGuidancePage({
       setNotice({ error: "Select at least one assigned teaching staff member when sharing with specific staff." });
       return;
     }
+    const sectionAccess = sectionPermissionsSchema.safeParse(sectionPermissions);
+    if (!sectionAccess.success) {
+      setNotice({ error: sectionAccess.error.issues[0].message });
+      return;
+    }
     if (shareWithStudent && !studentSummary.trim()) {
       setNotice({ error: "Write an age-appropriate Student-Facing Summary before enabling Share with Student." });
       return;
@@ -314,17 +390,9 @@ export function PsychologistGuidancePage({
     setBusy(true);
     setNotice({});
     try {
-      const ratingMap: Record<string, number | null> = {};
-      if (assessmentId && includeMonthlyRatings) {
-        for (const r of allRatings.filter(row => row.assessment_id === assessmentId)) {
-          ratingMap[String(r.assessment_area)] = r.rating != null ? Number(r.rating) : null;
-        }
-      }
-
-      const nextStatus =
-        targetStatus === "published" && existingReport && existingReport.status === "published"
-          ? "updated"
-          : targetStatus;
+      const nextStatus = targetStatus === "published" && (status === "published" || status === "updated")
+        ? "updated"
+        : targetStatus;
 
       const payload = {
         id: reportId,
@@ -337,8 +405,9 @@ export function PsychologistGuidancePage({
         status: nextStatus,
         selected_sections: selectedSections,
         selected_observations: selectedObservations,
-        manual_notes: includeManualNotes ? manualNotesSnapshot : {},
-        monthly_ratings: ratingMap,
+        manual_notes: manualNotesSnapshot,
+        monthly_ratings: monthlyRatings,
+        section_permissions: sectionAccess.data,
         guidance_summary: guidanceSummary.trim(),
         recommended_academic_support: recommendedAcademic.trim(),
         recommended_emotional_support: recommendedEmotional.trim(),
@@ -361,10 +430,6 @@ export function PsychologistGuidancePage({
         recipient_type: recipientType,
         recipient_staff_ids: recipientType === "specific_staff" ? recipientStaffIds : [],
         approved_fields: {
-          include_observations: includeObservations,
-          include_manual_notes: includeManualNotes,
-          section_keys: selectedSections,
-          include_monthly_ratings: includeMonthlyRatings,
           include_stress_level: shareStressLevel,
           include_stress_trend: shareStressLevel && shareStressTrend,
           include_guidance_summary: Boolean(guidanceSummary.trim()),
@@ -383,7 +448,8 @@ export function PsychologistGuidancePage({
         success:
           nextStatus === "draft"
             ? "Guidance report saved as Draft (not visible to Admin, Staff, or Student)."
-            : recipientType === "psychologist_only" && !shareWithStudent
+            : recipientType === "psychologist_only" && !shareWithStudent &&
+              Object.values(sectionAccess.data).every(permission => permission.audience === "psychologist_only")
             ? "Guidance report saved privately (Psychologist Only)."
             : "Guidance report published with selective recipient permissions enforced.",
       });
@@ -411,6 +477,13 @@ export function PsychologistGuidancePage({
         resource_type: "guidance_report",
         resource_id: targetReportId,
       });
+      if (targetReportId === reportId) {
+        setStatus("access_revoked");
+        setRecipientType("psychologist_only");
+        setRecipientStaffIds([]);
+        setSectionPermissions({});
+        setShareWithStudent(false);
+      }
       setNotice({
         success:
           "Access revoked across portals, APIs, and PDF downloads. Reminder: previously downloaded copies cannot be remotely recalled.",
@@ -423,21 +496,39 @@ export function PsychologistGuidancePage({
     }
   }
 
-  async function downloadScopedPdf(pdfType: "psych_assessment" | "guidance_admin" | "guidance_staff" | "guidance_student", targetId: string) {
+  async function downloadScopedPdf(pdfType: "psych_assessment" | "guidance_private", targetId: string, targetStudentId = studentId) {
     if (demo) {
       setNotice({ success: "In live Supabase mode, this downloads a server-authorized confidential PDF filtered specifically to the chosen recipient." });
       return;
     }
     try {
-      await fetchScopedPdf(pdfType, studentId, targetId);
+      await fetchScopedPdf(pdfType, targetStudentId, targetId);
     } catch (err) {
       setNotice({ error: (err as Error).message });
     }
   }
 
-  const assessmentSections = assessmentId
-    ? allSections.filter(s => s.assessment_id === assessmentId)
-    : [];
+  const assessmentSections = allSections.filter(s => s.assessment_id === assessmentId);
+  const selectedSections = PSYCHOLOGY_SECTIONS.filter(({ key }) =>
+    Boolean(selectedObservations[key]?.length || manualNotesSnapshot[key]?.trim() ||
+      (key === "monthly_assessment" && Object.values(monthlyRatings).some(value => value != null)))
+  ).map(({ key }) => key);
+  const canPreviewWrittenGuidance = previewOpen !== null && previewOpen !== "student" &&
+    matchesGuidanceAudience(recipientType, previewOpen, recipientStaffIds, previewStaffId);
+  const previewSections = PSYCHOLOGY_SECTIONS.filter(({ key }) => {
+    const permission = sectionPermissions[key];
+    return permission && previewOpen !== null && previewOpen !== "student" &&
+      matchesGuidanceAudience(permission.audience, previewOpen, permission.staff_ids, previewStaffId);
+  }).map(({ key }) => key);
+  const previewContent = {
+    selected_sections: previewSections,
+    selected_observations: Object.fromEntries(previewSections
+      .filter(key => sectionPermissions[key]?.include_observations).map(key => [key, selectedObservations[key] ?? []])),
+    manual_notes: Object.fromEntries(previewSections
+      .filter(key => sectionPermissions[key]?.include_notes).map(key => [key, manualNotesSnapshot[key] ?? ""])),
+    monthly_ratings: previewSections.includes("monthly_assessment") && sectionPermissions.monthly_assessment?.include_observations
+      ? monthlyRatings : {},
+  };
 
   return (
     <div className="panel-stack">
@@ -488,14 +579,7 @@ export function PsychologistGuidancePage({
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => {
-                setReportId(crypto.randomUUID());
-                setReportTitle("");
-                setGuidanceSummary("");
-                setStatus("draft");
-                setRecipientType("psychologist_only");
-                setShareWithStudent(false);
-              }}
+              onClick={() => startNewReport(studentId)}
             >
               New blank report
             </button>
@@ -560,9 +644,9 @@ export function PsychologistGuidancePage({
                           <button
                             type="button"
                             className="text-link"
-                            onClick={() => downloadScopedPdf("guidance_admin", gr.id)}
+                            onClick={() => downloadScopedPdf("guidance_private", gr.id, String(gr.student_id))}
                           >
-                            <Download size={13} /> PDF
+                            <Download size={13} /> Private PDF
                           </button>
                           {shares.length > 0 && (
                             <button
@@ -611,11 +695,8 @@ export function PsychologistGuidancePage({
               <span>Student *</span>
               <select
                 value={studentId}
-                onChange={e => {
-                  setStudentId(e.target.value);
-                  setAssessmentId("");
-                  setRecipientStaffIds([]);
-                }}
+                disabled={guidanceReports.some(report => report.id === reportId)}
+                onChange={e => startNewReport(e.target.value)}
               >
                 {students.map(st => (
                   <option key={st.id} value={st.id}>
@@ -625,7 +706,7 @@ export function PsychologistGuidancePage({
               </select>
             </label>
             <label>
-              <span>Import Approved Observations from Assessment (optional)</span>
+              <span>Import from Assessment (optional)</span>
               <select value={assessmentId} onChange={e => loadFromAssessment(e.target.value)}>
                 <option value="">Standalone report (manual entry)</option>
                 {studentAssessments.map(a => (
@@ -659,63 +740,91 @@ export function PsychologistGuidancePage({
             </label>
           </div>
 
-          {/* Section-level and Observation-level Selection */}
-          {assessmentSections.length > 0 && (
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
-              <strong style={{ display: "block", marginBottom: 8, fontSize: ".9rem" }}>
-                Select Assessment Sections &amp; Specific Observations to Include
-              </strong>
-              <div style={{ display: "grid", gap: 10 }}>
-                {PSYCHOLOGY_SECTIONS.map(secSpec => {
-                  const secRow = assessmentSections.find(s => s.section_key === secSpec.key);
-                  const obsList = Array.isArray(secRow?.selected_observations) ? secRow.selected_observations.map(String) : [];
-                  if (!obsList.length && !secRow?.manual_notes) return null;
-                  const checkedSec = selectedSections.includes(secSpec.key);
-                  return (
-                    <div key={secSpec.key} style={{ padding: 10, background: "#fff", borderRadius: 8, border: "1px solid var(--line)" }}>
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-                        <input
-                          type="checkbox"
-                          checked={checkedSec}
-                          onChange={() =>
-                            setSelectedSections(prev =>
-                              prev.includes(secSpec.key) ? prev.filter(k => k !== secSpec.key) : [...prev, secSpec.key]
-                            )
-                          }
-                        />
-                        {secSpec.title}
+          <fieldset className="stack-field" style={{ gap: 12, marginTop: 14 }}>
+            <legend>Assessment Sections 1–8</legend>
+            <p>Choose who can see each section when you publish. You can always see your notes and checked observations.</p>
+            {PSYCHOLOGY_SECTIONS.map(section => {
+              const { key, number, title } = section;
+              const source = assessmentSections.find(row => row.section_key === key);
+              const imported = Array.isArray(source?.selected_observations) ? source.selected_observations.map(String) : [];
+              const checked = selectedObservations[key] ?? [];
+              const choices = [...new Set([...imported, ...checked])];
+              const permission = sectionPermissions[key] ?? privateSectionPermission;
+              return (
+                <div key={key} style={{ padding: 12, display: "grid", gap: 8, border: "1px solid var(--line)", borderRadius: 8 }}>
+                  <div className="form-grid">
+                    <strong>Section {number} · {title}</strong>
+                    <label>
+                      <span>Section {number} access</span>
+                      <select
+                        value={permission.audience}
+                        onChange={e => setSectionPermission(key, { audience: e.target.value as SectionShareAudience, staff_ids: [] })}
+                      >
+                        {RECIPIENT_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {permission.audience !== "psychologist_only" && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                      <label className="row-field">
+                        <input type="checkbox" checked={permission.include_observations} onChange={e => setSectionPermission(key, { include_observations: e.target.checked })} />
+                        {section.isMonthlyRating ? "Share checked observations and ratings" : "Share checked observations"}
                       </label>
-                      {checkedSec && obsList.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6, paddingLeft: 24 }}>
-                          {obsList.map(obs => {
-                            const pickedObs = selectedObservations[secSpec.key]?.includes(obs) ?? false;
-                            return (
-                              <label key={obs} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: ".8rem", fontWeight: 500 }}>
-                                <input
-                                  type="checkbox"
-                                  checked={pickedObs}
-                                  onChange={() =>
-                                    setSelectedObservations(prev => {
-                                      const cur = prev[secSpec.key] ?? [];
-                                      return {
-                                        ...prev,
-                                        [secSpec.key]: cur.includes(obs) ? cur.filter(x => x !== obs) : [...cur, obs],
-                                      };
-                                    })
-                                  }
-                                />
-                                {obs}
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <label className="row-field">
+                        <input type="checkbox" checked={permission.include_notes} onChange={e => setSectionPermission(key, { include_notes: e.target.checked })} />
+                        Share notes from this section
+                      </label>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                  )}
+                  {permission.audience === "specific_staff" && (
+                    <fieldset>
+                      <legend>Staff for section {number}</legend>
+                      {eligibleStaffForStudent.length ? eligibleStaffForStudent.map(staff => (
+                        <label key={staff.id} className="row-field">
+                          <input
+                            type="checkbox"
+                            checked={permission.staff_ids.includes(staff.id)}
+                            onChange={e => setSectionPermission(key, {
+                              staff_ids: e.target.checked
+                                ? [...permission.staff_ids, staff.id]
+                                : permission.staff_ids.filter(id => id !== staff.id),
+                            })}
+                          />
+                          {String(staff.name)}
+                        </label>
+                      )) : <small>No active staff assigned to this student’s batch.</small>}
+                    </fieldset>
+                  )}
+                  {choices.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                      {choices.map(observation => (
+                        <label key={observation} className="row-field">
+                          <input type="checkbox" checked={checked.includes(observation)} onChange={e =>
+                            setSelectedObservations(prev => ({
+                              ...prev,
+                              [key]: e.target.checked
+                                ? [...checked, observation]
+                                : checked.filter(value => value !== observation),
+                            }))
+                          } />
+                          {observation}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  {section.isMonthlyRating && (
+                    <GuidanceSectionList content={{ selected_sections: [key], monthly_ratings: monthlyRatings }} showTitles={false} />
+                  )}
+                  <label className="stack-field">
+                    <span>Section {number} notes</span>
+                    <textarea rows={2} style={{ minHeight: 64 }} value={manualNotesSnapshot[key] ?? ""} onChange={e =>
+                      setManualNotesSnapshot(prev => ({ ...prev, [key]: e.target.value }))
+                    } />
+                  </label>
+                </div>
+              );
+            })}
+          </fieldset>
 
           {/* Structured Guidance Narrative Fields */}
           <div className="form-grid" style={{ marginTop: 14 }}>
@@ -748,7 +857,7 @@ export function PsychologistGuidancePage({
           {/* Sharing Configuration & Separate Student Approval */}
           <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #cbd5e1", display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <strong style={{ fontSize: ".94rem" }}>Recipient &amp; Field-Level Sharing Permissions</strong>
+              <strong style={{ fontSize: ".94rem" }}>Written Guidance &amp; Stress Sharing</strong>
               <span className="tag" style={{ background: recipientType === "psychologist_only" ? "#f1f5f9" : "#ede9fe" }}>
                 <Lock size={12} /> Default: Private – Psychologist Only
               </span>
@@ -756,7 +865,7 @@ export function PsychologistGuidancePage({
 
             <div className="form-grid">
               <label>
-                <span>Institutional Recipient Scope</span>
+                <span>Share written guidance with</span>
                 <select value={recipientType} onChange={e => setRecipientType(e.target.value as typeof recipientType)}>
                   {RECIPIENT_TYPES.map(rt => (
                     <option key={rt.value} value={rt.value}>
@@ -767,19 +876,6 @@ export function PsychologistGuidancePage({
               </label>
 
               <div style={{ display: "grid", gap: 6, fontSize: ".83rem" }}>
-                <strong>Approved Fields to Expose:</strong>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
-                  <input type="checkbox" checked={includeObservations} onChange={e => setIncludeObservations(e.target.checked)} />
-                  Include selected observations only
-                </label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
-                  <input type="checkbox" checked={includeManualNotes} onChange={e => setIncludeManualNotes(e.target.checked)} />
-                  Include section manual notes (explicit opt-in)
-                </label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
-                  <input type="checkbox" checked={includeMonthlyRatings} onChange={e => setIncludeMonthlyRatings(e.target.checked)} />
-                  Include monthly assessment ratings
-                </label>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
                   <input type="checkbox" checked={shareStressLevel} onChange={e => setShareStressLevel(e.target.checked)} />
                   Include latest stress level ({latestStress?.stress_level != null ? `Level ${latestStress.stress_level}` : "None recorded"})
@@ -900,6 +996,16 @@ export function PsychologistGuidancePage({
               </button>
             </div>
 
+            {previewOpen === "staff" && (
+              <label>
+                <span>Preview as assigned staff member</span>
+                <select value={previewStaffId} onChange={e => setPreviewStaffId(e.target.value)}>
+                  <option value="">Choose staff</option>
+                  {eligibleStaffForStudent.map(staff => <option key={staff.id} value={staff.id}>{String(staff.name)}</option>)}
+                </select>
+              </label>
+            )}
+
             {previewOpen === "student" ? (
               shareWithStudent ? (
                 <div style={{ padding: 14, borderRadius: 10, background: "#f5f3ff", border: "1px solid #ddd6fe", display: "grid", gap: 8 }}>
@@ -912,31 +1018,24 @@ export function PsychologistGuidancePage({
               ) : (
                 <Notice>Student sharing is disabled. Nothing from this report is visible in student-facing guidance.</Notice>
               )
-            ) : (previewOpen === "admin" && !["admin", "admin_and_staff"].includes(recipientType)) ||
-              (previewOpen === "staff" && !["staff", "specific_staff", "admin_and_staff"].includes(recipientType)) ? (
-              <Notice>
-                With current recipient scope ({recipientType.replaceAll("_", " ")}), this report is NOT visible to{" "}
-                {previewOpen === "admin" ? "Administrators" : "Teaching Staff"}.
-              </Notice>
+            ) : !canPreviewWrittenGuidance && !previewSections.length ? (
+              <Notice>This recipient has no access to this report.</Notice>
             ) : (
-              <div style={{ padding: 14, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)", display: "grid", gap: 8 }}>
+              <div className="panel-stack" style={{ padding: 14, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)", gap: 8 }}>
                 <strong>{reportTitle || "Guidance Report"}</strong>
-                {guidanceSummary && <p><strong>Summary:</strong> {guidanceSummary}</p>}
-                {includeObservations && Object.keys(selectedObservations).length > 0 && (
-                  <p>
-                    <strong>Observations:</strong>{" "}
-                    {Object.values(selectedObservations).flat().join(", ")}
-                  </p>
-                )}
-                {!includeManualNotes && <small style={{ color: "#059669" }}>Private assessment manual notes remain hidden.</small>}
-                {includeManualNotes && <small style={{ color: "#b45309" }}>Selected section manual notes WILL be shared.</small>}
-                {recommendedAcademic && <p><strong>Academic Support:</strong> {recommendedAcademic}</p>}
-                {recommendedEmotional && <p><strong>Emotional Support:</strong> {recommendedEmotional}</p>}
-                {classroomAdjustments && <p><strong>Classroom Adjustments:</strong> {classroomAdjustments}</p>}
-                {teacherActionPoints && <p><strong>Teacher Action Points:</strong> {teacherActionPoints}</p>}
-                {followupInstructions && <p><strong>Follow-up Instructions:</strong> {followupInstructions}</p>}
-                {shareStressLevel && latestStress?.stress_level != null && (
-                  <p><strong>Stress Level:</strong> Level {String(latestStress.stress_level)} ({stressDescriptor(Number(latestStress.stress_level))?.label})</p>
+                <GuidanceSectionList content={previewContent} />
+                {canPreviewWrittenGuidance && (
+                  <>
+                    {guidanceSummary && <p><strong>Summary</strong> {guidanceSummary}</p>}
+                    {recommendedAcademic && <p><strong>Academic Support</strong> {recommendedAcademic}</p>}
+                    {recommendedEmotional && <p><strong>Emotional Support</strong> {recommendedEmotional}</p>}
+                    {classroomAdjustments && <p><strong>Classroom Adjustments</strong> {classroomAdjustments}</p>}
+                    {teacherActionPoints && <p><strong>Teacher Action Points</strong> {teacherActionPoints}</p>}
+                    {followupInstructions && <p><strong>Follow-up Instructions</strong> {followupInstructions}</p>}
+                    {shareStressLevel && latestStress?.stress_level != null && (
+                      <p><strong>Stress Level</strong> Level {String(latestStress.stress_level)} ({stressDescriptor(Number(latestStress.stress_level))?.label})</p>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -1002,7 +1101,7 @@ export function SharedGuidancePortal({
   const [batchFilter, setBatchFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [activeReport, setActiveReport] = useState<Item | null>(reports[0] ?? null);
+  const [activeReportId, setActiveReportId] = useState(reports[0]?.id);
   const [notice, setNotice] = useState("");
 
   const filtered = reports.filter(r => {
@@ -1022,6 +1121,8 @@ export function SharedGuidancePortal({
     }
     return true;
   });
+
+  const activeReport = filtered.find(report => report.id === activeReportId) ?? filtered[0];
 
   async function downloadPdf(report: Item) {
     setNotice("");
@@ -1096,7 +1197,7 @@ export function SharedGuidancePortal({
                   <button
                     key={rep.id}
                     type="button"
-                    onClick={() => setActiveReport(rep)}
+                    onClick={() => setActiveReportId(rep.id)}
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
@@ -1142,6 +1243,21 @@ export function SharedGuidancePortal({
   );
 }
 
+function GuidanceSectionList({ content, showTitles = true }: { content: Record<string, unknown>; showTitles?: boolean }) {
+  return guidanceSectionBlocks(content).map(section => (
+    <div key={section.key} style={showTitles ? { padding: 12, borderRadius: 8, border: "1px solid var(--line)" } : undefined}>
+      {showTitles && <strong>Section {section.number} · {section.title}</strong>}
+      {section.observations.length > 0 && (
+        <ul style={{ margin: "4px 0", paddingLeft: 18 }}>
+          {section.observations.map(observation => <li key={observation}>{observation}</li>)}
+        </ul>
+      )}
+      {section.notes && <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{section.notes}</p>}
+      {section.ratings.length > 0 && <p style={{ margin: "4px 0" }}>{section.ratings.join(" ? ")}</p>}
+    </div>
+  ));
+}
+
 export function GuidanceDetailCard({
   report,
   data,
@@ -1153,9 +1269,8 @@ export function GuidanceDetailCard({
 }) {
   const student = list(data, "students").find(s => s.id === report.student_id);
   const batch = student ? list(data, "batches").find(b => b.id === student.batch_id) : undefined;
-  const content = (report.approved_content as Record<string, unknown> | undefined) ?? (report.approved_report_content as Record<string, unknown> | undefined) ?? {};
+  const content = (report.approved_content as Record<string, unknown> | undefined) ?? {};
   const stressDesc = stressDescriptor(report.shared_stress_level as number | undefined);
-  const obsRecord = (content.selected_observations as Record<string, string[]> | undefined) ?? {};
 
   return (
     <div className="panel-stack" style={{ gap: 12 }}>
@@ -1210,21 +1325,7 @@ export function GuidanceDetailCard({
         </div>
       )}
 
-      {Object.keys(obsRecord).length > 0 && (
-        <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
-          <strong style={{ display: "block", marginBottom: 4 }}>Shared Assessment Observations</strong>
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: ".86rem" }}>
-            {Object.entries(obsRecord).map(([secKey, items]) => {
-              const title = PSYCHOLOGY_SECTIONS.find(s => s.key === secKey)?.title ?? secKey;
-              return (
-                <li key={secKey}>
-                  <strong>{title}:</strong> {(Array.isArray(items) ? items : []).join(", ")}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      <GuidanceSectionList content={content} />
 
       <div className="form-grid">
         {Boolean(content.recommended_academic_support) && (

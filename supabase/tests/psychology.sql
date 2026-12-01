@@ -43,6 +43,11 @@ DECLARE
   ay uuid; cls uuid; b_assigned uuid; b_other uuid; sub uuid;
   s_assigned uuid; s_unassigned uuid; psych_id uuid;
   assess_id uuid; sec_id uuid; stress_id uuid; gr_id uuid;
+  second_report_id uuid := gen_random_uuid();
+  teacher_a constant uuid := '92000000-0000-4000-8000-000000000002';
+  projection jsonb;
+  report_input jsonb;
+  grants jsonb;
 BEGIN
   INSERT INTO public.academic_years(institution_id, name, starts_on, ends_on)
     VALUES (inst, '2026-27', '2026-04-01', '2027-03-31') RETURNING id INTO ay;
@@ -88,7 +93,11 @@ BEGIN
   INSERT INTO public.psychology_guidance_reports(institution_id, psychologist_id, student_id, assessment_id, report_title, report_date, approved_report_content, shared_stress_level, share_stress_level, share_with_student, status)
     VALUES (
       inst, psych_id, s_assigned, assess_id, 'Support Plan', '2026-11-30',
-      jsonb_build_object('guidance_summary', 'Visible summary', 'manual_notes', jsonb_build_object('emotional_wellbeing', 'Strictly private manual note.')),
+      jsonb_build_object(
+        'guidance_summary', 'Visible summary',
+        'selected_observations', '{"emotional_wellbeing":["Private observation"]}'::jsonb,
+        'manual_notes', '{"emotional_wellbeing":"Strictly private manual note."}'::jsonb
+      ),
       4, true, false, 'published'
     ) RETURNING id INTO gr_id;
 
@@ -117,8 +126,9 @@ BEGIN
   IF (SELECT count(*) FROM public.read_shared_guidance_reports(s_assigned)) <> 1 THEN
     RAISE EXCEPTION 'Admin failed to see shared guidance report';
   END IF;
-  IF (SELECT approved_content->'manual_notes' FROM public.read_shared_guidance_reports(s_assigned) LIMIT 1) IS NOT NULL THEN
-    RAISE EXCEPTION 'Manual notes leaked when include_manual_notes was false';
+  SELECT approved_content INTO projection FROM public.read_shared_guidance_reports(s_assigned);
+  IF projection->'manual_notes' <> '{}'::jsonb OR projection->'selected_observations' <> '{}'::jsonb THEN
+    RAISE EXCEPTION 'Legacy report exposed sections without explicit section permissions';
   END IF;
 
   -- Teaching Staff A (and B) must NOT see Admin-only share!
@@ -140,6 +150,102 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
   IF (SELECT count(*) FROM public.read_shared_guidance_reports(s_assigned)) <> 0 THEN
     RAISE EXCEPTION 'Revoked report remained accessible';
+  END IF;
+
+  INSERT INTO public.psychologist_student_assignments(institution_id, psychologist_id, student_id, is_active)
+    VALUES (inst, psych_id, s_unassigned, true);
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
+
+  report_input := jsonb_build_object(
+    'id', gr_id, 'student_id', s_assigned, 'assessment_id', assess_id,
+    'report_title', 'Section permissions test', 'report_date', '2026-11-30', 'status', 'published',
+    'share_stress_level', false, 'share_stress_trend', false, 'share_with_student', false,
+    'approved_report_content', '{
+      "guidance_summary":"Private written guidance",
+      "selected_observations":{"academic_psychology":["Admin observation"],"attention_concentration":["Staff observation"],"learning_attitude":["Private observation"]},
+      "manual_notes":{"academic_psychology":"Private academic note","attention_concentration":"Approved staff note","learning_attitude":"Private note"},
+      "monthly_ratings":{"learning_attitude":4}
+    }'::jsonb,
+    'section_permissions', jsonb_build_object(
+      'academic_psychology', '{"audience":"admin","include_observations":true,"include_notes":false}'::jsonb,
+      'monthly_assessment', '{"audience":"admin_and_staff","include_observations":true}'::jsonb,
+      'attention_concentration', jsonb_build_object(
+        'audience', 'specific_staff', 'staff_ids', jsonb_build_array(teacher_a),
+        'include_observations', false, 'include_notes', true
+      )
+    )
+  );
+  grants := jsonb_build_array(
+    '{"recipient_type":"admin","approved_fields":{"section_keys":["academic_psychology"],"guidance_content":false}}'::jsonb,
+    '{"recipient_type":"admin_and_staff","approved_fields":{"section_keys":["monthly_assessment"],"guidance_content":false}}'::jsonb,
+    jsonb_build_object('recipient_type', 'specific_staff', 'recipient_staff_id', teacher_a,
+      'approved_fields', '{"section_keys":["attention_concentration"],"guidance_content":false}'::jsonb)
+  );
+  PERFORM public.save_psychology_guidance(report_input, grants);
+  IF (SELECT approved_report_content->'manual_notes'->>'learning_attitude' FROM public.psychology_guidance_reports WHERE id = gr_id)
+      IS DISTINCT FROM 'Private note' THEN
+    RAISE EXCEPTION 'Psychologist lost private notes';
+  END IF;
+  BEGIN
+    PERFORM public.save_psychology_guidance(
+      report_input || '{"report_title":"Replacement that must roll back"}'::jsonb,
+      '[{"recipient_type":"specific_staff","recipient_staff_id":"90000000-0000-4000-8000-000000000001","approved_fields":{}}]'::jsonb
+    );
+    RAISE EXCEPTION 'Accepted an invalid staff grant';
+  EXCEPTION WHEN foreign_key_violation THEN
+    IF (SELECT report_title FROM public.psychology_guidance_reports WHERE id = gr_id)
+        IS DISTINCT FROM 'Section permissions test' THEN
+      RAISE EXCEPTION 'A failed share update changed the saved report';
+    END IF;
+  END;
+
+  PERFORM public.save_psychology_guidance(
+    report_input || jsonb_build_object(
+      'id', second_report_id, 'student_id', s_unassigned, 'assessment_id', NULL,
+      'section_permissions', '{
+        "attention_concentration":{"audience":"admin","include_observations":true},
+        "social_behaviour":{"audience":"admin","include_observations":true}
+      }'::jsonb
+    ),
+    '[{"recipient_type":"admin","approved_fields":{"section_keys":["attention_concentration","social_behaviour"],"guidance_content":false}}]'::jsonb
+  );
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
+  SELECT approved_content INTO projection FROM public.read_shared_guidance_reports(s_assigned);
+  IF projection->'selected_sections' IS DISTINCT FROM '["academic_psychology","monthly_assessment"]'::jsonb
+    OR projection->'selected_observations' IS DISTINCT FROM '{"academic_psychology":["Admin observation"]}'::jsonb
+    OR projection->'manual_notes' IS DISTINCT FROM '{}'::jsonb
+    OR projection->'monthly_ratings' IS DISTINCT FROM '{"learning_attitude":4}'::jsonb
+    OR projection ? 'guidance_summary' THEN
+    RAISE EXCEPTION 'Admin did not receive only sections 6 and 8 and their approved fields';
+  END IF;
+  IF (SELECT approved_content->'selected_sections' FROM public.read_shared_guidance_reports(s_unassigned))
+      IS DISTINCT FROM '["attention_concentration","social_behaviour"]'::jsonb THEN
+    RAISE EXCEPTION 'Second student did not receive independent section permissions';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000002', true);
+  SELECT approved_content INTO projection FROM public.read_shared_guidance_reports(s_assigned);
+  IF projection->'selected_sections' IS DISTINCT FROM '["attention_concentration","monthly_assessment"]'::jsonb
+    OR projection->'selected_observations' IS DISTINCT FROM '{}'::jsonb
+    OR projection->'manual_notes' IS DISTINCT FROM '{"attention_concentration":"Approved staff note"}'::jsonb
+    OR projection ? 'guidance_summary' THEN
+    RAISE EXCEPTION 'Assigned staff did not receive only the approved sections and fields';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000004', true);
+  IF EXISTS (SELECT 1 FROM public.read_shared_guidance_reports()) THEN
+    RAISE EXCEPTION 'Unassigned staff can view a restricted report';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
+  PERFORM public.save_psychology_guidance(
+    report_input || '{"section_permissions":{}}'::jsonb, '[]'::jsonb
+  );
+  PERFORM public.revoke_psychology_guidance(second_report_id);
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
+  IF EXISTS (SELECT 1 FROM public.read_shared_guidance_reports()) THEN
+    RAISE EXCEPTION 'Removed section permissions or report revocation left access active';
   END IF;
 END $$;
 

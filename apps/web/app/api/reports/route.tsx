@@ -5,7 +5,7 @@ import { actor, apiAllowed, appUrl } from "@/lib/supabase";
 import { loadData } from "@/lib/data";
 import { AcademicPdf, ScopedGuidancePdf, type ScopedGuidancePdfData } from "@/lib/pdf";
 import { makeReport, reportTypes } from "@/lib/report";
-import { PSYCHOLOGY_SECTIONS, stressDescriptor } from "@/lib/psychology";
+import { guidanceSectionBlocks, PSYCHOLOGY_SECTIONS, stressDescriptor } from "@/lib/psychology";
 
 export const maxDuration = 60;
 
@@ -13,7 +13,7 @@ const filter = z.object({
   type: z.string().refine(
     type =>
       Object.hasOwn(reportTypes, type) ||
-      ["psych_assessment", "guidance_admin", "guidance_staff", "guidance_student"].includes(type)
+      ["psych_assessment", "guidance_private", "guidance_admin", "guidance_staff", "guidance_student"].includes(type)
   ),
   personId: z.uuid().optional(),
   templateId: z.uuid().optional(),
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (from && to && from > to) return error("The reporting period is invalid.", 400);
 
   // 1. Confidential & Authorised Guidance / Psychology PDFs (recipient-enforced server-side)
-  if (["psych_assessment", "guidance_admin", "guidance_staff", "guidance_student"].includes(type)) {
+  if (["psych_assessment", "guidance_private", "guidance_admin", "guidance_staff", "guidance_student"].includes(type)) {
     if (!personId || !templateId) return error("Select a student and report record.", 400);
 
     try {
@@ -126,80 +126,62 @@ export async function POST(request: Request) {
             "STRICTLY CONFIDENTIAL — PSYCHOLOGIST USE ONLY. This private behavioural observation record is not a clinical diagnosis and must not be circulated without authorised consent.",
           blocks,
         };
-      } else if (type === "guidance_admin" || type === "guidance_staff") {
-        if (user.role === "psychologist") {
-          const { data: gr } = await user.client
-            .from("psychology_guidance_reports")
-            .select("*")
-            .eq("id", templateId)
-            .eq("student_id", personId)
-            .maybeSingle();
-          if (!gr) return error("Guidance report not found.", 404);
-          const c = (gr.approved_report_content as Record<string, unknown> | undefined) ?? {};
-          const blocks: { heading: string; body: string }[] = [];
-          if (c.guidance_summary) blocks.push({ heading: "Guidance Summary", body: String(c.guidance_summary) });
-          if (c.recommended_academic_support) blocks.push({ heading: "Recommended Academic Support", body: String(c.recommended_academic_support) });
-          if (c.recommended_emotional_support) blocks.push({ heading: "Recommended Emotional Support", body: String(c.recommended_emotional_support) });
-          if (c.recommended_classroom_adjustments) blocks.push({ heading: "Recommended Classroom Adjustments", body: String(c.recommended_classroom_adjustments) });
-          if (c.teacher_action_points) blocks.push({ heading: "Teacher Action Points", body: String(c.teacher_action_points) });
-          if (c.followup_instructions) blocks.push({ heading: "Follow-up Instructions", body: String(c.followup_instructions) });
-          docData = {
-            institution,
-            audienceLabel: type === "guidance_admin" ? "ADMINISTRATOR GUIDANCE COPY" : "AUTHORISED STAFF GUIDANCE COPY",
-            title: String(gr.report_title),
-            studentName: String(studRow.name),
-            studentId: String(studRow.admission_number ?? "—"),
-            classBatch,
-            reportDate: String(gr.report_date),
-            psychologistName: user.display_name,
-            psychologistDesignation: "School Psychologist",
-            generatedAt,
-            confidentialityNotice:
-              "CONFIDENTIAL STUDENT GUIDANCE. Prepared and selectively authorised by the institutional psychologist. Handle in accordance with institutional safeguarding policy.",
-            blocks,
-          };
-        } else {
-          if (type === "guidance_admin" && user.role !== "admin") return error("Administrator access required.", 403);
-          if (type === "guidance_staff" && user.role !== "staff") return error("Authorised staff access required.", 403);
-          const { data: shared } = await user.client.rpc("read_shared_guidance_reports", { p_student_id: personId });
-          const rep = (shared as Record<string, unknown>[] | null)?.find(r => r.id === templateId);
-          if (!rep) return error("This guidance report is unavailable or access has been revoked.", 403);
-
-          const c = (rep.approved_content as Record<string, unknown> | undefined) ?? {};
-          const blocks: { heading: string; body: string }[] = [];
-          if (rep.shared_stress_level != null) {
-            const sd = stressDescriptor(Number(rep.shared_stress_level));
-            blocks.push({ heading: "Authorised Stress Level", body: `Level ${rep.shared_stress_level} — ${sd?.label ?? ""}` });
-          }
-          if (c.guidance_summary) blocks.push({ heading: "Guidance Summary", body: String(c.guidance_summary) });
-          if (c.selected_observations && typeof c.selected_observations === "object") {
-            const obsLines = Object.entries(c.selected_observations as Record<string, string[]>).map(
-              ([k, items]) => `${k.replaceAll("_", " ")}: ${(items ?? []).join(", ")}`
-            );
-            if (obsLines.length) blocks.push({ heading: "Shared Observations", body: obsLines.join("\n") });
-          }
-          if (c.recommended_academic_support) blocks.push({ heading: "Recommended Academic Support", body: String(c.recommended_academic_support) });
-          if (c.recommended_emotional_support) blocks.push({ heading: "Recommended Emotional Support", body: String(c.recommended_emotional_support) });
-          if (c.recommended_classroom_adjustments) blocks.push({ heading: "Recommended Classroom Adjustments", body: String(c.recommended_classroom_adjustments) });
-          if (c.teacher_action_points) blocks.push({ heading: "Teacher Action Points", body: String(c.teacher_action_points) });
-          if (c.followup_instructions) blocks.push({ heading: "Follow-up Instructions", body: String(c.followup_instructions) });
-
-          docData = {
-            institution,
-            audienceLabel: type === "guidance_admin" ? "ADMINISTRATOR GUIDANCE REPORT" : "STAFF GUIDANCE REPORT",
-            title: String(rep.report_title),
-            studentName: String(studRow.name),
-            studentId: String(studRow.admission_number ?? "—"),
-            classBatch,
-            reportDate: String(rep.report_date),
-            psychologistName: String(rep.psychologist_name ?? "School Psychologist"),
-            psychologistDesignation: String(rep.psychologist_designation ?? "School Psychologist"),
-            generatedAt,
-            confidentialityNotice:
-              "CONFIDENTIAL INSTITUTIONAL GUIDANCE. Contains strictly psychologist-approved guidance sections only.",
-            blocks,
-          };
+      } else if (type === "guidance_private" || type === "guidance_admin" || type === "guidance_staff") {
+        const privateCopy = type === "guidance_private";
+        if (privateCopy && (user.role !== "psychologist" || !user.psychologistId)) {
+          return error("Psychologist access is required for private guidance PDFs.", 403);
         }
+        if (type === "guidance_admin" && user.role !== "admin") return error("Administrator access required.", 403);
+        if (type === "guidance_staff" && user.role !== "staff") return error("Authorised staff access required.", 403);
+
+        let report: Record<string, unknown> | undefined;
+        if (privateCopy) {
+          const { data } = await user.client.from("psychology_guidance_reports").select("*")
+            .eq("id", templateId).eq("student_id", personId).maybeSingle();
+          report = data ?? undefined;
+        } else {
+          const { data } = await user.client.rpc("read_shared_guidance_reports", { p_student_id: personId });
+          report = (data as Record<string, unknown>[] | null)?.find(row => row.id === templateId);
+        }
+        if (!report) return error("This guidance report is unavailable or access has been revoked.", privateCopy ? 404 : 403);
+
+        const content = (report[privateCopy ? "approved_report_content" : "approved_content"] as Record<string, unknown> | undefined) ?? {};
+        const blocks: { heading: string; body: string }[] = [];
+
+        if (report.shared_stress_level != null) {
+          const sd = stressDescriptor(Number(report.shared_stress_level));
+          blocks.push({ heading: "Stress Level", body: `Level ${report.shared_stress_level} — ${sd?.label ?? ""}` });
+        }
+        if (content.guidance_summary) blocks.push({ heading: "Guidance Summary", body: String(content.guidance_summary) });
+        for (const section of guidanceSectionBlocks(content)) {
+          blocks.push({
+            heading: `Section ${section.number}: ${section.title}`,
+            body: [section.observations.join("\n"), section.notes, section.ratings.join("\n")].filter(Boolean).join("\n"),
+          });
+        }
+        if (content.recommended_academic_support) blocks.push({ heading: "Recommended Academic Support", body: String(content.recommended_academic_support) });
+        if (content.recommended_emotional_support) blocks.push({ heading: "Recommended Emotional Support", body: String(content.recommended_emotional_support) });
+        if (content.recommended_classroom_adjustments) blocks.push({ heading: "Recommended Classroom Adjustments", body: String(content.recommended_classroom_adjustments) });
+        if (content.teacher_action_points) blocks.push({ heading: "Teacher Action Points", body: String(content.teacher_action_points) });
+        if (content.followup_instructions) blocks.push({ heading: "Follow-up Instructions", body: String(content.followup_instructions) });
+
+        docData = {
+          institution,
+          audienceLabel: privateCopy ? "PRIVATE PSYCHOLOGIST GUIDANCE COPY"
+            : type === "guidance_admin" ? "ADMINISTRATOR GUIDANCE REPORT" : "STAFF GUIDANCE REPORT",
+          title: String(report.report_title),
+          studentName: String(studRow.name),
+          studentId: String(studRow.admission_number ?? "?"),
+          classBatch,
+          reportDate: String(report.report_date),
+          psychologistName: privateCopy ? user.display_name : String(report.psychologist_name ?? "School Psychologist"),
+          psychologistDesignation: String(report.psychologist_designation ?? "School Psychologist"),
+          generatedAt,
+          confidentialityNotice: privateCopy
+            ? "CONFIDENTIAL. FOR THE PSYCHOLOGIST’S USE."
+            : "CONFIDENTIAL INSTITUTIONAL GUIDANCE. Contains psychologist-approved guidance sections.",
+          blocks,
+        };
       } else {
         // guidance_student — ONLY explicitly Share-with-Student approved fields!
         const { data: studentApproved } = await user.client.rpc("read_student_approved_guidance", { p_student_id: personId });

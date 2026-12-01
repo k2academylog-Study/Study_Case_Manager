@@ -247,6 +247,45 @@ export const ratingAreaEnum = z.enum([
   "support_intervention_progress",
 ]);
 
+export const sectionShareAudienceEnum = z.enum([
+  "psychologist_only",
+  "admin",
+  "staff",
+  "specific_staff",
+  "admin_and_staff",
+]);
+
+export type SectionShareAudience = z.infer<typeof sectionShareAudienceEnum>;
+
+export const sectionPermissionSchema = z.object({
+  audience: sectionShareAudienceEnum.default("psychologist_only"),
+  include_observations: z.boolean().default(true),
+  include_notes: z.boolean().default(false),
+  staff_ids: z.array(z.uuid()).max(100).default([]),
+}).refine(permission => permission.audience !== "specific_staff" || permission.staff_ids.length > 0, {
+  message: "Choose at least one assigned staff member for each section shared with specific staff.",
+});
+
+export const sectionPermissionsSchema = z.partialRecord(sectionKeyEnum, sectionPermissionSchema);
+export type SectionPermissions = z.infer<typeof sectionPermissionsSchema>;
+export type SectionPermission = z.infer<typeof sectionPermissionSchema>;
+export const privateSectionPermission: SectionPermission = {
+  audience: "psychologist_only",
+  include_observations: true,
+  include_notes: false,
+  staff_ids: [],
+};
+
+export function matchesGuidanceAudience(
+  audience: unknown,
+  role: "admin" | "staff",
+  staffIds: readonly string[] = [],
+  staffId?: string
+) {
+  if (audience === "admin_and_staff" || audience === role) return true;
+  return role === "staff" && audience === "specific_staff" && !!staffId && staffIds.includes(staffId);
+}
+
 export const assessmentSectionInputSchema = z.object({
   section_key: sectionKeyEnum,
   selected_observations: z.array(z.string().max(300)).max(25).default([]),
@@ -364,9 +403,7 @@ export const saveGuidanceSchema = z.object({
     })
     .nullable()
     .optional(),
-  recipient_type: z
-    .enum(["psychologist_only", "admin", "staff", "specific_staff", "admin_and_staff"])
-    .default("psychologist_only"),
+  recipient_type: sectionShareAudienceEnum.default("psychologist_only"),
   recipient_staff_ids: z.array(z.uuid()).max(100).default([]),
   approved_fields: approvedFieldsSchema.default({
     include_observations: true,
@@ -383,7 +420,114 @@ export const saveGuidanceSchema = z.object({
     include_followup_instructions: true,
     share_with_student: false,
   }),
+  section_permissions: sectionPermissionsSchema.default({}),
 });
+
+export const guidanceNarrativeFields = {
+  guidance_summary: "include_guidance_summary",
+  recommended_academic_support: "include_academic_support",
+  recommended_emotional_support: "include_emotional_support",
+  recommended_classroom_adjustments: "include_classroom_adjustments",
+  teacher_action_points: "include_teacher_actions",
+  followup_instructions: "include_followup_instructions",
+} as const;
+
+export function buildGuidanceRecord(p: z.infer<typeof saveGuidanceSchema>) {
+  const approvedContent = {
+    selected_sections: p.selected_sections,
+    selected_observations: p.selected_observations,
+    manual_notes: p.manual_notes,
+    monthly_ratings: p.monthly_ratings,
+    guidance_summary: p.guidance_summary,
+    recommended_academic_support: p.recommended_academic_support,
+    recommended_emotional_support: p.recommended_emotional_support,
+    recommended_classroom_adjustments: p.recommended_classroom_adjustments,
+    teacher_action_points: p.teacher_action_points,
+    followup_instructions: p.followup_instructions,
+  };
+  const shares = new Map<string, {
+    recipient_type: SectionShareAudience | "student";
+    recipient_staff_id: string | null;
+    approved_fields: { section_keys: SectionKey[] } & Record<string, unknown>;
+  }>();
+
+  function getShare(audience: SectionShareAudience | "student", staffId: string | null) {
+    const key = staffId ?? audience;
+    let share = shares.get(key);
+    if (!share) {
+      share = {
+        recipient_type: audience,
+        recipient_staff_id: staffId,
+        approved_fields: { section_keys: [], guidance_content: false },
+      };
+      shares.set(key, share);
+    }
+    return share;
+  }
+
+  if (p.status === "published" || p.status === "updated") {
+    if (p.recipient_type !== "psychologist_only") {
+      const fields = Object.fromEntries(Object.values(guidanceNarrativeFields).map(key => [key, p.approved_fields[key]]));
+      for (const staffId of p.recipient_type === "specific_staff" ? p.recipient_staff_ids : [null]) {
+        Object.assign(getShare(p.recipient_type, staffId).approved_fields, fields, {
+          guidance_content: true,
+          include_stress_level: p.share_stress_level && p.approved_fields.include_stress_level,
+          include_stress_trend: p.share_stress_trend && p.approved_fields.include_stress_trend,
+        });
+      }
+    }
+    for (const { key } of PSYCHOLOGY_SECTIONS) {
+      const permission = p.section_permissions[key];
+      if (!permission || permission.audience === "psychologist_only") continue;
+      for (const staffId of permission.audience === "specific_staff" ? permission.staff_ids : [null]) {
+        getShare(permission.audience, staffId).approved_fields.section_keys.push(key);
+      }
+    }
+    if (p.share_with_student) {
+      Object.assign(getShare("student", null).approved_fields, {
+        share_with_student: true,
+        include_stress_level: Boolean(p.student_approved_content?.include_stress_level && p.share_stress_level),
+      });
+    }
+  }
+
+  return {
+    report: {
+      id: p.id,
+      student_id: p.student_id,
+      assessment_id: p.assessment_id ?? null,
+      stress_assessment_id: p.stress_assessment_id ?? null,
+      report_title: p.report_title,
+      report_date: p.report_date,
+      next_review_date: p.next_review_date ?? null,
+      status: p.status,
+      approved_report_content: approvedContent,
+      section_permissions: p.section_permissions,
+      student_approved_content: p.share_with_student ? p.student_approved_content ?? null : null,
+      shared_stress_level: p.share_stress_level ? p.shared_stress_level ?? null : null,
+      share_stress_level: p.share_stress_level,
+      share_stress_trend: p.share_stress_trend,
+      share_with_student: p.share_with_student,
+    },
+    shares: [...shares.values()],
+  };
+}
+
+export function guidanceSectionBlocks(content: Record<string, unknown>) {
+  const keys = Array.isArray(content.selected_sections) ? content.selected_sections : [];
+  const observations = content.selected_observations as Record<string, string[]> | undefined;
+  const notes = content.manual_notes as Record<string, string> | undefined;
+  const ratings = content.monthly_ratings as Record<string, number | null> | undefined;
+  return PSYCHOLOGY_SECTIONS.filter(({ key }) => keys.includes(key)).map(section => ({
+    ...section,
+    observations: observations?.[section.key] ?? [],
+    notes: notes?.[section.key] ?? "",
+    ratings: section.key === "monthly_assessment" && ratings
+      ? [...MONTHLY_RATING_AREAS, { key: "overall_monthly_rating", label: "Overall monthly rating" }]
+          .flatMap(area => ratings[area.key] == null ? [] : [`${area.label}: ${ratings[area.key]}/5`])
+      : [],
+  }));
+}
 
 export const saveFollowupSchema = z.object({
   id: z.uuid(),
