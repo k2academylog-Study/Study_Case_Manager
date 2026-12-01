@@ -294,7 +294,28 @@ BEGIN
   END IF;
 
   PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
+  INSERT INTO public.psychology_report_shares(
+    institution_id, psychologist_id, student_id, resource_type, resource_id, recipient_type, recipient_staff_id
+  ) VALUES (inst, psych_id, s_assigned, 'stress_assessment', stress_id, 'specific_staff', teacher_a);
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000002', true);
+  IF EXISTS (SELECT 1 FROM public.read_shared_guidance_reports(s_assigned))
+    OR (SELECT stress_level FROM public.read_shared_student_stress(s_assigned)) IS DISTINCT FROM 4::smallint THEN
+    RAISE EXCEPTION 'Assigned staff could not read a standalone stress share';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000004', true);
+  IF EXISTS (SELECT 1 FROM public.read_shared_student_stress(s_assigned) WHERE has_shared_stress) THEN
+    RAISE EXCEPTION 'An unapproved staff member could read a standalone stress share';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
   UPDATE public.psychology_report_shares SET is_active = false, revoked_at = now() WHERE resource_id = stress_id;
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000002', true);
+  IF EXISTS (SELECT 1 FROM public.read_shared_student_stress(s_assigned) WHERE has_shared_stress) THEN
+    RAISE EXCEPTION 'Revoked standalone stress share remained visible to staff';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
   PERFORM public.save_psychology_guidance(
     report_input || jsonb_build_object(
       'stress_assessment_id', stress_id, 'shared_stress_level', 4, 'share_stress_level', true,

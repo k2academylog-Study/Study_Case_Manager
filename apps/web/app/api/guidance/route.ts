@@ -3,7 +3,7 @@ import { z } from "zod";
 import { actor } from "@/lib/supabase";
 
 function fail(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+  return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function GET(request: Request) {
@@ -38,11 +38,12 @@ export async function GET(request: Request) {
   }
 
   // Admin & authorised teaching staff receive strictly scoped RPC projections only
-  const [{ data: sharedReports }, { data: sharedStress }, { data: studentApproved }] = await Promise.all([
+  const [{ data: sharedReports }, { data: sharedStress, error: stressError }, { data: studentApproved }] = await Promise.all([
     client.rpc("read_shared_guidance_reports", { p_student_id: pid }),
-    pid ? client.rpc("read_shared_student_stress", { p_student_id: pid }) : Promise.resolve({ data: [] }),
+    pid ? client.rpc("read_shared_student_stress", { p_student_id: pid }) : Promise.resolve({ data: [], error: null }),
     pid ? client.rpc("read_student_approved_guidance", { p_student_id: pid }) : Promise.resolve({ data: [] }),
   ]);
+  if (stressError) return fail("The shared stress level could not be loaded.", 503);
 
   return NextResponse.json(
     {

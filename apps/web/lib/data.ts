@@ -305,7 +305,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
 
   // Load ONLY explicitly shared psychology guidance & stress summaries via strict scoped RPCs
   const needsSharedGuidance =
-    ["guidance-reports", "reports", "analytics", "student-performance"].includes(root) ||
+    ["guidance-reports", "reports"].includes(root) ||
     /^students\/[^/]+$/.test(route);
 
   if (needsSharedGuidance) {

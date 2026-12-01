@@ -60,6 +60,31 @@ test("a student report displays only its own shared stress level", async ({ page
   await expect(page.getByText(/^Level 3:/)).toHaveCount(0);
 });
 
+test("an approved standalone stress level appears in Student Performance", async ({ page }) => {
+  const studentId = "00000000-0000-4000-8000-000000000514";
+  const studentName = "Aarav Mehta S.";
+  await page.goto(`/demo/staff/psychology/stress?student=${studentId}`);
+  await expect(page.getByLabel("Assigned Student")).toHaveValue(studentId);
+  await page.getByRole("button", { name: /^Level 4/ }).click();
+  await page.getByLabel("Optional Confidential Stress Notes").fill("Private assessment note");
+  await page.getByLabel("Visibility Scope").selectOption("specific_staff");
+  await page.getByRole("checkbox", { name: "Priya Sharma" }).check();
+  await page.getByRole("button", { name: "Record Stress Assessment" }).click();
+  await expect(page.getByText(/stress record saved with explicit sharing permission/)).toBeVisible();
+
+  await page.goto("/demo/staff/student-performance");
+  await page.getByRole("row").filter({ hasText: studentName }).getByRole("button", { name: "View performance" }).click();
+  const performance = page.getByRole("dialog");
+  await expect(performance.getByText(/^Level 4:/)).toBeVisible();
+  await performance.getByRole("button", { name: "Guidance Reports & Stress Level" }).click();
+  await expect(performance.getByText(/^Level 4:/)).toBeVisible();
+  await expect(performance.getByText("No guidance reports shared")).toBeVisible();
+  await expect(performance.getByText("Private assessment note")).toHaveCount(0);
+
+  await page.goto(`/demo/admin/reports/students/${studentId}`);
+  await expect(page.getByText("No stress level has been shared.")).toBeVisible();
+});
+
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
   await page.goto("/demo/admin/calendar");
   await expect(page.getByRole("button",{name:"Month",exact:true})).toBeVisible();

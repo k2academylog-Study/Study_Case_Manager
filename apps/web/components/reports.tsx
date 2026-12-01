@@ -198,6 +198,7 @@ export function ReportPage({
   embeddedAnalytics = false,
   defaultPeriod,
   viewerRole,
+  loadGuidanceOnDemand = false,
 }: {
   data: Data;
   base: string;
@@ -208,6 +209,7 @@ export function ReportPage({
   embeddedAnalytics?: boolean;
   defaultPeriod?: Exclude<ReportPeriod, "custom">;
   viewerRole?: "admin" | "staff";
+  loadGuidanceOnDemand?: boolean;
 }) {
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
@@ -229,6 +231,51 @@ export function ReportPage({
   const [template, setTemplate] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sharedGuidance, setSharedGuidance] = useState<{ studentId: string; data: Data | null }>();
+  const guidanceStudentId = loadGuidanceOnDemand && !demo && kind === "student" ? person : "";
+
+  useEffect(() => {
+    if (!guidanceStudentId) return;
+    const controller = new AbortController();
+    setSharedGuidance(undefined);
+    async function loadGuidance() {
+      try {
+        const response = await fetch(`/api/guidance?studentId=${encodeURIComponent(guidanceStudentId)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Shared guidance is unavailable.");
+        const { reports, stress, studentGuidance } = await response.json() as {
+          reports: Item[];
+          stress: Record<string, unknown>;
+          studentGuidance: Item[];
+        };
+        if (!controller.signal.aborted) setSharedGuidance({
+          studentId: guidanceStudentId,
+          data: {
+            shared_guidance_reports: reports,
+            shared_student_stress: stress?.has_shared_stress === true
+              ? [{ ...stress, id: guidanceStudentId, student_id: guidanceStudentId }]
+              : [],
+            student_approved_guidance: studentGuidance,
+          },
+        });
+      } catch {
+        if (!controller.signal.aborted) setSharedGuidance({ studentId: guidanceStudentId, data: null });
+      }
+    }
+    void loadGuidance();
+    return () => controller.abort();
+  }, [guidanceStudentId]);
+
+  const guidanceData = useMemo(() => {
+    if (!guidanceStudentId) return data;
+    if (sharedGuidance?.studentId !== guidanceStudentId) return undefined;
+    return sharedGuidance.data && { ...data, ...sharedGuidance.data };
+  }, [data, guidanceStudentId, sharedGuidance]);
+  const guidanceNotice = guidanceData === null
+    ? <Notice type="error">Shared guidance and stress information could not be loaded.</Notice>
+    : <p role="status">Loading shared guidance and stress information…</p>;
 
   useEffect(() => {
     if (personId !== undefined) setPerson(personId);
@@ -499,13 +546,18 @@ export function ReportPage({
             </div>
           )}
 
+          {isStudentView && studentViewTab === "academic" && (
+            <div style={{ marginBottom: 14 }}>
+              {guidanceData ? <StudentStressLevelSection data={guidanceData} studentId={person} /> : guidanceNotice}
+            </div>
+          )}
           {isStudentView && studentViewTab === "guidance" ? (
-            <StudentGuidanceReportTab
-              data={data}
+            guidanceData ? <StudentGuidanceReportTab
+              data={guidanceData}
               studentId={person}
               demo={demo}
               viewerRole={viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff")}
-            />
+            /> : guidanceNotice
           ) : (
             <>
           {/* Student Hero Cards + Secondary Strip OR Generic KPIs */}
@@ -882,11 +934,6 @@ export function ReportPage({
               );
             })}
           </div>
-          {isStudentView && (
-            <div style={{ marginTop: 14 }}>
-              <StudentStressLevelSection data={data} studentId={person} />
-            </div>
-          )}
             </>
           )}
           <p className="print-only">Authorized signature __________________________ · Generated {report.generated}</p>

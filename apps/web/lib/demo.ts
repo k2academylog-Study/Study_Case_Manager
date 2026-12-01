@@ -389,21 +389,6 @@ export function demoData(today = dateKey()): Data {
     },
   ];
 
-  const shared_student_stress = [
-    {
-      id: students[0].id,
-      student_id: students[0].id,
-      has_shared_stress: true,
-      stress_level: 3,
-      assessment_date: relativeDate(today, -4),
-      updated_at: relativeDate(today, -4) + "T12:05:00Z",
-      guidance_summary: psychology_guidance_reports[0].approved_report_content.guidance_summary,
-      trend: [
-        { assessment_date: relativeDate(today, -35), stress_level: 4 },
-        { assessment_date: relativeDate(today, -5), stress_level: 3 },
-      ],
-    },
-  ];
   const student_approved_guidance = [
     {
       id: guidanceReportId,
@@ -475,7 +460,6 @@ export function demoData(today = dateKey()): Data {
     psychology_report_shares,
     psychology_followups,
     psychology_audit_logs: [],
-    shared_student_stress,
     student_approved_guidance,
   };
 }
@@ -535,6 +519,54 @@ export function guidanceDemoReports(data: Data, role: "admin" | "staff", staffId
   });
 }
 
+export function sharedStressDemo(data: Data, role: "admin" | "staff", staffId?: string): Item[] {
+  const assessments = list(data, "student_stress_assessments");
+  const reports = list(data, "psychology_guidance_reports");
+  const shared = new Map<string, Item>();
+  const shares = list(data, "psychology_report_shares")
+    .filter(share => share.is_active && !share.revoked_at &&
+      matchesGuidanceAudience(share.recipient_type, role, [String(share.recipient_staff_id)], staffId))
+    .sort((a, b) => String(b.shared_at).localeCompare(String(a.shared_at)));
+
+  for (const share of shares) {
+    const studentId = String(share.student_id);
+    if (shared.has(studentId)) continue;
+    const fields = (share.approved_fields ?? {}) as Record<string, unknown>;
+    const matchesStudent = (item: Item) => item.student_id === share.student_id && item.psychologist_id === share.psychologist_id;
+    const report = share.resource_type === "guidance_report" && fields.guidance_content !== false && fields.include_stress_level === true
+      ? reports.find(item => matchesStudent(item) && item.id === share.resource_id &&
+          (item.status === "published" || item.status === "updated") && item.share_stress_level === true)
+      : undefined;
+    const assessmentId = share.resource_type === "stress_assessment" ? share.resource_id : report?.stress_assessment_id;
+    const assessment = assessments.find(item => matchesStudent(item) && item.id === assessmentId);
+    const level = report ? report.shared_stress_level : assessment?.stress_level;
+    if (level == null) continue;
+
+    const date = String(report?.report_date ?? assessment?.assessment_date);
+    const cutoffDate = String(assessment?.assessment_date ?? date);
+    const cutoffTime = String(assessment?.created_at ?? share.shared_at);
+    const content = report?.approved_report_content as Record<string, unknown> | undefined;
+    shared.set(studentId, {
+      id: studentId,
+      student_id: studentId,
+      has_shared_stress: true,
+      stress_level: level,
+      assessment_date: date,
+      updated_at: report?.updated_at ?? share.shared_at,
+      guidance_summary: fields.include_guidance_summary !== false ? content?.guidance_summary : undefined,
+      trend: fields.include_stress_trend === true && (!report || report.share_stress_trend === true)
+        ? assessments.filter(item => matchesStudent(item) && item.stress_level != null &&
+            String(item.assessment_date) <= cutoffDate && String(item.created_at) <= cutoffTime &&
+            String(item.created_at) <= String(share.shared_at))
+            .sort((a, b) => String(b.assessment_date).localeCompare(String(a.assessment_date)))
+            .slice(0, 12).reverse()
+            .map(item => ({ assessment_date: item.assessment_date, stress_level: item.stress_level }))
+        : undefined,
+    });
+  }
+  return [...shared.values()];
+}
+
 export function staffDemo(data: Data): Data {
   const staff = list(data, "staff").slice(0, 1);
   const staff_assignments = list(data, "staff_assignments").filter(r => r.staff_id === staff[0]?.id && r.active);
@@ -588,7 +620,7 @@ export function staffDemo(data: Data): Data {
     shared_guidance_reports: guidanceDemoReports(data, "staff", staff[0]?.id).filter(
       report => allowedStudentIds.has(String(report.student_id))
     ),
-    shared_student_stress: list(data, "shared_student_stress").filter(r => allowedStudentIds.has(String(r.student_id))),
+    shared_student_stress: sharedStressDemo(data, "staff", staff[0]?.id).filter(r => allowedStudentIds.has(String(r.student_id))),
     student_approved_guidance: list(data, "student_approved_guidance").filter(r => allowedStudentIds.has(String(r.student_id))),
   };
 }

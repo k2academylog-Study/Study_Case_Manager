@@ -6,8 +6,8 @@ import Link from "next/link";
 import { Server } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
-import { guidanceDemoReports, staffDemo } from "@/lib/demo";
-import { buildGuidanceRecord, saveGuidanceSchema } from "@/lib/psychology";
+import { guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
+import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
 import { Dashboard } from "./dashboard";
@@ -96,20 +96,45 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
   }
 
   if (op === "save-stress") {
-    const id = String(payload.id ?? crypto.randomUUID());
+    const stress = saveStressSchema.parse(payload);
+    const id = stress.id ?? crypto.randomUUID();
+    const now = new Date().toISOString();
     next.student_stress_assessments = [
       {
         id,
         psychologist_id: psychologistId,
-        student_id: payload.student_id,
-        stress_level: payload.stress_level,
-        assessment_date: payload.assessment_date,
-        observation_source: payload.observation_source,
-        confidential_notes: payload.confidential_notes,
-        next_review_date: payload.next_review_date,
-        created_at: new Date().toISOString(),
+        student_id: stress.student_id,
+        stress_level: stress.stress_level,
+        assessment_date: stress.assessment_date,
+        observation_source: stress.observation_source,
+        confidential_notes: stress.confidential_notes,
+        next_review_date: stress.next_review_date,
+        created_at: now,
       },
       ...list(local, "student_stress_assessments"),
+    ];
+    const recipients = stress.visibility === "psychologist_only" || stress.stress_level === null
+      ? []
+      : stress.visibility === "specific_staff" ? stress.recipient_staff_ids ?? [] : [null];
+    next.psychology_report_shares = [
+      ...recipients.map(staffId => ({
+        id: crypto.randomUUID(),
+        psychologist_id: psychologistId,
+        student_id: stress.student_id,
+        resource_type: "stress_assessment",
+        resource_id: id,
+        recipient_type: stress.visibility,
+        recipient_staff_id: staffId,
+        approved_fields: { include_stress_level: true, include_stress_trend: stress.include_stress_trend },
+        shared_at: now,
+        is_active: true,
+      })),
+      ...list(local, "psychology_report_shares").map(share =>
+        share.resource_type === "stress_assessment" && share.student_id === stress.student_id &&
+        share.psychologist_id === psychologistId && share.is_active
+          ? { ...share, is_active: false, revoked_at: now }
+          : share
+      ),
     ];
     return next;
   }
@@ -231,7 +256,11 @@ export function Workspace({
     ? effectiveRole === "staff"
       ? staffDemo(local)
       : effectiveRole === "admin"
-        ? { ...local, shared_guidance_reports: guidanceDemoReports(local, "admin") }
+        ? {
+            ...local,
+            shared_guidance_reports: guidanceDemoReports(local, "admin"),
+            shared_student_stress: sharedStressDemo(local, "admin"),
+          }
         : local
     : source;
 
@@ -423,6 +452,7 @@ export function Workspace({
                   personId={studentId}
                   defaultPeriod="month"
                   embeddedAnalytics
+                  loadGuidanceOnDemand
                   viewerRole={role}
                 />
               )
@@ -563,7 +593,7 @@ export function Workspace({
           {roster &&
             (roster.kind === "student" ? (
               <Modal title={String(roster.row.name) + " · performance"} close={() => setRoster(null)}>
-                <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded viewerRole={role} />
+                <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded loadGuidanceOnDemand viewerRole={role} />
               </Modal>
             ) : (
               <WorkRoster kind={roster.kind} parent={roster.row} data={data} demo={demo} run={run} close={() => setRoster(null)} />
