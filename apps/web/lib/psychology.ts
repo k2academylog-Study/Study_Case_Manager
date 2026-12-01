@@ -444,6 +444,12 @@ export function buildGuidanceRecord(p: z.infer<typeof saveGuidanceSchema>) {
     recommended_classroom_adjustments: p.recommended_classroom_adjustments,
     teacher_action_points: p.teacher_action_points,
     followup_instructions: p.followup_instructions,
+    ...(p.status === "draft" && {
+      draft_written_guidance_recipients: {
+        audience: p.recipient_type,
+        staff_ids: p.recipient_staff_ids,
+      },
+    }),
   };
   const shares = new Map<string, {
     recipient_type: SectionShareAudience | "student";

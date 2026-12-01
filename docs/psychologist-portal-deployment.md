@@ -5,8 +5,10 @@
 Apply additive SQL migrations in timestamp order (never run destructive `supabase db reset` on staging/production):
 
 1. Existing migrations through `supabase/migrations/202611290004_fix_assignment_integrity_trigger.sql`
-2. New additive migration:
+2. Psychologist portal migrations in order:
    - `supabase/migrations/202611300001_psychologist_portal.sql`
+   - `supabase/migrations/202612010001_section_level_permissions.sql`
+   - `supabase/migrations/202612010002_guidance_share_integrity.sql`
 3. Security verification scripts (against a staging/disposable database inside a rolled-back transaction):
    - `supabase/tests/academic.sql`
    - `supabase/tests/psychology.sql`
@@ -27,7 +29,7 @@ No new mandatory secrets or environment variables are required beyond the existi
 ## 4. Vercel Deployment Procedure
 
 1. Merge `feat/psychologist-portal` only after completing staging database tests, typecheck, unit tests, Python tests, Playwright E2E tests, and Next.js production build.
-2. Apply `202611300001_psychologist_portal.sql` to the target Supabase project first.
+2. Apply the pending psychologist portal migrations to the target Supabase project before deploying the web app.
 3. Deploy the monorepo via existing root `vercel.json` (Next.js web service + FastAPI AI service).
 
 ## 5. Rollback Procedure

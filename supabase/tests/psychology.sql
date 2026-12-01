@@ -7,7 +7,8 @@ INSERT INTO auth.users(id) VALUES
   ('90000000-0000-4000-8000-000000000001'), -- Admin
   ('90000000-0000-4000-8000-000000000002'), -- Teaching Staff A (assigned to Batch A)
   ('90000000-0000-4000-8000-000000000003'), -- Psychologist
-  ('90000000-0000-4000-8000-000000000004')  -- Teaching Staff B (unassigned to Student 1)
+  ('90000000-0000-4000-8000-000000000004'), -- Teaching Staff B (unassigned to Student 1)
+  ('90000000-0000-4000-8000-000000000005')  -- Second psychologist
 ON CONFLICT DO NOTHING;
 
 INSERT INTO public.institutions(id, name) VALUES
@@ -18,19 +19,22 @@ ON CONFLICT DO NOTHING;
 INSERT INTO public.staff(id, institution_id, name, email, active) VALUES
   ('92000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', 'Teacher A', 'ta@sec.test', true),
   ('92000000-0000-4000-8000-000000000003', '91000000-0000-4000-8000-000000000001', 'Psych One', 'psych@sec.test', true),
-  ('92000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000001', 'Teacher B', 'tb@sec.test', true);
+  ('92000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000001', 'Teacher B', 'tb@sec.test', true),
+  ('92000000-0000-4000-8000-000000000005', '91000000-0000-4000-8000-000000000001', 'Psych Two', 'psych2@sec.test', true);
 
 INSERT INTO public.profiles(id, institution_id, user_id, staff_id, display_name, active, must_change_password) VALUES
   ('93000000-0000-4000-8000-000000000001', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001', NULL, 'Admin Sec', true, false),
   ('93000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000002', '92000000-0000-4000-8000-000000000002', 'Teacher A', true, false),
   ('93000000-0000-4000-8000-000000000003', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000003', '92000000-0000-4000-8000-000000000003', 'Psych One', true, true),
-  ('93000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000004', '92000000-0000-4000-8000-000000000004', 'Teacher B', true, false);
+  ('93000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000004', '92000000-0000-4000-8000-000000000004', 'Teacher B', true, false),
+  ('93000000-0000-4000-8000-000000000005', '91000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000005', '92000000-0000-4000-8000-000000000005', 'Psych Two', true, false);
 
 INSERT INTO public.user_roles(institution_id, profile_id, role) VALUES
   ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000001', 'admin'),
   ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000002', 'staff'),
   ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000003', 'psychologist'),
-  ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000004', 'staff');
+  ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000004', 'staff'),
+  ('91000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000005', 'psychologist');
 
 SET LOCAL ROLE authenticated;
 
@@ -41,13 +45,14 @@ DO $$
 DECLARE
   inst constant uuid := '91000000-0000-4000-8000-000000000001';
   ay uuid; cls uuid; b_assigned uuid; b_other uuid; sub uuid;
-  s_assigned uuid; s_unassigned uuid; psych_id uuid;
+  s_assigned uuid; s_unassigned uuid; psych_id uuid; other_psych_id uuid;
   assess_id uuid; sec_id uuid; stress_id uuid; gr_id uuid;
   second_report_id uuid := gen_random_uuid();
   teacher_a constant uuid := '92000000-0000-4000-8000-000000000002';
   projection jsonb;
   report_input jsonb;
   grants jsonb;
+  expected_trend constant jsonb := '[{"assessment_date":"2026-10-01","stress_level":2},{"assessment_date":"2026-11-30","stress_level":4}]';
 BEGIN
   INSERT INTO public.academic_years(institution_id, name, starts_on, ends_on)
     VALUES (inst, '2026-27', '2026-04-01', '2027-03-31') RETURNING id INTO ay;
@@ -70,6 +75,11 @@ BEGIN
 
   INSERT INTO public.psychologist_student_assignments(institution_id, psychologist_id, student_id, is_active)
     VALUES (inst, psych_id, s_assigned, true);
+  INSERT INTO public.psychologist_profiles(institution_id, user_id, staff_id, qualification, designation, account_status)
+    VALUES (inst, '90000000-0000-4000-8000-000000000005', '92000000-0000-4000-8000-000000000005', 'M.Sc Psychology', 'School Psychologist', 'active')
+    RETURNING id INTO other_psych_id;
+  INSERT INTO public.psychologist_student_assignments(institution_id, psychologist_id, student_id, is_active)
+    VALUES (inst, other_psych_id, s_assigned, true);
 
   -- Admin must NOT inherit psychologist role or write private assessments
   IF public.actor_psychologist() THEN RAISE EXCEPTION 'Admin wrongly treated as psychologist'; END IF;
@@ -88,8 +98,17 @@ BEGIN
     VALUES (inst, psych_id, s_assigned, '2026-11-30', '2026-11', 'completed', 4) RETURNING id INTO assess_id;
   INSERT INTO public.psychology_assessment_sections(institution_id, assessment_id, section_key, selected_observations, manual_notes, is_completed)
     VALUES (inst, assess_id, 'emotional_wellbeing', array['Confidence and self-belief'], 'Strictly private manual note.', true) RETURNING id INTO sec_id;
-  INSERT INTO public.student_stress_assessments(institution_id, student_id, psychologist_id, stress_level, assessment_date, confidential_notes)
-    VALUES (inst, s_assigned, psych_id, 4, '2026-11-30', 'Strictly private stress note.') RETURNING id INTO stress_id;
+  INSERT INTO public.psychology_monthly_ratings(institution_id, assessment_id, assessment_area, rating)
+    VALUES (inst, assess_id, 'learning_attitude', 4);
+  INSERT INTO public.psychology_monthly_ratings(institution_id, assessment_id, assessment_area, rating)
+    VALUES (inst, assess_id, 'learning_attitude', 3)
+    ON CONFLICT (assessment_id, assessment_area) DO UPDATE SET rating = EXCLUDED.rating;
+  IF (SELECT rating FROM public.psychology_monthly_ratings WHERE assessment_id = assess_id AND assessment_area = 'learning_attitude')
+      IS DISTINCT FROM 3::smallint THEN
+    RAISE EXCEPTION 'An existing monthly rating could not be revised';
+  END IF;
+  INSERT INTO public.student_stress_assessments(institution_id, student_id, psychologist_id, stress_level, assessment_date, confidential_notes, created_at)
+    VALUES (inst, s_assigned, psych_id, 4, '2026-11-30', 'Strictly private stress note.', '2026-11-30 09:00:00+00') RETURNING id INTO stress_id;
   INSERT INTO public.psychology_guidance_reports(institution_id, psychologist_id, student_id, assessment_id, report_title, report_date, approved_report_content, shared_stress_level, share_stress_level, share_with_student, status)
     VALUES (
       inst, psych_id, s_assigned, assess_id, 'Support Plan', '2026-11-30',
@@ -246,6 +265,52 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
   IF EXISTS (SELECT 1 FROM public.read_shared_guidance_reports()) THEN
     RAISE EXCEPTION 'Removed section permissions or report revocation left access active';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000005', true);
+  INSERT INTO public.student_stress_assessments(institution_id, student_id, psychologist_id, stress_level, assessment_date, created_at)
+    VALUES (inst, s_assigned, other_psych_id, 1, '2026-11-01', '2026-11-01 09:00:00+00');
+  BEGIN
+    INSERT INTO public.psychology_report_shares(institution_id, psychologist_id, student_id, resource_type, resource_id, recipient_type)
+      VALUES (inst, other_psych_id, s_assigned, 'stress_assessment', stress_id, 'admin');
+    RAISE EXCEPTION 'A stress share was accepted from a psychologist who does not own the assessment';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
+  INSERT INTO public.student_stress_assessments(institution_id, student_id, psychologist_id, stress_level, assessment_date, created_at)
+    VALUES
+      (inst, s_assigned, psych_id, 2, '2026-10-01', '2026-10-01 09:00:00+00'),
+      (inst, s_assigned, psych_id, 5, '2026-12-01', '2026-12-01 09:00:00+00'),
+      (inst, s_assigned, psych_id, 5, '2026-11-29', '2026-12-01 09:01:00+00');
+
+  INSERT INTO public.psychology_report_shares(
+    institution_id, psychologist_id, student_id, resource_type, resource_id, recipient_type, approved_fields, shared_at
+  ) VALUES (inst, psych_id, s_assigned, 'stress_assessment', stress_id, 'admin', '{"include_stress_trend":true}', '2026-11-30 10:00:00+00');
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
+  IF (SELECT trend FROM public.read_shared_student_stress(s_assigned)) IS DISTINCT FROM expected_trend THEN
+    RAISE EXCEPTION 'Direct stress share included records outside its approved assessment history';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000003', true);
+  UPDATE public.psychology_report_shares SET is_active = false, revoked_at = now() WHERE resource_id = stress_id;
+  PERFORM public.save_psychology_guidance(
+    report_input || jsonb_build_object(
+      'stress_assessment_id', stress_id, 'shared_stress_level', 4, 'share_stress_level', true,
+      'share_stress_trend', true, 'share_with_student', true, 'student_approved_content', '{"summary":"Approved guidance"}'::jsonb
+    ),
+    '[
+      {"recipient_type":"admin","approved_fields":{"include_stress_level":true,"include_stress_trend":true}},
+      {"recipient_type":"student","approved_fields":{"share_with_student":true,"include_stress_level":true}}
+    ]'::jsonb
+  );
+  PERFORM set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000001', true);
+  IF (SELECT trend FROM public.read_shared_student_stress(s_assigned)) IS DISTINCT FROM expected_trend THEN
+    RAISE EXCEPTION 'Guidance stress share included records outside its approved assessment history';
+  END IF;
+  IF (SELECT shared_stress_level FROM public.read_student_approved_guidance(s_assigned)) IS DISTINCT FROM 4::smallint THEN
+    RAISE EXCEPTION 'The explicitly approved student guidance or stress level was unavailable';
   END IF;
 END $$;
 

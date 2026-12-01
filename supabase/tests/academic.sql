@@ -4,6 +4,14 @@ insert into auth.users(id) values
 insert into public.institutions(id,name) values
  ('20000000-0000-4000-8000-000000000001','Test Institution'),('20000000-0000-4000-8000-000000000002','Other Institution');
 insert into public.institution_settings(institution_id,institution_name) values ('20000000-0000-4000-8000-000000000001','Test Institution');
+insert into public.academic_years(id,institution_id,name,starts_on,ends_on) values
+ ('20000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002','Other year','2026-01-01','2027-12-31');
+insert into public.classes(id,institution_id,name) values
+ ('20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002','Other class');
+insert into public.batches(id,institution_id,class_id,academic_year_id,name) values
+ ('20000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000003','Other batch');
+insert into public.students(institution_id,batch_id,name,admission_number) values
+ ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000005','Other student','OTHER-1');
 insert into public.staff(id,institution_id,name) values
  ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','Test Teacher'),
  ('30000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','Unassigned Teacher');
@@ -47,8 +55,12 @@ begin
     values(org,a,'Unit test','unit_test','2026-11-01',50,20) returning id into exam;
 
   perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
-  if (select count(*) from public.staff)<>1 or public.actor_admin() or (select count(*) from public.students)<>1 or (select count(*) from public.batches)<>1 then
-    raise exception 'Staff isolation failed';
+  if (select count(*) from public.staff)<>1 or public.actor_admin() then
+    raise exception 'Staff account isolation failed';
+  end if;
+  -- Flexible attendance allows teaching staff to roster students in any batch in their own institution.
+  if (select count(*) from public.students)<>2 or (select count(*) from public.batches)<>2 then
+    raise exception 'Staff attendance roster scope failed';
   end if;
   begin
     insert into public.classes(institution_id,name) values(org,'Forbidden');

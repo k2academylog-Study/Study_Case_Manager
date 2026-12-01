@@ -320,7 +320,8 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
           user.client.rpc("read_shared_student_stress", { p_student_id: studentId }),
           user.client.rpc("read_student_approved_guidance", { p_student_id: studentId }),
         ]);
-        data.shared_student_stress = (stressRows ?? []) as unknown as Item[];
+        data.shared_student_stress = ((stressRows ?? []) as unknown as Item[])
+          .map(row => ({ ...row, id: studentId, student_id: studentId }));
         data.student_approved_guidance = (studentApproved ?? []) as unknown as Item[];
       } else {
         // Check shared stress summaries only for students referenced in shared reports (avoid probing)

@@ -31,14 +31,14 @@ test("enroll a demo student and see their record after navigation",async({page})
 });
 
 test("staff marks attendance and reviews completed records",async({page})=>{
-  await page.goto("/demo/staff/class-sessions?create=1");
+  await page.goto("/demo/staff/attendance?create=1");
   const dialog=page.getByRole("dialog");
-  await expect(dialog.getByRole("heading",{name:"Record class session"})).toBeVisible();
-  await dialog.getByLabel("Teaching assignment").selectOption({index:1});
-  await dialog.getByRole("button",{name:"Mark all present"}).click();
-  await dialog.getByRole("button",{name:"Submit session",exact:true}).click();
+  await expect(dialog.getByRole("heading",{name:"Mark Attendance"})).toBeVisible();
+  await dialog.getByText("Mark all present",{exact:true}).click();
+  await dialog.getByRole("button",{name:"Save Attendance",exact:true}).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole("cell",{name:"completed",exact:true}).first()).toBeVisible();
+  await page.getByRole("button",{name:"View Roster"}).first().click();
+  await expect(page.getByRole("dialog").getByRole("cell",{name:"Present",exact:true}).first()).toBeVisible();
 });
 
 test("demo report exports a PDF",async({page})=>{
@@ -47,6 +47,17 @@ test("demo report exports a PDF",async({page})=>{
   const downloadPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download PDF"}).click();
   expect((await downloadPromise).suggestedFilename()).toBe("demo-academic-report.pdf");
+});
+
+test("a student report displays only its own shared stress level", async ({ page }) => {
+  const reportPath = "/demo/admin/reports/students/00000000-0000-4000-8000-000000000";
+  await page.goto(reportPath + "500");
+  await expect(page.getByText(/^Level 3:/)).toBeVisible();
+
+  await page.goto(reportPath + "501");
+  await expect(page.getByRole("heading", { name: "Ananya Patel" })).toBeVisible();
+  await expect(page.getByText("No stress level has been shared.")).toBeVisible();
+  await expect(page.getByText(/^Level 3:/)).toHaveCount(0);
 });
 
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
@@ -63,17 +74,11 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await expect(page.getByText("Calendar updated.")).toBeVisible();
 });
 
-test("staff edits scores and rejects marks above the maximum",async({page})=>{
-  await page.goto("/demo/staff/marks");
-  await page.getByRole("button",{name:"Enter marks"}).first().click();
-  const dialog=page.getByRole("dialog");
-  const firstMarks=dialog.getByRole("spinbutton",{name:/Marks for/}).first();
-  await firstMarks.fill("51");
-  await dialog.getByRole("button",{name:"Submit final marks"}).click();
-  await expect(dialog.getByRole("alert")).toContainText("Check the marks");
-  await firstMarks.fill("41");
-  await dialog.getByRole("button",{name:"Submit final marks"}).click();
-  await expect(dialog).not.toBeVisible();
+test("the staff portal keeps retired marks and assessment pages inaccessible", async ({ page }) => {
+  for (const route of ["marks", "assessments"]) {
+    await page.goto(`/demo/staff/${route}`);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  }
 });
 
 test("admin manages psychologists and psychologist completes assessment flow in demo",async({page})=>{
@@ -112,6 +117,14 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await page.getByLabel("Section 6 access").selectOption("admin");
   await page.getByRole("checkbox", { name: "Share notes from this section" }).check();
   await page.getByLabel("Section 8 access").selectOption("admin");
+  await page.getByLabel("Share written guidance with").selectOption("staff");
+  await page.getByRole("button", { name: "Save Draft" }).click();
+  await expect(page.getByText(/Guidance report saved as Draft/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Edit / Permissions" }).click();
+  await expect(page.getByLabel("Share written guidance with")).toHaveValue("staff");
+  await expect(page.getByLabel("Section 6 access")).toHaveValue("admin");
+  await page.getByLabel("Share written guidance with").selectOption("psychologist_only");
   await page.getByRole("button", { name: "Preview Before Publishing" }).click();
   const preview = page.getByRole("dialog");
   await expect(preview.getByText("Support approved for admin")).toBeVisible();

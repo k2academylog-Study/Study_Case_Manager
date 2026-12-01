@@ -34,6 +34,7 @@ import {
   matchesGuidanceAudience,
   privateSectionPermission,
   sectionPermissionsSchema,
+  sectionShareAudienceEnum,
   stressDescriptor,
   type SectionPermission,
   type SectionPermissions,
@@ -73,9 +74,18 @@ function savedSectionPermissions(report?: Item): SectionPermissions {
   return parsed.success ? parsed.data : {};
 }
 
-function writtenGuidanceRecipients(shares: Item[], reportId: string) {
+function writtenGuidanceRecipients(shares: Item[], report?: Item) {
+  if (report?.status === "draft") {
+    const content = report.approved_report_content as Record<string, unknown> | undefined;
+    const draft = content?.draft_written_guidance_recipients as Record<string, unknown> | undefined;
+    const audience = sectionShareAudienceEnum.safeParse(draft?.audience);
+    if (audience.success) {
+      const staffIds = Array.isArray(draft?.staff_ids) ? draft.staff_ids.map(String) : [];
+      return { audience: audience.data, staffIds };
+    }
+  }
   const writtenShares = shares.filter(s =>
-    s.resource_type === "guidance_report" && s.resource_id === reportId && s.is_active && !s.revoked_at &&
+    s.resource_type === "guidance_report" && s.resource_id === report?.id && s.is_active && !s.revoked_at &&
     s.recipient_type !== "student" && (s.approved_fields as Record<string, unknown> | undefined)?.guidance_content !== false
   );
   return {
@@ -226,10 +236,10 @@ export function PsychologistGuidancePage({
   );
 
   const [recipientType, setRecipientType] = useState<SectionShareAudience>(
-    () => writtenGuidanceRecipients(reportShares, reportId).audience
+    () => writtenGuidanceRecipients(reportShares, existingReport).audience
   );
   const [recipientStaffIds, setRecipientStaffIds] = useState<string[]>(
-    () => writtenGuidanceRecipients(reportShares, reportId).staffIds
+    () => writtenGuidanceRecipients(reportShares, existingReport).staffIds
   );
   const [shareStressLevel, setShareStressLevel] = useState<boolean>(
     Boolean(existingReport?.share_stress_level)
@@ -347,7 +357,7 @@ export function PsychologistGuidancePage({
       ...(c.monthly_ratings as GuidanceRatings | undefined),
     });
     setSectionPermissions(permissions);
-    const { audience, staffIds } = writtenGuidanceRecipients(reportShares, gr.id);
+    const { audience, staffIds } = writtenGuidanceRecipients(reportShares, gr);
     setRecipientType(audience);
     setRecipientStaffIds(staffIds);
     setPreviewStaffId("");
@@ -1366,12 +1376,9 @@ export function GuidanceDetailCard({
 
 /* Individual Student Report Section 11: Student Stress Level (Permissions-enforced!) */
 export function StudentStressLevelSection({ data, studentId }: { data: Data; studentId: string }) {
-  const row = useMemo(() => {
-    const all = list(data, "shared_student_stress");
-    return all.find(r => (r.student_id === studentId || all.length === 1) && r.has_shared_stress === true);
-  }, [data, studentId]);
+  const row = list(data, "shared_student_stress").find(r => r.student_id === studentId && r.has_shared_stress === true);
 
-  if (!row || !row.has_shared_stress || row.stress_level == null) {
+  if (!row || row.stress_level == null) {
     return (
       <div
         style={{

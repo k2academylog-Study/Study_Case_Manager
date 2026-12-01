@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   buildGuidanceRecord,
+  MONTHLY_RATING_AREAS,
   saveAssessmentSchema,
   saveFollowupSchema,
   saveGuidanceSchema,
@@ -119,18 +120,17 @@ export async function POST(request: Request) {
         if (secErr) return fail(secErr.message || "Could not save assessment section.", 400);
       }
 
-      await client.from("psychology_monthly_ratings").delete().eq("assessment_id", p.id);
-      if (p.monthly_ratings.length > 0) {
-        const { error: rateErr } = await client.from("psychology_monthly_ratings").insert(
-          p.monthly_ratings.map(r => ({
-            institution_id: institutionId,
-            assessment_id: p.id,
-            assessment_area: r.assessment_area,
-            rating: r.rating,
-          }))
-        );
-        if (rateErr) return fail(rateErr.message || "Could not save monthly ratings.", 400);
-      }
+      const ratings = new Map(p.monthly_ratings.map(row => [row.assessment_area, row.rating]));
+      const { error: rateErr } = await client.from("psychology_monthly_ratings").upsert(
+        MONTHLY_RATING_AREAS.map(({ key }) => ({
+          institution_id: institutionId,
+          assessment_id: p.id,
+          assessment_area: key,
+          rating: ratings.get(key) ?? null,
+        })),
+        { onConflict: "assessment_id,assessment_area" }
+      );
+      if (rateErr) return fail(rateErr.message || "Could not save monthly ratings.", 400);
 
       if (p.followup) {
         await client.from("psychology_followups").insert({
