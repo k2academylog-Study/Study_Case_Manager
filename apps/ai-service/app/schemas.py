@@ -40,13 +40,13 @@ class QueryTool(Input):
     threshold: float | None = Field(default=None,ge=0,le=100)
 
 class AssistantPlan(Input):
-    tools: list[QueryTool] = Field(max_length=5)
+    tools: list[QueryTool] = Field(default_factory=list,max_length=5)
     handoff: Literal["none","performance","communication","student_report","staff_report","class_report"] = "none"
 
 class AssistantAnswer(Input):
     body: str = Field(max_length=7000)
-    source_tools: list[str] = Field(max_length=5)
-    follow_up: list[str] = Field(max_length=3)
+    source_tools: list[str] = Field(default_factory=list,max_length=5)
+    follow_up: list[str] = Field(default_factory=list,max_length=3)
 
 class Finding(Input):
     student_id: UUID

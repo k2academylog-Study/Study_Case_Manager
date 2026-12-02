@@ -1,14 +1,18 @@
 from datetime import UTC, datetime
 import json
+import logging
+import re
 from threading import Lock
 import time
 from typing import Any, TypeVar
 
 from langchain_openai import ChatOpenAI
 from openai import APIConnectionError, APITimeoutError, AsyncOpenAI, OpenAI, OpenAIError
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from .config import Settings, config
+
+log = logging.getLogger("scm")
 
 T = TypeVar("T", bound=BaseModel)
 COMMON = """You assist an educational institution. Use only the evidence supplied by the authorized tools.
@@ -320,20 +324,104 @@ class ProviderRequestError(RuntimeError):
     """Sanitized provider failure safe to surface in UI/logs."""
 
 
+def _accumulate_usage(raw_msg: Any, usage: list[int]) -> None:
+    metadata = getattr(raw_msg, "usage_metadata", None)
+    if isinstance(metadata, dict) and ("input_tokens" in metadata or "output_tokens" in metadata):
+        usage[0] += int(metadata.get("input_tokens") or 0)
+        usage[1] += int(metadata.get("output_tokens") or 0)
+        return
+    response_meta = getattr(raw_msg, "response_metadata", None)
+    token_usage = response_meta.get("token_usage") if isinstance(response_meta, dict) else None
+    if isinstance(token_usage, dict):
+        usage[0] += int(token_usage.get("prompt_tokens") or 0)
+        usage[1] += int(token_usage.get("completion_tokens") or 0)
+
+
+def _strip_code_fence(text: str) -> str:
+    stripped = text.strip()
+    match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", stripped, re.DOTALL | re.IGNORECASE)
+    return match.group(1).strip() if match else stripped
+
+
+def _try_parse_raw_content(raw_msg: Any, schema: type[T]) -> T | None:
+    content = getattr(raw_msg, "content", None)
+    if not isinstance(content, str) or not content.strip():
+        return None
+    candidate = _strip_code_fence(content)
+    if not candidate.startswith("{"):
+        return None
+    try:
+        return schema.model_validate_json(candidate)
+    except ValidationError:
+        return None
+
+
+def _describe_validation_failure(schema: type[T], result: dict[str, Any]) -> str:
+    parsing_error = result.get("parsing_error")
+    raw_msg = result.get("raw")
+    tool_calls = getattr(raw_msg, "tool_calls", None) or []
+    content = getattr(raw_msg, "content", None)
+    has_content = isinstance(content, str) and bool(content.strip())
+
+    if isinstance(parsing_error, ValidationError):
+        issues = [
+            f"{'.'.join(str(p) for p in err.get('loc', ())) or 'root'}:{err.get('type', 'invalid')}"
+            for err in parsing_error.errors()[:3]
+        ]
+        summary = ", ".join(issues)
+        log.warning("Structured output %s failed Pydantic validation (%s); tool_calls=%d", schema.__name__, summary, len(tool_calls))
+        return f"The AI provider returned output that failed {schema.__name__} validation ({summary})."
+
+    if parsing_error is not None:
+        err_name = type(parsing_error).__name__
+        log.warning("Structured output %s parsing_error=%s; tool_calls=%d", schema.__name__, err_name, len(tool_calls))
+        return f"The AI provider returned output that failed {schema.__name__} validation ({err_name})."
+
+    if not tool_calls:
+        detail = "plain text instead of structured tool/JSON output" if has_content else "an empty response"
+        log.warning("Structured output %s returned no tool_calls (%s)", schema.__name__, detail)
+        return f"The AI provider returned {detail} for {schema.__name__}."
+
+    log.warning("Structured output %s returned unparsed tool_calls=%d", schema.__name__, len(tool_calls))
+    return f"The AI provider returned output that failed {schema.__name__} validation."
+
+
 def model_call(schema: type[T], instructions: str, payload: dict, usage: list[int]) -> T:
     llm = get_chat_model(temperature=0)
+    messages = [
+        ("system", COMMON + "\n" + instructions),
+        ("human", json.dumps(payload, default=str, ensure_ascii=False)),
+    ]
     try:
-        result = llm.with_structured_output(schema, method="function_calling", include_raw=True).invoke(
-            [("system", COMMON + "\n" + instructions),
-             ("human", json.dumps(payload, default=str, ensure_ascii=False))]
-        )
+        result = llm.with_structured_output(schema, method="function_calling", include_raw=True).invoke(messages)
     except OpenAIError as exc:
         _, message = classify_provider_error(exc, stage="tool_calling")
         raise ProviderRequestError(message) from exc
-    metadata = getattr(result.get("raw"), "usage_metadata", None) or {}
-    usage[0] += metadata.get("input_tokens", 0)
-    usage[1] += metadata.get("output_tokens", 0)
-    if result.get("parsing_error") or not isinstance(result.get("parsed"), schema):
-        raise ProviderRequestError("The AI provider returned output that failed structured response validation.")
-    return result["parsed"]
+
+    raw_msg = result.get("raw")
+    _accumulate_usage(raw_msg, usage)
+    if not result.get("parsing_error") and isinstance(result.get("parsed"), schema):
+        return result["parsed"]
+
+    content_parsed = _try_parse_raw_content(raw_msg, schema)
+    if content_parsed is not None:
+        return content_parsed
+
+    # Retry once with native json_schema structured output on the same configured model/provider
+    # when tool-calling returned empty or incompatible output.
+    try:
+        fallback_result = llm.with_structured_output(schema, method="json_schema", include_raw=True).invoke(messages)
+    except OpenAIError:
+        fallback_result = None
+
+    if isinstance(fallback_result, dict):
+        fallback_raw = fallback_result.get("raw")
+        _accumulate_usage(fallback_raw, usage)
+        if not fallback_result.get("parsing_error") and isinstance(fallback_result.get("parsed"), schema):
+            return fallback_result["parsed"]
+        fallback_content_parsed = _try_parse_raw_content(fallback_raw, schema)
+        if fallback_content_parsed is not None:
+            return fallback_content_parsed
+
+    raise ProviderRequestError(_describe_validation_failure(schema, result))
 

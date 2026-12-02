@@ -262,6 +262,62 @@ def test_model_call_uses_centralized_factory_and_structured_output(monkeypatch):
     assert recorded["init"]["base_url"] == "https://custom.provider.example/v1"
     assert recorded["init"]["model"] == "gpt-4o-mini"
     assert recorded["structured"] == (DemoSchema, {"method": "function_calling", "include_raw": True})
+
+    # Third-party gateway returning JSON inside message.content + token_usage fallback + json_schema fallback
+    class ContentJsonRunnable:
+        def invoke(self, _messages):
+            return {
+                "raw": SimpleNamespace(
+                    content='```json\n{"answer": "from-content"}\n```',
+                    tool_calls=[],
+                    usage_metadata=None,
+                    response_metadata={"token_usage": {"prompt_tokens": 11, "completion_tokens": 4}},
+                ),
+                "parsing_error": None,
+                "parsed": None,
+            }
+
+    class JsonSchemaFallbackChat:
+        def __init__(self, **kwargs):
+            pass
+
+        def with_structured_output(self, schema, **kwargs):
+            if kwargs.get("method") == "function_calling":
+                return ContentJsonRunnable()
+            raise AssertionError("json_schema should not run when raw JSON content validates")
+
+    monkeypatch.setattr(model_module, "ChatOpenAI", JsonSchemaFallbackChat)
+    usage2 = [0, 0]
+    assert model_module.model_call(DemoSchema, "Test prompt", {"synthetic": True}, usage2).answer == "from-content"
+    assert usage2 == [11, 4]
+
+    # When function_calling returns plain text, json_schema is tried on the same model before reporting exact failure
+    methods_called = []
+
+    class MultiMethodChat:
+        def __init__(self, **kwargs):
+            pass
+
+        def with_structured_output(self, schema, **kwargs):
+            method = kwargs.get("method")
+            methods_called.append(method)
+            if method == "function_calling":
+                return SimpleNamespace(invoke=lambda _m: {
+                    "raw": SimpleNamespace(content="plain text response", tool_calls=[], usage_metadata=None, response_metadata={}),
+                    "parsing_error": None,
+                    "parsed": None,
+                })
+            return SimpleNamespace(invoke=lambda _m: {
+                "raw": SimpleNamespace(content="", tool_calls=[], usage_metadata={"input_tokens": 7, "output_tokens": 3}),
+                "parsing_error": None,
+                "parsed": DemoSchema(answer="from-json-schema"),
+            })
+
+    monkeypatch.setattr(model_module, "ChatOpenAI", MultiMethodChat)
+    usage3 = [0, 0]
+    assert model_module.model_call(DemoSchema, "Test prompt", {"synthetic": True}, usage3).answer == "from-json-schema"
+    assert methods_called == ["function_calling", "json_schema"]
+    assert usage3 == [7, 3]
     config.cache_clear()
 
 
