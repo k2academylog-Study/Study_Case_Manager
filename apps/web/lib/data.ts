@@ -40,6 +40,7 @@ const base = [
   "staff",
   "staff_assignments",
   "role_permissions",
+  "notifications",
 ];
 
 const records = [

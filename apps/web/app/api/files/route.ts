@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { actor, apiAllowed, appUrl } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl, serviceDb } from "@/lib/supabase";
 const schema=z.object({type:z.enum(["student","staff","institution","assignment"]),id:z.uuid()});
 const failure=(message:string,status:number)=>NextResponse.json({error:message},{status});
 export async function GET(request:NextRequest){
@@ -9,11 +9,24 @@ export async function GET(request:NextRequest){
   if(!user)return failure("Sign in to access this file.",401);
   if(!parsed.success)return failure("Invalid file.",400);
   const {type,id}=parsed.data;
+  if(type==="institution"){
+    const {data:settingsRow}=await user.client
+      .from("institution_settings")
+      .select("logo_path")
+      .eq("id",id)
+      .eq("institution_id",user.institution_id)
+      .maybeSingle();
+    const logoPath=settingsRow?.logo_path;
+    if(typeof logoPath!=="string"||!logoPath)return failure("This file is unavailable.",404);
+    const {data:signed}=await serviceDb().storage.from("academic-files").createSignedUrl(logoPath,300);
+    if(!signed)return failure("This file is unavailable.",404);
+    return NextResponse.redirect(signed.signedUrl,{status:303,headers:{"Cache-Control":"private, no-store"}});
+  }
   const {data}=await user.client.rpc("record_file_path",{p_type:type,p_id:id});
   if(typeof data!=="string")return failure("This file is unavailable.",404);
   const {data:signed}=await user.client.storage.from("academic-files").createSignedUrl(data,60);
   if(!signed)return failure("This file is unavailable.",404);
-  return NextResponse.redirect(signed.signedUrl,303);
+  return NextResponse.redirect(signed.signedUrl,{status:303,headers:{"Cache-Control":"private, no-store"}});
 }
 export async function POST(request:NextRequest){
   if(![request.nextUrl.origin,new URL(appUrl()).origin].includes(request.headers.get("origin")??""))return failure("Invalid request origin.",403);

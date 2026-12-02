@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Server } from "lucide-react";
@@ -247,21 +247,20 @@ export function Workspace({
       }
     }
     loadDemo();
-    if (route !== "notifications") return;
     function onStorage(event: StorageEvent) {
       if (event.key === storageKey) loadDemo();
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [demo, route]);
+  }, [demo]);
 
   useEffect(() => {
-    if (demo || route !== "notifications") return;
+    if (demo || (effectiveRole === "admin" && route !== "notifications")) return;
     const feed = new EventSource("/api/academic/notifications");
     feed.onopen = () => router.refresh();
     feed.onmessage = () => router.refresh();
     return () => feed.close();
-  }, [demo, route, router]);
+  }, [demo, effectiveRole, route, router]);
 
   const data = demo
     ? effectiveRole === "staff"
@@ -276,6 +275,49 @@ export function Workspace({
           }
         : local
     : source;
+
+  const settingsRow = list(data, "institution_settings")[0];
+  const logoUrl =
+    !demo && settingsRow?.logo_path
+      ? `/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
+      : undefined;
+  const seenKey = `scm_notifications_seen:${effectiveRole}:${String(list(data, "institutions")[0]?.id ?? (demo ? "demo" : "default"))}`;
+  const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
+  const notifications = useMemo(() => list(data, "notifications"), [data]);
+
+  useEffect(() => {
+    if (route === "notifications") {
+      const latestMs = notifications.reduce((max, item) => {
+        const ms = Date.parse(String(item.published_at ?? ""));
+        return Number.isFinite(ms) && ms > max ? ms : max;
+      }, 0);
+      const latest = new Date(latestMs > 0 ? Math.max(latestMs, Date.now()) : Date.now()).toISOString();
+      try {
+        localStorage.setItem(seenKey, latest);
+      } catch {}
+      setSeenAt(latest);
+      return;
+    }
+    try {
+      setSeenAt(localStorage.getItem(seenKey));
+    } catch {
+      setSeenAt(null);
+    }
+  }, [notifications, route, seenKey]);
+
+  const unreadNotifications = useMemo(() => {
+    if (effectiveRole === "admin" || route === "notifications" || seenAt === undefined) return 0;
+    if (seenAt !== null) {
+      const seenMs = Date.parse(seenAt);
+      if (Number.isFinite(seenMs)) {
+        return notifications.filter(item => {
+          const publishedMs = Date.parse(String(item.published_at ?? ""));
+          return Number.isFinite(publishedMs) && publishedMs > seenMs;
+        }).length;
+      }
+    }
+    return notifications.filter(item => Boolean(item.staff_message_audience)).length;
+  }, [effectiveRole, notifications, route, seenAt]);
 
   const run: RunCommand = async command => {
     if (demo) {
@@ -573,7 +615,7 @@ export function Workspace({
               <div className="panel-head">
                 <h2>Institution logo</h2>
               </div>
-              <RecordFile type="institution" id={settings.id} exists={Boolean(settings.logo_path)} />
+              <RecordFile type="institution" id={settings.id} exists={Boolean(settings.logo_path)} version={String(settings.logo_path ?? "")} />
             </section>
           ))}
         {route === "settings" && (
@@ -599,7 +641,7 @@ export function Workspace({
   }
 
   return (
-    <Shell role={role} actorRole={effectiveRole} route={route} demo={demo} institution={institution} name={name}>
+    <Shell role={role} actorRole={effectiveRole} route={route} demo={demo} institution={institution} logoUrl={logoUrl} unreadNotifications={unreadNotifications} name={name}>
       <MotionConfig reducedMotion="user">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.17 }}>
           {list(data, "dataset_limits").length > 0 && (

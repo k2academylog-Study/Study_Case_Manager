@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -116,6 +116,8 @@ export function Shell({
   route,
   demo,
   institution,
+  logoUrl,
+  unreadNotifications = 0,
   name,
   children,
 }: {
@@ -124,6 +126,8 @@ export function Shell({
   route: string;
   demo: boolean;
   institution: string;
+  logoUrl?: string;
+  unreadNotifications?: number;
   name: string;
   children: ReactNode;
 }) {
@@ -132,6 +136,10 @@ export function Shell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoUrl]);
 
   const main =
     effectiveRole === "admin"
@@ -188,6 +196,9 @@ export function Shell({
           >
             <Icon size={19} />
             <span>{title}</span>
+            {slug === "notifications" && unreadNotifications > 0 && (
+              <span className="nav-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
+            )}
           </Link>
         )}
       </div>
@@ -207,7 +218,16 @@ export function Shell({
         </div>
         <div className="school-switch">
           <span className="school-icon">
-            <GraduationCap size={18} />
+            {logoUrl && !logoFailed ? (
+              <img
+                src={logoUrl}
+                alt={institution + " logo"}
+                onError={() => setLogoFailed(true)}
+                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }}
+              />
+            ) : (
+              <GraduationCap size={18} />
+            )}
           </span>
           <div>
             <strong>{institution}</strong>
@@ -282,8 +302,24 @@ export function Shell({
                 </Link>
               </>
             )}
-            <Link href={base + "/notifications"} className="icon-button" aria-label="Notifications">
+            <Link
+              href={base + "/notifications"}
+              className="icon-button"
+              aria-label={
+                unreadNotifications > 0
+                  ? `Notifications (${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"})`
+                  : "Notifications"
+              }
+              title={
+                unreadNotifications > 0
+                  ? `${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"}`
+                  : "Notifications"
+              }
+            >
               <Bell size={19} />
+              {unreadNotifications > 0 && (
+                <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
+              )}
             </Link>
             <div className="account">
               <Initials name={name} />

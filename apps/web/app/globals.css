@@ -22,8 +22,11 @@ label { font-weight:600; font-size:.875rem; }
 .button-secondary:hover,.button-ghost:hover { background:#f6f2ff; border-color:#e5dbfe; }
 .button-ghost { color:#514763; background:transparent; }
 .button-large { padding:13px 19px; min-height:48px; font-size:.94rem; }
-.icon-button { display:inline-grid; place-items:center; padding:8px; border-radius:9px; color:#566177; }
+.icon-button { display:inline-grid; place-items:center; padding:8px; border-radius:9px; color:#566177; position:relative; }
 .icon-button:hover { background:var(--lavender); color:var(--purple); }
+.notification-badge { position:absolute; top:-2px; right:-2px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:.66rem; font-weight:800; line-height:17px; text-align:center; border:2px solid #fff; pointer-events:none; }
+.nav-badge { margin-left:auto; min-width:19px; height:19px; padding:0 6px; border-radius:999px; background:#ef4444; color:#fff; font-size:.68rem; font-weight:800; line-height:19px; text-align:center; }
+.sidebar-collapsed .nav-badge { display:none; }
 .text-link,.back-link { font-weight:700; color:var(--purple-dark); font-size:.875rem; }
 .text-link:hover,.back-link:hover { text-decoration:underline; }
 .brand { display:inline-flex; align-items:center; gap:10px; font-family:"Manrope Variable",sans-serif; font-size:1.04rem; font-weight:850; letter-spacing:-.035em; white-space:nowrap; color:#181831; }
