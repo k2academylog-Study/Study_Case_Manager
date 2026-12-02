@@ -18,9 +18,16 @@ The public domain serves Next.js, including the authenticated `/api/ai/*` proxy.
 
 Vercel injects `AI_SERVICE_URL` into the web service at request time. Leave this variable out of the dashboard and environment files. For standalone Next.js and Uvicorn development, `AI_BACKEND_URL` supplies the local backend URL. Run `vercel dev --local` from the repository root to test both services with a generated binding.
 
-Configure the public HTTPS origin in `NEXT_PUBLIC_APP_URL` and the Supabase Auth redirect settings. Provide the Supabase URL and publishable key, the service-role key for web account administration, and a shared `INTERNAL_API_SECRET` for the web proxy and FastAPI. Configure the database, Redis and OpenAI credentials used by FastAPI and the worker for the same deployment environment. Use separate staging credentials for previews.
+Configure the public HTTPS origin in `NEXT_PUBLIC_APP_URL` and the Supabase Auth redirect settings. Provide the Supabase URL and publishable key, the service-role key for web account administration, and a shared `INTERNAL_API_SECRET` for the web proxy and FastAPI. Configure the database, Redis, and server-side AI provider variables (`OPENAI_API_KEY`, optional `OPENAI_BASE_URL`, and `OPENAI_MODEL`) on FastAPI and the Celery worker for the same deployment environment. Never expose AI credentials or custom Base URLs through `NEXT_PUBLIC_` variables, and note that `OPENAI_BASE_URL` configures the upstream LLM provider rather than `AI_SERVICE_URL` or `AI_BACKEND_URL`. Use separate staging credentials for previews.
 
 [Vercel Services](https://vercel.com/docs/services) · [Service bindings](https://vercel.com/docs/services/bindings)
+
+## AI provider configuration and compatibility
+
+- Leave `OPENAI_BASE_URL` empty to use the official OpenAI API endpoint. Set `OPENAI_BASE_URL` to use a custom OpenAI-compatible provider without modifying source code. The configured path is preserved without automatically appending `/v1`. Production and preview deployments require `https://`; `http://localhost`, `http://127.0.0.1`, and `http://[::1]` are accepted in explicit local development only.
+- `OPENAI_MODEL` defaults to `gpt-4o-mini`. If a third-party provider uses a custom identifier for GPT-4o mini, set `OPENAI_MODEL` explicitly to that identifier rather than relying on fallback switching (automatic model or provider fallback is disabled).
+- All three existing agents (**Academic Assistant**, **Student Performance Analysis**, and **Communication**) require the external provider to support OpenAI-compatible Chat Completions, system messages, multi-turn conversation history, tool/function calling, structured JSON output, and token usage reporting (`usage_metadata` / `usage`). Run **Admin → Settings → Integrations → Check connections** after configuration to verify model availability, tool-calling compatibility, latency, and sanitized error diagnostics with synthetic non-student probes.
+- Before enabling a third-party provider on live institutional records, administrators should review the provider’s data retention policy, zero-data-retention / model-training opt-out terms, TLS enforcement, and access controls. Confidential psychologist profiles, psychological assessments, manual notes, private counselling records, unauthorized student stress levels, database connection strings, and internal secrets remain strictly isolated and are never transmitted to AI providers.
 
 ## External Celery worker
 

@@ -13,6 +13,7 @@ from svix.webhooks import Webhook, WebhookVerificationError
 from .config import config
 from .db import Actor, admin, authorize, begin_run, database, finish_run
 from .delivery import apply_event
+from .model import ProviderRequestError, check_provider_connection
 from .schemas import Analyze, AssistantQuery, Intervention
 from .tools import tool_filters
 from .worker import analyze_task
@@ -42,7 +43,15 @@ async def database_error(_request,error):
 
 @app.get("/health")
 def health():
-    return {"status":"running","database_configured":bool(config().database_url),"model_configured":config().model_ready,"worker_configured":bool(config().broker)}
+    settings=config()
+    return {
+        "status":"running",
+        "database_configured":bool(settings.database_url),
+        "model_configured":settings.model_ready,
+        "provider_type":settings.provider_type,
+        "configured_model":settings.configured_model,
+        "worker_configured":bool(settings.broker),
+    }
 
 
 @app.get(prefix+"/usage")
@@ -58,10 +67,9 @@ def usage(actor:Member):
 
 
 @app.get(prefix+"/integrations")
-def integrations(actor:Member):
+def integrations(actor:Member,verify:bool=Query(default=False)):
     admin(actor)
-    settings=config()
-    return {"model":settings.model_ready,"redis":bool(settings.broker)}
+    return check_provider_connection(verify=verify)
 
 
 def enqueue_analysis(actor,request):
@@ -142,7 +150,12 @@ def chat(request:AssistantQuery,actor:Member):
     except HTTPException as error:
         finish_run(actor,run["id"],"failed",{"error":error.detail},tuple(usage))
         raise
+    except ProviderRequestError as error:
+        detail=str(error)
+        finish_run(actor,run["id"],"failed",{"error":detail},tuple(usage))
+        raise HTTPException(502,detail)
     except Exception:
+        log.exception("Assistant workflow failed unexpectedly.")
         finish_run(actor,run["id"],"failed",{"error":"The assistant could not verify a response."},tuple(usage))
         raise HTTPException(502,"The assistant could not verify a response.")
 

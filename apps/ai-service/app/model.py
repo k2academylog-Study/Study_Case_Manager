@@ -1,9 +1,14 @@
+from datetime import UTC, datetime
 import json
-from typing import TypeVar
+from threading import Lock
+import time
+from typing import Any, TypeVar
 
 from langchain_openai import ChatOpenAI
+from openai import APIConnectionError, APITimeoutError, AsyncOpenAI, OpenAI, OpenAIError
 from pydantic import BaseModel
-from .config import config
+
+from .config import Settings, config
 
 T = TypeVar("T", bound=BaseModel)
 COMMON = """You assist an educational institution. Use only the evidence supplied by the authorized tools.
@@ -36,20 +41,299 @@ verified facts. Never insert confidential student records or names, or reference
 Keep it concise. If a WhatsApp template is supplied, return only the ordered values for existing numbered
 placeholders, using the command and evidence. The system constructs the final preview from the template."""
 
-def model_call(schema: type[T], instructions: str, payload: dict, usage: list[int]) -> T:
+_LAST_SUCCESS_LOCK = Lock()
+_LAST_SUCCESS_AT: dict[tuple[str, str, str], str] = {}
+
+_PROBE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "health_check_probe",
+        "description": "Synthetic health check probe confirming tool-calling structured output support.",
+        "parameters": {
+            "type": "object",
+            "properties": {"ok": {"type": "boolean"}},
+            "required": ["ok"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _validated_settings() -> Settings:
     options = config()
-    llm = ChatOpenAI(
-        model="gpt-4o-mini", api_key=options.openai_api_key, temperature=0,
-        timeout=options.ai_timeout_seconds, max_retries=2,
+    if not options.api_key_configured:
+        raise ValueError("OPENAI_API_KEY is not configured.")
+    if not options.configured_model:
+        raise ValueError("OPENAI_MODEL is not configured.")
+    _ = options.resolved_openai_base_url
+    return options
+
+
+def get_chat_model(
+    *,
+    temperature: float = 0,
+    timeout: int | float | None = None,
+    max_retries: int = 2,
+) -> ChatOpenAI:
+    """Create the centralized LangChain ChatOpenAI client from environment settings."""
+    options = _validated_settings()
+    return ChatOpenAI(
+        model=options.configured_model,
+        api_key=options.openai_api_key.strip(),
+        base_url=options.resolved_openai_base_url,
+        temperature=temperature,
+        timeout=options.ai_timeout_seconds if timeout is None else timeout,
+        max_retries=max_retries,
     )
-    result = llm.with_structured_output(schema, method="function_calling", include_raw=True).invoke(
-        [("system", COMMON + "\n" + instructions),
-         ("human", json.dumps(payload, default=str, ensure_ascii=False))]
+
+
+def get_openai_client(
+    *,
+    timeout: int | float | None = None,
+    max_retries: int = 2,
+) -> OpenAI:
+    """Create a synchronous OpenAI SDK client pointing at the configured provider."""
+    options = _validated_settings()
+    return OpenAI(
+        api_key=options.openai_api_key.strip(),
+        base_url=options.resolved_openai_base_url,
+        timeout=options.ai_timeout_seconds if timeout is None else timeout,
+        max_retries=max_retries,
     )
-    metadata = result["raw"].usage_metadata or {}
+
+
+def get_async_openai_client(
+    *,
+    timeout: int | float | None = None,
+    max_retries: int = 2,
+) -> AsyncOpenAI:
+    """Create an asynchronous OpenAI SDK client pointing at the configured provider."""
+    options = _validated_settings()
+    return AsyncOpenAI(
+        api_key=options.openai_api_key.strip(),
+        base_url=options.resolved_openai_base_url,
+        timeout=options.ai_timeout_seconds if timeout is None else timeout,
+        max_retries=max_retries,
+    )
+
+
+def classify_provider_error(exc: Exception, *, stage: str = "completion") -> tuple[str, str]:
+    """Map provider failures into sanitized error codes and user-safe descriptions."""
+    if isinstance(exc, (APITimeoutError, TimeoutError)) or "timed out" in str(exc).lower():
+        return "timeout", "Connection timed out while contacting the AI provider."
+    if isinstance(exc, APIConnectionError):
+        return "connection_error", "Could not connect to the configured AI provider endpoint."
+
+    status_code = getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    if status_code == 401:
+        return "invalid_api_key", "Authentication failed: the AI provider rejected the configured API key (401)."
+    if status_code == 403:
+        return "permission_denied", "Permission denied by the AI provider (403)."
+    if status_code == 404:
+        return "not_found", "Endpoint or model not found: verify OPENAI_BASE_URL and OPENAI_MODEL (404)."
+    if status_code == 429:
+        return "rate_limit_or_credits", "Rate limit exceeded or insufficient provider credits (429)."
+    if status_code in (500, 502, 503):
+        return "provider_server_error", f"The AI provider returned a temporary server error ({status_code})."
+
+    if stage == "tool_calling":
+        if status_code in (400, 422) or "tool" in text or "function" in text:
+            return "unsupported_tool_calling", "Connected, but the provider does not support required tool calling."
+        if "json" in text or "structured" in text or "schema" in text:
+            return "unsupported_structured_output", "Connected, but the provider does not support required structured output."
+
+    if "tool" in text or "function" in text:
+        return "unsupported_tool_calling", "The AI provider reported unsupported tool or function calling."
+    if "structured" in text or "response_format" in text or "validation" in text:
+        return "unsupported_structured_output", "The AI provider returned output incompatible with required structured schemas."
+    if status_code is not None:
+        return "provider_error", f"The AI provider rejected the request (HTTP {status_code})."
+    return "provider_error", "The AI provider request failed. Verify provider configuration and availability."
+
+
+def check_provider_connection(*, verify: bool = False) -> dict[str, Any]:
+    """Return provider configuration state and, when verify=True, run a synthetic health check."""
+    options = config()
+    cache_key = (options.provider_type, options.sanitized_openai_base_url, options.configured_model)
+    with _LAST_SUCCESS_LOCK:
+        last_success_at = _LAST_SUCCESS_AT.get(cache_key)
+
+    base_payload: dict[str, Any] = {
+        "model": options.model_ready,
+        "redis": bool(options.broker),
+        "provider_type": options.provider_type,
+        "base_url": options.sanitized_openai_base_url,
+        "configured_model": options.configured_model,
+        "api_key_configured": options.api_key_configured,
+        "connection_status": "configured",
+        "model_available": None,
+        "tool_calling_supported": None,
+        "structured_output_supported": None,
+        "latency_ms": None,
+        "last_success_at": last_success_at,
+        "error": None,
+        "error_code": None,
+        "verified": verify,
+    }
+
+    if options.base_url_error:
+        base_payload.update({
+            "connection_status": "error",
+            "model_available": False,
+            "error": options.base_url_error,
+            "error_code": "invalid_base_url",
+        })
+        return base_payload
+
+    if not options.api_key_configured:
+        base_payload.update({
+            "connection_status": "not_configured",
+            "model_available": False,
+            "error": "API key is not configured.",
+            "error_code": "missing_api_key",
+        })
+        return base_payload
+
+    if not options.configured_model:
+        base_payload.update({
+            "connection_status": "not_configured",
+            "model_available": False,
+            "error": "Model identifier is not configured.",
+            "error_code": "missing_model",
+        })
+        return base_payload
+
+    if not verify:
+        return base_payload
+
+    client = get_openai_client(timeout=min(options.ai_timeout_seconds, 15), max_retries=0)
+    started = time.perf_counter()
+
+    try:
+        completion = client.chat.completions.create(
+            model=options.configured_model,
+            messages=[
+                {"role": "system", "content": "Health check."},
+                {"role": "user", "content": "Reply with OK."},
+            ],
+            temperature=0,
+            max_tokens=16,
+        )
+        if not getattr(completion, "choices", None):
+            latency_ms = max(1, round((time.perf_counter() - started) * 1000))
+            base_payload.update({
+                "connection_status": "error",
+                "model_available": False,
+                "latency_ms": latency_ms,
+                "error": "The AI provider returned an empty response for the configured model.",
+                "error_code": "empty_completion",
+            })
+            return base_payload
+    except Exception as exc:
+        latency_ms = max(1, round((time.perf_counter() - started) * 1000))
+        code, message = classify_provider_error(exc, stage="completion")
+        base_payload.update({
+            "connection_status": "error",
+            "model_available": False if code != "timeout" else None,
+            "latency_ms": latency_ms,
+            "error": message,
+            "error_code": code,
+        })
+        return base_payload
+
+    try:
+        tool_probe = client.chat.completions.create(
+            model=options.configured_model,
+            messages=[
+                {"role": "system", "content": "Call the health_check_probe tool with ok=true."},
+                {"role": "user", "content": "Run health check probe."},
+            ],
+            tools=[_PROBE_TOOL],
+            tool_choice={"type": "function", "function": {"name": "health_check_probe"}},
+            temperature=0,
+            max_tokens=32,
+        )
+        choices = getattr(tool_probe, "choices", None) or []
+        message_obj = choices[0].message if choices else None
+        tool_calls = getattr(message_obj, "tool_calls", None) or []
+        parsed_valid = False
+        if tool_calls:
+            fn = getattr(tool_calls[0], "function", None)
+            raw_args = getattr(fn, "arguments", "") if fn else ""
+            try:
+                parsed_args = json.loads(raw_args) if raw_args else None
+                parsed_valid = isinstance(parsed_args, dict)
+            except (TypeError, ValueError):
+                parsed_valid = False
+        if not tool_calls or not parsed_valid:
+            latency_ms = max(1, round((time.perf_counter() - started) * 1000))
+            error_code = "unsupported_structured_output" if tool_calls else "unsupported_tool_calling"
+            error_msg = (
+                "Provider connected, but tool arguments were not valid structured JSON."
+                if tool_calls
+                else "Provider connected, but did not return required tool calls for agent workflows."
+            )
+            base_payload.update({
+                "connection_status": "error",
+                "model_available": True,
+                "tool_calling_supported": bool(tool_calls),
+                "structured_output_supported": False,
+                "latency_ms": latency_ms,
+                "error": error_msg,
+                "error_code": error_code,
+            })
+            return base_payload
+    except Exception as exc:
+        latency_ms = max(1, round((time.perf_counter() - started) * 1000))
+        code, message = classify_provider_error(exc, stage="tool_calling")
+        base_payload.update({
+            "connection_status": "error",
+            "model_available": True,
+            "tool_calling_supported": False if code != "unsupported_structured_output" else True,
+            "structured_output_supported": False,
+            "latency_ms": latency_ms,
+            "error": message,
+            "error_code": code,
+        })
+        return base_payload
+
+    latency_ms = max(1, round((time.perf_counter() - started) * 1000))
+    now_iso = datetime.now(UTC).isoformat()
+    with _LAST_SUCCESS_LOCK:
+        _LAST_SUCCESS_AT[cache_key] = now_iso
+
+    base_payload.update({
+        "connection_status": "connected",
+        "model_available": True,
+        "tool_calling_supported": True,
+        "structured_output_supported": True,
+        "latency_ms": latency_ms,
+        "last_success_at": now_iso,
+        "error": None,
+        "error_code": None,
+    })
+    return base_payload
+
+
+class ProviderRequestError(RuntimeError):
+    """Sanitized provider failure safe to surface in UI/logs."""
+
+
+def model_call(schema: type[T], instructions: str, payload: dict, usage: list[int]) -> T:
+    llm = get_chat_model(temperature=0)
+    try:
+        result = llm.with_structured_output(schema, method="function_calling", include_raw=True).invoke(
+            [("system", COMMON + "\n" + instructions),
+             ("human", json.dumps(payload, default=str, ensure_ascii=False))]
+        )
+    except OpenAIError as exc:
+        _, message = classify_provider_error(exc, stage="tool_calling")
+        raise ProviderRequestError(message) from exc
+    metadata = getattr(result.get("raw"), "usage_metadata", None) or {}
     usage[0] += metadata.get("input_tokens", 0)
     usage[1] += metadata.get("output_tokens", 0)
-    if result["parsing_error"] or not isinstance(result["parsed"], schema):
-        raise ValueError("The AI response failed validation.")
+    if result.get("parsing_error") or not isinstance(result.get("parsed"), schema):
+        raise ProviderRequestError("The AI provider returned output that failed structured response validation.")
     return result["parsed"]
 

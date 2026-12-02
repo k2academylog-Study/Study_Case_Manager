@@ -76,8 +76,10 @@ def admin(actor: Actor):
 
 
 def begin_run(actor: Actor, agent: str, request_id: UUID) -> tuple[dict, bool]:
-    if not config().model_ready:
-        raise HTTPException(503, "GPT-4o mini is awaiting configuration.")
+    settings = config()
+    if not settings.model_ready:
+        detail = settings.base_url_error or "Configured AI model is awaiting configuration."
+        raise HTTPException(503, detail)
     with database() as db:
         db.execute("select pg_advisory_xact_lock(hashtextextended(%s,21))", (str(actor.user),))
         previous = db.execute("""
@@ -117,8 +119,8 @@ def finish_run(actor: Actor, run_id: UUID, state: str, details: dict, usage: tup
             cost = (ins * settings.ai_input_usd_per_million + outs * settings.ai_output_usd_per_million) / 1_000_000
             db.execute("""
                 insert into public.ai_usage_logs(institution_id,run_id,user_id,model,input_tokens,output_tokens,estimated_usd)
-                values(%s,%s,%s,'gpt-4o-mini',%s,%s,%s)
-            """, (actor.institution, run_id, actor.user, ins, outs, cost))
+                values(%s,%s,%s,%s,%s,%s,%s)
+            """, (actor.institution, run_id, actor.user, settings.configured_model, ins, outs, cost))
         for tool in tools or []:
             db.execute("""
                 insert into public.ai_tool_execution_logs(institution_id,run_id,tool,result_count,status)
