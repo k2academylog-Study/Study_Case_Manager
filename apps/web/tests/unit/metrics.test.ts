@@ -204,4 +204,27 @@ describe("workspace integrity",()=>{
     expect(scopedByBatch.students.length).toBeGreaterThan(0);
     expect(scopedByBatch.students.every(s=>s.batch_id===targetBatch.id)).toBe(true);
   });
+  it("isolates admin and staff portal cookie namespaces and referer resolution",async()=>{
+    const {portalCookieName,portalFromPath,resolvePortalFromRequestParts}=await import("../../lib/portal");
+    expect(portalFromPath("/admin/dashboard")).toBe("admin");
+    expect(portalFromPath("/staff/dashboard")).toBe("staff");
+    expect(portalFromPath("/staff/psychology/dashboard")).toBe("staff");
+    expect(portalCookieName("admin")).toBe("scm-admin-auth");
+    expect(portalCookieName("staff")).toBe("scm-staff-auth");
+    expect(portalCookieName(undefined)).toBeUndefined();
+    expect(resolvePortalFromRequestParts({
+      pathname:"/api/academic",
+      referer:"https://school.example/admin/students",
+      origin:"https://school.example",
+    })).toBe("admin");
+    expect(resolvePortalFromRequestParts({
+      pathname:"/api/academic",
+      referer:"https://school.example/staff/dashboard",
+      origin:"https://school.example",
+    })).toBe("staff");
+    expect(resolvePortalFromRequestParts({
+      pathname:"/api/auth/session",
+      queryPortal:"staff",
+    })).toBe("staff");
+  });
 });

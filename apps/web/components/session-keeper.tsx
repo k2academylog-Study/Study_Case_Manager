@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
  * This prevents users from unexpectedly getting logged out when working on a page,
  * switching tabs, or leaving their workstation idle.
  */
-export function SessionKeeper({ demo = false }: { demo?: boolean }) {
+export function SessionKeeper({ demo = false, portal }: { demo?: boolean; portal?: "admin" | "staff" }) {
   const lastPingRef = useRef<number>(Date.now());
 
   useEffect(() => {
@@ -19,7 +19,7 @@ export function SessionKeeper({ demo = false }: { demo?: boolean }) {
     const pingSession = async () => {
       try {
         lastPingRef.current = Date.now();
-        await fetch("/api/auth/session", {
+        await fetch(portal ? `/api/auth/session?portal=${portal}` : "/api/auth/session", {
           method: "GET",
           cache: "no-store",
           credentials: "same-origin",

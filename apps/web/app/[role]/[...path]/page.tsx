@@ -17,7 +17,7 @@ export default async function Page({
   const route = path.join("/");
   if (role !== "admin" && role !== "staff") notFound();
 
-  const user = await actor();
+  const user = await actor(role);
   if (!user) redirect("/" + role + "/login");
 
   // Enforce first-login password change on the server side across all protected routes
@@ -44,7 +44,7 @@ export default async function Page({
     redirect("/" + role + "/login");
   }
 
-  const data = await loadData(route);
+  const data = await loadData(route, { portal: role });
   const institution = String(
     list(data, "institution_settings")[0]?.institution_name ??
       list(data, "institutions")[0]?.name ??

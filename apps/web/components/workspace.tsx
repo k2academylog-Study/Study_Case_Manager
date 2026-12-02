@@ -256,7 +256,7 @@ export function Workspace({
 
   useEffect(() => {
     if (demo || (effectiveRole === "admin" && route !== "notifications")) return;
-    const feed = new EventSource("/api/academic/notifications");
+    const feed = new EventSource(`/api/academic/notifications?portal=${role}`);
     feed.onopen = () => router.refresh();
     feed.onmessage = () => router.refresh();
     return () => feed.close();

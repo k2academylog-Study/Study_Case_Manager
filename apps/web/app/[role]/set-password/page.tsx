@@ -8,7 +8,7 @@ export default async function Page({ params }: { params: Promise<{ role: string 
   const { role } = await params;
   if (role !== "staff") notFound();
   if (configured()) {
-    const user = await actor();
+    const user = await actor("staff");
     if (!user) redirect("/staff/login");
     if (!user.mustChangePassword) {
       redirect(user.role === "psychologist" ? "/staff/psychology/dashboard" : "/staff/dashboard");

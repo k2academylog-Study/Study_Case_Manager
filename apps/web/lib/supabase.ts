@@ -2,19 +2,37 @@ import "server-only";
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ActorRole } from "./catalog";
+import { portalCookieName, resolvePortalFromRequestParts, type Portal } from "./portal";
+
+export type { Portal };
+
+export async function resolvePortal(explicit?: Portal): Promise<Portal | undefined> {
+  if (explicit) return explicit;
+  try {
+    const headerStore = await headers();
+    return resolvePortalFromRequestParts({
+      headerPortal: headerStore.get("x-scm-portal"),
+      referer: headerStore.get("referer"),
+    });
+  } catch {}
+  return undefined;
+}
 
 export function configured() {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
-export async function db() {
+export async function db(portal?: Portal) {
   if (!configured()) throw new Error("Supabase is not configured.");
   const jar = await cookies();
+  const resolvedPortal = await resolvePortal(portal);
+  const cookieName = portalCookieName(resolvedPortal);
   const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookieOptions: {
+      ...(cookieName ? { name: cookieName } : {}),
       path: "/",
       httpOnly: true,
       sameSite: "lax",
@@ -67,10 +85,11 @@ export async function staffAuthAccount(email: string) {
   }
 }
 
-export const actor = cache(async () => {
+export const actor = cache(async (portal?: Portal) => {
   if (!configured()) return null;
+  const resolvedPortal = await resolvePortal(portal);
   const jar = await cookies();
-  const client = await db();
+  const client = await db(resolvedPortal);
 
   let userId: string | null = null;
   let userMeta: Record<string, unknown> = {};

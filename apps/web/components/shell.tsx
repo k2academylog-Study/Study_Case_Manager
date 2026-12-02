@@ -207,7 +207,7 @@ export function Shell({
 
   return (
     <div className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
-      <SessionKeeper demo={demo} />
+      <SessionKeeper demo={demo} portal={role} />
       {mobile && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobile(false)} />}
       <aside className={"sidebar " + (mobile ? "sidebar-open" : "")}>
         <div className="sidebar-brand">
@@ -254,6 +254,7 @@ export function Shell({
             </Link>
           ) : (
             <form action={signOut}>
+              <input type="hidden" name="role" value={role} />
               <button className="side-link">
                 <LogOut size={18} />
                 <span>{effectiveRole === "psychologist" ? "Logout" : "Sign out"}</span>

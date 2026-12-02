@@ -1,22 +1,25 @@
-import { NextResponse } from "next/server";
-import { actor, db, configured } from "@/lib/supabase";
+import { NextResponse, type NextRequest } from "next/server";
+import { actor, db, configured, type Portal } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!configured()) {
     return NextResponse.json({ authenticated: false, reason: "not_configured" });
   }
 
+  const portalParam = request.nextUrl.searchParams.get("portal");
+  const portal: Portal | undefined = portalParam === "admin" || portalParam === "staff" ? portalParam : undefined;
+
   try {
-    const user = await actor();
+    const user = await actor(portal);
     if (!user) {
       return NextResponse.json({ authenticated: false }, { status: 401 });
     }
 
     // Refresh and ensure active session with Supabase auth
     try {
-      const client = await db();
+      const client = await db(portal);
       await client.auth.getUser();
     } catch {}
 

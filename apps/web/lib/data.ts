@@ -1,8 +1,8 @@
 import "server-only";
-import { actor } from "./supabase";
+import { actor, type Portal } from "./supabase";
 import { modules, list, type Data, type Item } from "./catalog";
 
-type DataOptions = { limit?: number; from?: string; to?: string; studentId?: string };
+type DataOptions = { limit?: number; from?: string; to?: string; studentId?: string; portal?: Portal };
 
 const periodKeys: Record<string, { field: string; parent?: string; timestamp?: boolean }> = {
   class_sessions: { field: "date" },
@@ -149,7 +149,7 @@ const psychologyTables = [
 ];
 
 export async function loadData(route: string, options: DataOptions = {}): Promise<Data> {
-  const user = await actor();
+  const user = await actor(options.portal);
   if (!user) return {};
 
   const [root, segment, personId] = route.split("/");

@@ -11,7 +11,7 @@ export async function signIn(role: "admin" | "staff", _state: Result, data: Form
   if (!configured()) return { error: "Institutional access is awaiting Supabase configuration. You can explore the demo." };
   const parsed = z.object({ email: z.email(), password: z.string().min(1).max(256) }).safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: "Enter a valid email address and password." };
-  const client = await db();
+  const client = await db(role);
   const { data: authData, error } = await client.auth.signInWithPassword(parsed.data);
   if (error) return { error: "Check your credentials or ask your institution to verify your access." };
 
@@ -82,7 +82,7 @@ export async function setFirstTimePassword(_state: Result, data: FormData): Prom
   if (!password.success || password.data !== confirm) {
     return { error: "Use at least 8 characters and enter the same password in both fields." };
   }
-  const client = await db();
+  const client = await db("staff");
   const { data: userData, error: userError } = await client.auth.getUser();
   if (userError || !userData?.user) {
     redirect("/staff/login");
@@ -173,10 +173,14 @@ export async function setPassword(_state: Result, data: FormData): Promise<Resul
   redirect("/?password=updated");
 }
 
-export async function signOut() {
-  if (configured()) await (await db()).auth.signOut({ scope: "local" });
-  const jar = await cookies();
-  jar.delete("scm-must-change-password");
-  jar.delete("scm-password-updated");
+export async function signOut(data?: FormData) {
+  const roleField = data?.get("role");
+  const portal = roleField === "admin" || roleField === "staff" ? roleField : undefined;
+  if (configured()) await (await db(portal)).auth.signOut({ scope: "local" });
+  if (portal !== "admin") {
+    const jar = await cookies();
+    jar.delete("scm-must-change-password");
+    jar.delete("scm-password-updated");
+  }
   redirect("/");
 }
