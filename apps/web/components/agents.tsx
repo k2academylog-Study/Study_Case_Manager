@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Activity, ClipboardCheck, Plus, Send, Sparkles } from "lucide-react";
-import { label, list, rowName, type Data, type Role } from "@/lib/catalog";
-import type { Filters } from "@/lib/metrics";
+import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
+import { scope, type Filters } from "@/lib/metrics";
 import { RecordTable, type RunCommand } from "./records";
 import { FilterBar } from "./dashboard";
 import { Empty, Notice, PageHeading } from "./ui";
@@ -20,6 +20,42 @@ function AgentHeader({title,description,integrated,link,children}:{title:string;
 }
 type Finding={student_id:string;summary:string;recommendations:string[];evidence_keys:string[]};
 type Analysis={id?:string;analyzed:number;average_attendance:number|null;average_assessment:number|null;findings:Finding[];missing:string[];evidence:Record<string,Record<string,unknown>>};
+function normalizeAnalysis(raw:unknown,id?:string):Analysis|null{
+  let parsed=raw;
+  if(typeof parsed==="string"){
+    try{parsed=JSON.parse(parsed);}catch{return null;}
+  }
+  if(!parsed||typeof parsed!=="object")return null;
+  const obj=parsed as Record<string,unknown>;
+  const rawFindings=Array.isArray(obj.findings)?obj.findings:[];
+  const findings:Finding[]=rawFindings
+    .filter((item):item is Record<string,unknown>=>Boolean(item)&&typeof item==="object"&&typeof (item as Record<string,unknown>).student_id==="string")
+    .map(item=>({
+      student_id:String(item.student_id),
+      summary:String(item.summary??""),
+      recommendations:Array.isArray(item.recommendations)?item.recommendations.map(String):[],
+      evidence_keys:Array.isArray(item.evidence_keys)?item.evidence_keys.map(String):[],
+    }));
+  const evidence=obj.evidence&&typeof obj.evidence==="object"&&!Array.isArray(obj.evidence)
+    ?(obj.evidence as Record<string,Record<string,unknown>>)
+    :{};
+  return {
+    id:typeof obj.id==="string"?obj.id:id,
+    analyzed:typeof obj.analyzed==="number"?obj.analyzed:Number(obj.analyzed??0),
+    average_attendance:obj.average_attendance===null||obj.average_attendance===undefined?null:Number(obj.average_attendance),
+    average_assessment:obj.average_assessment===null||obj.average_assessment===undefined?null:Number(obj.average_assessment),
+    findings,
+    missing:Array.isArray(obj.missing)?obj.missing.map(String):[],
+    evidence,
+  };
+}
+function formatEvidenceValue(value:unknown):string{
+  if(Array.isArray(value))return value.map(item=>typeof item==="object"&&item!==null?JSON.stringify(item):String(item)).join(", ");
+  if(value&&typeof value==="object"){
+    return Object.entries(value as Record<string,unknown>).map(([k,v])=>`${label(k)}: ${label(v)}`).join(", ");
+  }
+  return label(value);
+}
 export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string;enabled:boolean;demo:boolean}){
   const [filters,setFilters]=useState<Filters>({});
   const [student,setStudent]=useState("");
@@ -27,23 +63,48 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   const [savedRows,setSavedRows]=useState(()=>list(data,"ai_analysis_results"));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const analysisRef=useRef<HTMLDivElement>(null);
+  const scopedStudents=useMemo(
+    ()=>scope(data,{classId:filters.classId,batchId:filters.batchId,subjectId:filters.subjectId}).students.filter(r=>r.active!==false),
+    [data,filters.classId,filters.batchId,filters.subjectId]
+  );
+  useEffect(()=>{
+    if(student&&!scopedStudents.some(row=>String(row.id)===student))setStudent("");
+  },[scopedStudents,student]);
   function recordSaved(runId:string,nextResult:Analysis){
     const id=nextResult.id??runId;
     setSavedRows(prev=>prev.some(r=>r.id===id||r.run_id===runId)?prev:[{id,created_at:new Date().toISOString(),run_id:runId,result:nextResult},...prev]);
   }
+  function showAnalysis(next:Analysis|null){
+    setAnalysis(next);
+    if(next)requestAnimationFrame(()=>analysisRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
+  }
+  async function openSaved(row:Item){
+    setError("");
+    const parsed=normalizeAnalysis(row.result,String(row.id));
+    if(parsed){showAnalysis(parsed);return;}
+    try{
+      const fetched=await call<{result:unknown}>("performance/results/"+row.id);
+      const loaded=normalizeAnalysis(fetched.result,String(row.id));
+      if(!loaded)throw new Error("This saved analysis report is empty or unavailable.");
+      showAnalysis(loaded);
+    }catch(err){setError((err as Error).message||"Could not open this analysis report.");}
+  }
   async function analyze(){
     setBusy(true);setError("");
     try{
-      const response=await call<{run_id:string;status:string;result?:Analysis}>("performance/analyze",{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,staff_id:filters.staffId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
-      if(response.result){setAnalysis(response.result);recordSaved(response.run_id,response.result);return;}
+      const response=await call<{run_id:string;status:string;result?:unknown}>("performance/analyze",{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
+      const inlineAnalysis=normalizeAnalysis(response.result);
+      if(inlineAnalysis){showAnalysis(inlineAnalysis);recordSaved(response.run_id,inlineAnalysis);return;}
       for(let attempt=0;attempt<30;attempt++){
         await new Promise(resolve=>setTimeout(resolve,1500));
         const next=await call<{status:string;details?:{result_id?:string;error?:string}}>("runs/"+response.run_id);
         if(next.status==="failed")throw new Error(next.details?.error??"The analysis failed.");
         if(next.details?.result_id){
-          const result=await call<{result:Analysis}>("performance/results/"+next.details.result_id);
-          const loaded={id:next.details.result_id,...result.result};
-          setAnalysis(loaded);recordSaved(response.run_id,loaded);return;
+          const result=await call<{result:unknown}>("performance/results/"+next.details.result_id);
+          const loaded=normalizeAnalysis(result.result,next.details.result_id);
+          if(!loaded)throw new Error("The saved analysis response was invalid.");
+          showAnalysis(loaded);recordSaved(response.run_id,loaded);return;
         }
       }
       throw new Error("The analysis is still processing. Check the saved analyses list.");
@@ -51,12 +112,13 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   }
   return <><AgentHeader title="Student performance analysis" description="Review academic evidence and prepare student support plans." integrated={enabled} link={demo?undefined:base+"/settings"}><button className="button button-primary" disabled={!enabled||busy} onClick={analyze}><Sparkles size={16}/>{busy?"Analyzing…":"Run AI analysis"}</button></AgentHeader>
   <div className="module-hero"><span className="feature-icon purple"><Activity size={21}/></span><div><h2>Evidence-based academic review</h2><p>Use attendance, assessment trends, and assignment data alongside teacher observations.</p></div></div>
-  <FilterBar data={data} filters={filters} setFilters={setFilters}/>
-  <div className="padded-panel panel"><label className="stack-field">Student scope<select value={student} onChange={e=>setStudent(e.target.value)}><option value="">All eligible students</option>{list(data,"students").filter(r=>!filters.batchId||r.batch_id===filters.batchId).map(row=><option key={row.id} value={row.id}>{String(row.name)}</option>)}</select></label></div>
+  <FilterBar data={data} filters={filters} setFilters={setFilters} showStaff={false}/>
+  <div className="padded-panel panel"><label className="stack-field">Student scope<select value={student} onChange={e=>setStudent(e.target.value)}><option value="">All eligible students</option>{scopedStudents.map(row=><option key={row.id} value={row.id}>{String(row.name)}</option>)}</select></label></div>
   {error&&<Notice type="error">{error}</Notice>}
+  <div ref={analysisRef}/>
   {analysis?<><div className="report-kpis">{[["Students analyzed",analysis.analyzed],["Average attendance",analysis.average_attendance],["Average assessment",analysis.average_assessment],["Review findings",analysis.findings.length]].map(([key,value])=><div key={key}><span>{key}</span><strong>{value??"—"}</strong></div>)}</div>{analysis.missing.length>0&&<Notice>Missing data · {analysis.missing.join(", ")}</Notice>}
-    <div className="panel-stack">{analysis.findings.map(finding=><section className="panel padded-panel" key={finding.student_id}><div className="panel-head"><div><h2>{rowName(data,"students",finding.student_id)}</h2><p>{finding.summary}</p></div></div><ul style={{listStyle:"disc",marginLeft:20}}>{finding.recommendations.map(item=><li key={item}>{item}</li>)}</ul><details style={{margin:"10px 0"}}><summary>Supporting academic records</summary><dl className="details-grid">{Object.entries(analysis.evidence[finding.student_id]??{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{Array.isArray(value)?value.map(String).join(", "):label(value)}</dd></div>)}</dl></details><div className="row-field"><Link className="button button-secondary" href={base+"/ai/interventions?create=1"}><ClipboardCheck size={16}/> Create intervention plan</Link><Link className="button button-secondary" href={base+"/ai/communication?student="+finding.student_id}>Notify subject teachers</Link><Link className="button button-ghost" href={base+"/reports/students/"+finding.student_id}>Download report</Link></div></section>)}</div>{!analysis.findings.length&&<div className="panel"><Empty title="No findings for this scope"/></div>}</>:<section className="panel"><Empty title="No analysis selected" text="Select a scope and run an analysis, or open a result from the history."/></section>}
-  <section style={{marginTop:15}}><div className="panel-head"><h2>Saved analyses</h2></div><RecordTable data={data} items={savedRows} columns={["created_at","run_id"]} renderAction={row=><button className="text-link" onClick={()=>setAnalysis(row.result as Analysis)}>Open analysis</button>}/></section></>;
+    <div className="panel-stack">{analysis.findings.map(finding=><section className="panel padded-panel" key={finding.student_id}><div className="panel-head"><div><h2>{rowName(data,"students",finding.student_id)}</h2><p>{finding.summary}</p></div></div><ul style={{listStyle:"disc",marginLeft:20}}>{finding.recommendations.map(item=><li key={item}>{item}</li>)}</ul><details style={{margin:"10px 0"}}><summary>Supporting academic records</summary><dl className="details-grid">{Object.entries(analysis.evidence[finding.student_id]??{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{formatEvidenceValue(value)}</dd></div>)}</dl></details><div className="row-field"><Link className="button button-secondary" href={base+"/ai/interventions?create=1"}><ClipboardCheck size={16}/> Create intervention plan</Link><Link className="button button-secondary" href={base+"/ai/communication?student="+finding.student_id}>Notify subject teachers</Link><Link className="button button-ghost" href={base+"/reports/students/"+finding.student_id}>Download report</Link></div></section>)}</div>{!analysis.findings.length&&<div className="panel"><Empty title="No findings for this scope"/></div>}</>:<section className="panel"><Empty title="No analysis selected" text="Select a scope and run an analysis, or open a result from the history."/></section>}
+  <section style={{marginTop:15}}><div className="panel-head"><h2>Saved analyses</h2></div><RecordTable data={data} items={savedRows} columns={["created_at","run_id"]} renderAction={row=><button type="button" className="text-link" onClick={()=>void openSaved(row)}>Open analysis</button>}/></section></>;
 }
 type Dataset={tool:string;count:number;records:Record<string,unknown>[]};
 type Message={id?:string;role:"user"|"assistant";body:string;sources?:{tool:string;count:number}[];links?:{label:string;path:string}[];datasets?:Dataset[];follow_up?:string[]};

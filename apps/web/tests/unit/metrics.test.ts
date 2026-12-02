@@ -187,4 +187,21 @@ describe("workspace integrity",()=>{
     ]);
     expect(result.staffSyllabusCompare?.[0]).toMatchObject({target:80,actual:50,gap:-30});
   });
+  it("scopes students strictly to selected class, batch, and subject filters",()=>{
+    const data=demoData("2026-11-30");
+    const classIds=[...new Set(data.batches.map(b=>String(b.class_id)))];
+    if(classIds.length>=2){
+      const [firstClassId,secondClassId]=classIds;
+      const firstBatchIds=new Set(data.batches.filter(b=>b.class_id===firstClassId).map(b=>String(b.id)));
+      const secondBatchIds=new Set(data.batches.filter(b=>b.class_id===secondClassId).map(b=>String(b.id)));
+      const scopedByClass=scope(data,{classId:firstClassId});
+      expect(scopedByClass.students.length).toBeGreaterThan(0);
+      expect(scopedByClass.students.every(s=>firstBatchIds.has(String(s.batch_id)))).toBe(true);
+      expect(scopedByClass.students.some(s=>secondBatchIds.has(String(s.batch_id)))).toBe(false);
+    }
+    const targetBatch=data.batches[0];
+    const scopedByBatch=scope(data,{batchId:targetBatch.id});
+    expect(scopedByBatch.students.length).toBeGreaterThan(0);
+    expect(scopedByBatch.students.every(s=>s.batch_id===targetBatch.id)).toBe(true);
+  });
 });

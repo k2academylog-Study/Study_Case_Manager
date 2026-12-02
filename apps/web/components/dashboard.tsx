@@ -12,12 +12,31 @@ const pct=(value:number|null)=>value===null?"—":value+"%";
 function Stat({title,value,note,icon:Icon,tone,link}:{title:string;value:string|number;note:string;icon:LucideIcon;tone:string;link:string}){
  return <Link className="stat-card" href={link}><span className={"feature-icon "+tone}><Icon size={21}/></span><span className="stat-label">{title}</span><strong>{value}</strong><span className="stat-note">{note}</span></Link>;
 }
-export function FilterBar({data,filters,setFilters,dates=true}:{data:Data;filters:Filters;setFilters:(filter:Filters)=>void;dates?:boolean}){
-  function select(key:keyof Filters,text:string,table:string){
-    const rows=list(data,table).filter(r=>key!=="batchId"||!filters.classId||r.class_id===filters.classId);
-    return <select aria-label={text} value={filters[key]??""} onChange={event=>setFilters({...filters,[key]:event.target.value||undefined,...(key==="classId"?{batchId:undefined}:{})})}><option value="">{text}</option>{rows.map(r=><option key={r.id} value={r.id}>{rowName(data,table,r.id)}</option>)}</select>;
+export function FilterBar({data,filters,setFilters,dates=true,showStaff=true}:{data:Data;filters:Filters;setFilters:(filter:Filters)=>void;dates?:boolean;showStaff?:boolean}){
+  const assignments=list(data,"staff_assignments");
+  function allowedSubjectsFor(nextClassId?:string,nextBatchId?:string){
+    if(!(nextClassId||nextBatchId)||assignments.length===0)return null;
+    const batchIds=new Set(list(data,"batches").filter(b=>(!nextClassId||b.class_id===nextClassId)&&(!nextBatchId||b.id===nextBatchId)).map(b=>String(b.id)));
+    return new Set(assignments.filter(a=>a.active!==false&&batchIds.has(String(a.batch_id))).map(a=>String(a.subject_id)));
   }
-  return <div className="filter-bar" aria-label="Academic filters">{select("classId","All classes","classes")}{select("batchId","All batches","batches")}{select("subjectId","All subjects","subjects")}{list(data,"staff").length>1&&select("staffId","All staff","staff")}{dates&&<><label>From <input aria-label="From date" type="date" value={filters.from??""} max={filters.to} onChange={e=>setFilters({...filters,from:e.target.value||undefined})}/></label><label>To <input aria-label="To date" type="date" value={filters.to??""} min={filters.from} onChange={e=>setFilters({...filters,to:e.target.value||undefined})}/></label></>}{Object.values(filters).some(Boolean)&&<button className="button button-ghost" onClick={()=>setFilters({})}>Clear</button>}</div>;
+  function select(key:keyof Filters,text:string,table:string){
+    const allowedSubjects=key==="subjectId"?allowedSubjectsFor(filters.classId,filters.batchId):null;
+    const rows=list(data,table).filter(r=>{
+      if(key==="batchId"&&filters.classId)return r.class_id===filters.classId;
+      if(key==="subjectId"&&allowedSubjects)return allowedSubjects.has(String(r.id));
+      return true;
+    });
+    return <select aria-label={text} value={filters[key]??""} onChange={event=>{
+      const value=event.target.value||undefined;
+      const next:Filters={...filters,[key]:value,...(key==="classId"?{batchId:undefined}:{})};
+      if(key==="classId"||key==="batchId"){
+        const nextAllowed=allowedSubjectsFor(next.classId,next.batchId);
+        if(next.subjectId&&nextAllowed&&!nextAllowed.has(next.subjectId))next.subjectId=undefined;
+      }
+      setFilters(next);
+    }}><option value="">{text}</option>{rows.map(r=><option key={r.id} value={r.id}>{rowName(data,table,r.id)}</option>)}</select>;
+  }
+  return <div className="filter-bar" aria-label="Academic filters">{select("classId","All classes","classes")}{select("batchId","All batches","batches")}{select("subjectId","All subjects","subjects")}{showStaff&&list(data,"staff").length>1&&select("staffId","All staff","staff")}{dates&&<><label>From <input aria-label="From date" type="date" value={filters.from??""} max={filters.to} onChange={e=>setFilters({...filters,from:e.target.value||undefined})}/></label><label>To <input aria-label="To date" type="date" value={filters.to??""} min={filters.from} onChange={e=>setFilters({...filters,to:e.target.value||undefined})}/></label></>}{Object.values(filters).some(Boolean)&&<button className="button button-ghost" onClick={()=>setFilters({})}>Clear</button>}</div>;
 }
 function Trend({data,filters,today,metric="Attendance"}:{data:Data;filters:Filters;today:string;metric:"Attendance"|"Assessment"|"Submissions"}){
   const values=useMemo(()=>byPeriod(data,filters,today),[data,filters,today]);

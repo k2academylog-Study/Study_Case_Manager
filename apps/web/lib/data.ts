@@ -112,7 +112,7 @@ const usages: Record<string, string[]> = {
   marks: ["assessments", "assessment_scores", "assessment_questions", "assessment_question_scores", "student_enrollments", "students"],
   timetable: ["timetable_entries", "calendar_events", "assignments", "assessments", "topic_progress", "topics", "syllabus_targets"],
   calendar: ["timetable_entries", "calendar_events", "assignments", "assessments", "topic_progress", "topics", "syllabus_targets"],
-  "ai/student-performance": ["students", "ai_analysis_results"],
+  "ai/student-performance": ["students", "student_enrollments", "ai_analysis_results"],
   "ai/communication": ["students"],
   "ai/interventions": ["students", "academic_interventions"],
   ai: ["students", "ai_analysis_results"],

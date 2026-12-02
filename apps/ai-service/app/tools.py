@@ -79,14 +79,22 @@ def load_bundle(actor: Actor, filters: Filters, tables: set[str]):
         chosen_batches = [row["id"] for row in batches if (not filters.class_id or row["class_id"]==filters.class_id)
                           and (not filters.batch_id or row["id"]==filters.batch_id)]
         teaching = [row for row in teaching if row["batch_id"] in chosen_batches
-                    and (not filters.subject_id or row["subject_id"]==filters.subject_id)
-                    and (not filters.staff_id or row["staff_id"]==filters.staff_id)]
+                    and (not filters.subject_id or (row.get("active", True) and row["subject_id"]==filters.subject_id))
+                    and (not filters.staff_id or (row.get("active", True) and row["staff_id"]==filters.staff_id))]
         if filters.subject_id or filters.staff_id:
             chosen_batches = list({row["batch_id"] for row in teaching})
         teaching_ids = [row["id"] for row in teaching]
         enrolled = pick(db,actor,"student_enrollments",sql.SQL("batch_id=any(%s::uuid[]) and starts_on<=%s and (ends_on is null or ends_on>=%s) and (%s::uuid is null or student_id=%s)"),(chosen_batches,stop,start,filters.student_id,filters.student_id))
         student_ids = list({r["student_id"] for r in enrolled})
-        students = pick(db,actor,"students",sql.SQL("id=any(%s::uuid[])"),(student_ids,))
+        student_cond = sql.SQL("id=any(%s::uuid[]) and active")
+        student_params: tuple = (student_ids,)
+        if filters.class_id or filters.batch_id or filters.subject_id:
+            student_cond += sql.SQL(" and (batch_id is null or batch_id=any(%s::uuid[]))")
+            student_params += (chosen_batches,)
+        students = pick(db,actor,"students",student_cond,student_params)
+        active_ids = {row["id"] for row in students}
+        enrolled = [row for row in enrolled if row["student_id"] in active_ids]
+        student_ids = list(active_ids)
         result = {"settings":settings,"today":today,"from":start,"to":stop,"staff":teachers,"classes":classes,"batches":batches,"subjects":subjects,
                   "staff_assignments":teaching,"students":students,"student_enrollments":enrolled}
         for table in sorted(tables & TEACHING):
