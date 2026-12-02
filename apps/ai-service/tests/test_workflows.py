@@ -568,6 +568,16 @@ def test_integration_health_check_verify_and_error_handling(monkeypatch):
             )
         assert chat_err.status_code == 502
         assert "429" in chat_err.json()["detail"]
+
+        # Celery broker & backend support rediss:// URLs cleanly without requiring manual ssl_cert_reqs query params
+        from app.worker import build_celery
+        monkeypatch.setenv("REDIS_URL", "rediss://default:test-pass@example.upstash.io:6379/0")
+        monkeypatch.setenv("CELERY_RESULT_BACKEND", "rediss://default:test-pass@example.upstash.io:6379/0")
+        config.cache_clear()
+        tls_app = build_celery(config())
+        assert tls_app.conf.broker_use_ssl is not None
+        assert tls_app.conf.redis_backend_use_ssl is not None
+        assert type(tls_app.backend).__name__ == "RedisBackend"
     finally:
         app.dependency_overrides.clear()
         config.cache_clear()

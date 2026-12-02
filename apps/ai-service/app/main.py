@@ -74,15 +74,20 @@ def integrations(actor:Member,verify:bool=Query(default=False)):
 
 def enqueue_analysis(actor,request):
     admin(actor)
-    if not config().broker:
+    broker=config().broker.strip()
+    if not broker:
         raise HTTPException(503,"Background analysis is awaiting Redis configuration.")
+    if not broker.startswith(("redis://","rediss://")):
+        raise HTTPException(503,"Redis broker URL must start with redis:// or rediss://.")
     run,created=begin_run(actor,"performance",request.request_id)
     if created:
         try:
             analyze_task.delay(str(actor.user),str(actor.institution),request.model_dump(mode="json"),str(run["id"]))
-        except Exception:
-            finish_run(actor,run["id"],"failed",{"error":"The background worker could not be reached."})
-            raise HTTPException(503,"The background worker could not be reached.")
+        except Exception as exc:
+            log.exception("Failed to enqueue performance analysis task: %s",type(exc).__name__)
+            detail="The background worker could not be reached. Verify REDIS_URL connectivity and ensure a Celery worker is running."
+            finish_run(actor,run["id"],"failed",{"error":detail})
+            raise HTTPException(503,detail)
     return {"run_id":run["id"],"status":run["status"],"details":run["details"]}
 
 

@@ -1,3 +1,4 @@
+import ssl
 from uuid import UUID
 
 from celery import Celery
@@ -7,12 +8,33 @@ from .db import admin, database, finish_run, lookup_actor
 from .schemas import Analyze
 from .workflows import performance
 
-settings=config()
-celery=Celery("study-case-manager",broker=settings.broker or "memory://",backend=settings.celery_result_backend or None)
-celery.conf.update(
-    timezone="UTC",enable_utc=True,task_serializer="json",accept_content=["json"],task_ignore_result=True,
-    task_acks_late=True,worker_prefetch_multiplier=1,broker_connection_retry_on_startup=True,
-)
+
+def build_celery(settings=None) -> Celery:
+    cfg = settings or config()
+    broker_url = (cfg.broker or "").strip()
+    backend_url = (cfg.celery_result_backend or "").strip()
+    options: dict = {
+        "timezone": "UTC",
+        "enable_utc": True,
+        "task_serializer": "json",
+        "accept_content": ["json"],
+        "task_ignore_result": True,
+        "task_acks_late": True,
+        "worker_prefetch_multiplier": 1,
+        "broker_connection_retry_on_startup": True,
+        "broker_transport_options": {"socket_connect_timeout": 5, "socket_timeout": 10},
+    }
+    if broker_url.startswith("rediss://") and "ssl_cert_reqs=" not in broker_url:
+        options["broker_use_ssl"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+    if backend_url.startswith("rediss://") and "ssl_cert_reqs=" not in backend_url:
+        options["redis_backend_use_ssl"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+
+    app = Celery("study-case-manager", broker=broker_url or "memory://", backend=backend_url or None)
+    app.conf.update(**options)
+    return app
+
+
+celery = build_celery()
 
 
 @celery.task(name="scm.delivery_tick")
