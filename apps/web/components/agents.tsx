@@ -24,20 +24,26 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   const [filters,setFilters]=useState<Filters>({});
   const [student,setStudent]=useState("");
   const [analysis,setAnalysis]=useState<Analysis|null>(null);
+  const [savedRows,setSavedRows]=useState(()=>list(data,"ai_analysis_results"));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  function recordSaved(runId:string,nextResult:Analysis){
+    const id=nextResult.id??runId;
+    setSavedRows(prev=>prev.some(r=>r.id===id||r.run_id===runId)?prev:[{id,created_at:new Date().toISOString(),run_id:runId,result:nextResult},...prev]);
+  }
   async function analyze(){
     setBusy(true);setError("");
     try{
       const response=await call<{run_id:string;status:string;result?:Analysis}>("performance/analyze",{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,staff_id:filters.staffId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
-      if(response.result){setAnalysis(response.result);return;}
+      if(response.result){setAnalysis(response.result);recordSaved(response.run_id,response.result);return;}
       for(let attempt=0;attempt<30;attempt++){
         await new Promise(resolve=>setTimeout(resolve,1500));
         const next=await call<{status:string;details?:{result_id?:string;error?:string}}>("runs/"+response.run_id);
         if(next.status==="failed")throw new Error(next.details?.error??"The analysis failed.");
         if(next.details?.result_id){
           const result=await call<{result:Analysis}>("performance/results/"+next.details.result_id);
-          setAnalysis(result.result);return;
+          const loaded={id:next.details.result_id,...result.result};
+          setAnalysis(loaded);recordSaved(response.run_id,loaded);return;
         }
       }
       throw new Error("The analysis is still processing. Check the saved analyses list.");
@@ -50,7 +56,7 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   {error&&<Notice type="error">{error}</Notice>}
   {analysis?<><div className="report-kpis">{[["Students analyzed",analysis.analyzed],["Average attendance",analysis.average_attendance],["Average assessment",analysis.average_assessment],["Review findings",analysis.findings.length]].map(([key,value])=><div key={key}><span>{key}</span><strong>{value??"—"}</strong></div>)}</div>{analysis.missing.length>0&&<Notice>Missing data · {analysis.missing.join(", ")}</Notice>}
     <div className="panel-stack">{analysis.findings.map(finding=><section className="panel padded-panel" key={finding.student_id}><div className="panel-head"><div><h2>{rowName(data,"students",finding.student_id)}</h2><p>{finding.summary}</p></div></div><ul style={{listStyle:"disc",marginLeft:20}}>{finding.recommendations.map(item=><li key={item}>{item}</li>)}</ul><details style={{margin:"10px 0"}}><summary>Supporting academic records</summary><dl className="details-grid">{Object.entries(analysis.evidence[finding.student_id]??{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{Array.isArray(value)?value.map(String).join(", "):label(value)}</dd></div>)}</dl></details><div className="row-field"><Link className="button button-secondary" href={base+"/ai/interventions?create=1"}><ClipboardCheck size={16}/> Create intervention plan</Link><Link className="button button-secondary" href={base+"/ai/communication?student="+finding.student_id}>Notify subject teachers</Link><Link className="button button-ghost" href={base+"/reports/students/"+finding.student_id}>Download report</Link></div></section>)}</div>{!analysis.findings.length&&<div className="panel"><Empty title="No findings for this scope"/></div>}</>:<section className="panel"><Empty title="No analysis selected" text="Select a scope and run an analysis, or open a result from the history."/></section>}
-  <section style={{marginTop:15}}><div className="panel-head"><h2>Saved analyses</h2></div><RecordTable data={data} items={list(data,"ai_analysis_results")} columns={["created_at","run_id"]} renderAction={row=><button className="text-link" onClick={()=>setAnalysis(row.result as Analysis)}>Open analysis</button>}/></section></>;
+  <section style={{marginTop:15}}><div className="panel-head"><h2>Saved analyses</h2></div><RecordTable data={data} items={savedRows} columns={["created_at","run_id"]} renderAction={row=><button className="text-link" onClick={()=>setAnalysis(row.result as Analysis)}>Open analysis</button>}/></section></>;
 }
 type Dataset={tool:string;count:number;records:Record<string,unknown>[]};
 type Message={id?:string;role:"user"|"assistant";body:string;sources?:{tool:string;count:number}[];links?:{label:string;path:string}[];datasets?:Dataset[];follow_up?:string[]};

@@ -16,7 +16,7 @@ from .delivery import apply_event
 from .model import ProviderRequestError, check_provider_connection
 from .schemas import Analyze, AssistantQuery, Intervention
 from .tools import tool_filters
-from .worker import analyze_task
+from .worker import analyze_task, has_active_worker, run_performance_inline
 from .workflows import access_scope, assistant, conversation
 
 app=FastAPI(title="Study Case Manager AI",version="1.0.0",description="Institution-scoped academic agents and provider webhooks.")
@@ -74,20 +74,29 @@ def integrations(actor:Member,verify:bool=Query(default=False)):
 
 def enqueue_analysis(actor,request):
     admin(actor)
-    broker=config().broker.strip()
-    if not broker:
-        raise HTTPException(503,"Background analysis is awaiting Redis configuration.")
-    if not broker.startswith(("redis://","rediss://")):
-        raise HTTPException(503,"Redis broker URL must start with redis:// or rediss://.")
     run,created=begin_run(actor,"performance",request.request_id)
     if created:
-        try:
-            analyze_task.delay(str(actor.user),str(actor.institution),request.model_dump(mode="json"),str(run["id"]))
-        except Exception as exc:
-            log.exception("Failed to enqueue performance analysis task: %s",type(exc).__name__)
-            detail="The background worker could not be reached. Verify REDIS_URL connectivity and ensure a Celery worker is running."
-            finish_run(actor,run["id"],"failed",{"error":detail})
-            raise HTTPException(503,detail)
+        if has_active_worker():
+            try:
+                analyze_task.delay(str(actor.user),str(actor.institution),request.model_dump(mode="json"),str(run["id"]))
+                return {"run_id":run["id"],"status":run["status"],"details":run["details"]}
+            except Exception as exc:
+                log.warning("Celery enqueue unavailable (%s); running performance analysis inline.",type(exc).__name__)
+        result_data=run_performance_inline(actor,request.model_dump(mode="json"),run["id"])
+        return {"run_id":run["id"],"status":"completed","details":{"result_id":result_data["id"]},"result":result_data}
+    if run["status"]=="completed" and isinstance(run.get("details"),dict) and run["details"].get("result_id"):
+        with database() as db:
+            saved=db.execute(
+                "select id,result from public.ai_analysis_results where id=%s and institution_id=%s",
+                (run["details"]["result_id"],actor.institution),
+            ).fetchone()
+        if saved:
+            return {
+                "run_id":run["id"],
+                "status":run["status"],
+                "details":run["details"],
+                "result":{"id":str(saved["id"]),**(saved["result"] or {})},
+            }
     return {"run_id":run["id"],"status":run["status"],"details":run["details"]}
 
 

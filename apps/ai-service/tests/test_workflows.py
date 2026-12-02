@@ -578,6 +578,40 @@ def test_integration_health_check_verify_and_error_handling(monkeypatch):
         assert tls_app.conf.broker_use_ssl is not None
         assert tls_app.conf.redis_backend_use_ssl is not None
         assert type(tls_app.backend).__name__ == "RedisBackend"
+
+        # Performance analysis runs inline when no Celery worker is online and queues when active
+        run_id = uuid4()
+        result_id = str(uuid4())
+        inline_result = {
+            "id": result_id,
+            "analyzed": 2,
+            "average_attendance": 88.0,
+            "average_assessment": 79.0,
+            "findings": [],
+            "missing": [],
+            "evidence": {},
+            "period": {"from": "2026-11-01", "to": "2026-11-30"},
+        }
+        monkeypatch.setattr(main_module, "begin_run", lambda *_: ({"id": run_id, "status": "running", "details": {}}, True))
+        monkeypatch.setattr(main_module, "has_active_worker", lambda: False)
+        monkeypatch.setattr(main_module, "run_performance_inline", lambda *_: inline_result)
+        with TestClient(app) as client:
+            inline_resp = client.post("/api/v1/ai/performance/analyze", json={"request_id": str(uuid4())})
+        assert inline_resp.status_code == 202
+        inline_json = inline_resp.json()
+        assert inline_json["status"] == "completed"
+        assert inline_json["details"] == {"result_id": result_id}
+        assert inline_json["result"]["id"] == result_id
+
+        delayed = []
+        monkeypatch.setattr(main_module, "has_active_worker", lambda: True)
+        monkeypatch.setattr(main_module.analyze_task, "delay", lambda *args: delayed.append(args))
+        with TestClient(app) as client:
+            queued_resp = client.post("/api/v1/ai/performance/analyze", json={"request_id": str(uuid4())})
+        assert queued_resp.status_code == 202
+        assert queued_resp.json()["status"] == "running"
+        assert "result" not in queued_resp.json()
+        assert len(delayed) == 1
     finally:
         app.dependency_overrides.clear()
         config.cache_clear()
