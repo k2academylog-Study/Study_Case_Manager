@@ -469,6 +469,33 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 .fc .fc-event { transition:transform var(--dur-hover) var(--ease-smooth), filter var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
 .fc .fc-toolbar-title { font-size:1.12rem; }
 .fc td,.fc th { white-space:normal; font-size:.8rem; }
+.timetable-fixed-head { flex-wrap:wrap; align-items:center; }
+.timetable-week-nav { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.timetable-fixed-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+@media (max-width:1050px) { .timetable-fixed-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:640px) { .timetable-fixed-grid { grid-template-columns:minmax(0,1fr); } }
+.timetable-day-card { border:1px solid var(--line); border-radius:12px; background:#fff; overflow:hidden; display:flex; flex-direction:column; min-width:0; }
+.timetable-day-card.is-today { border-color:#c4b5fd; box-shadow:0 4px 14px #7c3aed12; }
+.timetable-day-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; background:#f8f6fd; border-bottom:1px solid var(--line); font-size:.86rem; }
+.timetable-day-card.is-today .timetable-day-head { background:#f1e9ff; color:var(--purple-dark); }
+.timetable-day-head span { font-size:.76rem; color:var(--muted); font-weight:600; }
+.timetable-day-slots { display:grid; gap:8px; padding:10px; }
+.timetable-slot-box { border:1px solid #eceaf4; border-radius:9px; padding:8px 10px; background:#fcfbfe; display:grid; gap:6px; min-width:0; }
+.timetable-slot-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:.74rem; font-weight:700; color:var(--purple-dark); }
+.timetable-slot-add { display:inline-flex; align-items:center; gap:3px; font-size:.74rem; padding:2px 6px; border-radius:6px; background:#f3ecff; }
+.timetable-slot-items { display:grid; gap:6px; }
+.timetable-slot-entry { display:grid; gap:2px; width:100%; text-align:left; padding:7px 9px; border-radius:8px; border:1px solid #dfd3fa; background:#f5f0ff; color:var(--ink); transition:background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-smooth); }
+.timetable-slot-entry:active { transform:scale(.99); }
+.timetable-slot-entry strong { font-size:.82rem; font-weight:700; overflow-wrap:anywhere; }
+.timetable-slot-entry small { font-size:.73rem; color:#4f4668; overflow-wrap:anywhere; }
+.timetable-slot-entry.is-cancelled { opacity:.6; background:#f1f5f9; border-color:#cbd5e1; text-decoration:line-through; }
+.timetable-slot-empty { font-size:.76rem; color:#94a3b8; margin:0; }
+.timetable-slot-picker { border:1px solid #e6ddf8; background:#faf7ff; border-radius:10px; padding:10px 12px; display:grid; gap:8px; }
+.timetable-slot-picker-head strong { display:block; font-size:.84rem; color:var(--purple-dark); }
+.timetable-slot-picker-head small { display:block; font-size:.75rem; color:var(--muted); margin-top:2px; }
+.timetable-slot-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+.timetable-slot-btn { flex:1 1 200px; padding:9px 12px; border-radius:8px; border:1px solid #d9cbf7; background:#fff; color:#31264b; font-size:.81rem; font-weight:650; text-align:left; transition:background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.timetable-slot-btn.active { background:var(--purple); border-color:var(--purple); color:#fff; box-shadow:0 3px 10px #7c3aed2a; }
 .message-list { display:grid; gap:10px; padding-bottom:12px; }
 .message { background:#f7f6fc; border:1px solid #ece9f5; border-radius:12px; padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; animation:fadeSlideIn var(--dur-dropdown) var(--ease-smooth); }
 .message.user { background:#f0e8ff; margin-left:14%; }

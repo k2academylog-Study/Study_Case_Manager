@@ -1,5 +1,6 @@
 import { list, type Data, type Item } from "./catalog";
 import { validateValues, type Command } from "./command";
+import { validateFixedTimetableSlot } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
 import { modules } from "./catalog";
 import { demoStaffMessageRecipients } from "./demo";
@@ -72,6 +73,11 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(module==="timetable"||module==="calendar"){
       const start=new Date(String(parsed.starts_at)),end=new Date(String(parsed.ends_at));
       if(start>=end)throw new Error("The event must end after it begins.");
+      if(module==="timetable"&&parsed.status!=="cancelled"){
+        const timezone=String(rows("institution_settings")[0]?.timezone??"Asia/Kolkata");
+        const slotError=validateFixedTimetableSlot(parsed.starts_at,parsed.ends_at,timezone);
+        if(slotError)throw new Error(slotError);
+      }
       const teaching=list(next,"staff_assignments").find(a=>a.id===parsed.staff_assignment_id);
       const overlaps=(row:Item,s:number,e:number)=>+new Date(String(row.starts_at))<e&&+new Date(String(row.ends_at))>s;
       for(let i=0;i<weeks;i++){

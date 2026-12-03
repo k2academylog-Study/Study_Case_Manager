@@ -46,12 +46,21 @@ export function demoData(today = dateKey()): Data {
     academic_status: "enrolled",
   }));
   const staff_assignments = batches.map((batch, i) => ({ id: id(700 + i), batch_id: batch.id, subject_id: subjects[i % 8].id, staff_id: staff[i % 8].id, active: true }));
+  const todayObj = new Date(today + "T12:00:00Z");
+  const scheduleDay = todayObj.getUTCDay() === 0 ? relativeDate(today, 1) : today;
+  const slotTimes = [
+    ["06:00", "07:00"],
+    ["07:00", "08:00"],
+    ["18:00", "19:00"],
+    ["19:00", "20:00"],
+    ["20:00", "21:00"],
+  ];
   const timetable_entries = staff_assignments.slice(0, 5).map((a, i) => ({
     id: id(800 + i),
     title: subjects[i].name,
     staff_assignment_id: a.id,
-    starts_at: today + "T" + ["09:00", "10:00", "11:30", "13:00", "14:00"][i] + ":00+05:30",
-    ends_at: today + "T" + ["09:45", "10:45", "12:15", "13:45", "14:45"][i] + ":00+05:30",
+    starts_at: scheduleDay + "T" + slotTimes[i][0] + ":00+05:30",
+    ends_at: scheduleDay + "T" + slotTimes[i][1] + ":00+05:30",
     status: "scheduled",
   }));
   const class_sessions = Array.from({ length: 98 }, (_, i) => ({

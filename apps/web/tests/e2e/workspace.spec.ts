@@ -130,14 +130,28 @@ test("an approved standalone stress level appears in Student Performance", async
 });
 
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
-  await page.goto("/demo/admin/calendar");
-  await expect(page.getByRole("button",{name:"Month",exact:true})).toBeVisible();
+  await page.goto("/demo/admin/timetable");
+  const schedule=page.getByRole("region",{name:"Monday to Saturday fixed timetable"});
+  await expect(schedule).toBeVisible();
+  await expect(schedule.getByText("Monday",{exact:true})).toBeVisible();
+  await expect(schedule.getByText("Saturday",{exact:true})).toBeVisible();
+  await expect(schedule.getByText("Sunday",{exact:true})).toHaveCount(0);
+  await expect(schedule.getByText("Morning · 6:00–8:00 AM").first()).toBeVisible();
+  await expect(schedule.getByText("Evening · 6:00–9:00 PM").first()).toBeVisible();
+
   await page.getByRole("button",{name:"Schedule class"}).click();
   const dialog=page.getByRole("dialog");
   await dialog.getByLabel("Session title").fill("New session");
   await dialog.getByLabel("Teaching assignment").selectOption({index:1});
+
+  // Off-slot time should fail validation cleanly
   await dialog.getByLabel(/Starts/).fill("2030-02-04T10:00");
   await dialog.getByLabel(/Ends/).fill("2030-02-04T10:45");
+  await dialog.getByRole("button",{name:"Save record"}).click();
+  await expect(dialog.getByText(/Monday–Saturday fixed slots/)).toBeVisible();
+
+  // Clicking the Morning fixed slot preset sets 06:00–08:00 and saves cleanly
+  await dialog.getByRole("button",{name:"Morning Slot (6:00 AM – 8:00 AM)"}).click();
   await dialog.getByRole("button",{name:"Save record"}).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText("Calendar updated.")).toBeVisible();

@@ -269,4 +269,17 @@ describe("workspace integrity",()=>{
     expect(afterBatch.class_sessions.some(s=>s.staff_assignment_id===secondId||s.staff_assignment_id===thirdId)).toBe(false);
     expect(afterBatch.assessments.some(a=>a.staff_assignment_id===secondId||a.staff_assignment_id===thirdId)).toBe(false);
   });
+  it("enforces Monday-Saturday fixed morning (6-8 AM) and evening (6-9 PM) timetable slots",async()=>{
+    const {TIMETABLE_WORKING_DAYS,TIMETABLE_FIXED_SLOTS,validateFixedTimetableSlot}=await import("../../lib/timetable-slots");
+    expect(TIMETABLE_WORKING_DAYS.map(d=>d.short)).toEqual(["Mon","Tue","Wed","Thu","Fri","Sat"]);
+    expect(TIMETABLE_FIXED_SLOTS.map(s=>[s.startTime,s.endTime])).toEqual([["06:00","08:00"],["18:00","21:00"]]);
+
+    // Valid Monday Morning and Saturday Evening slots in Asia/Kolkata
+    expect(validateFixedTimetableSlot("2030-02-04T06:00:00+05:30","2030-02-04T08:00:00+05:30","Asia/Kolkata")).toBeNull();
+    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toBeNull();
+
+    // Off-hours & Sunday must be rejected
+    expect(validateFixedTimetableSlot("2030-02-04T10:00:00+05:30","2030-02-04T10:45:00+05:30","Asia/Kolkata")).toContain("fixed slots");
+    expect(validateFixedTimetableSlot("2030-02-03T06:00:00+05:30","2030-02-03T08:00:00+05:30","Asia/Kolkata")).toContain("Monday to Saturday");
+  });
 });

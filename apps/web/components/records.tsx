@@ -7,6 +7,7 @@ import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Tr
 import { defaultSubjects, fieldsFor, heading, label, list, modules, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
+import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
@@ -117,16 +118,22 @@ export function generateAdmissionNumber(data?: Data): string {
   }
   return `${prefix}${maxNum + 1}`;
 }
-function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?:Data){
+function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?:Data,defaults?:Record<string,unknown>,module?:string){
+  const defaultDay=nextWorkingYmd(dateKey(new Date(),timezone));
   return Object.fromEntries(fields.map(field=>{
-    const value=entry?.[field.key];
+    const preset=defaults?.[field.key];
+    const value=entry?.[field.key]??preset;
     if(field.kind==="checkbox")return [field.key,value??["active","enabled"].includes(field.key)];
     if(field.kind==="number")return [field.key,value??(field.required?0:null)];
     if(field.kind==="weekdays")return [field.key,value??[1,2,3,4,5,6]];
     if(field.kind==="date")return [field.key,value??(field.required||field.key==="admission_date"?dateKey(new Date(),timezone):null)];
     if(field.kind==="datetime" && value){
+      if(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return [field.key,value];
       const local=new Intl.DateTimeFormat("sv-SE",{timeZone:timezone,dateStyle:"short",timeStyle:"short",hourCycle:"h23"}).format(new Date(String(value))).replace(" ","T");
       return [field.key,local];
+    }
+    if(module==="timetable"&&field.kind==="datetime"&&!value){
+      return [field.key,field.key==="ends_at"?`${defaultDay}T08:00`:`${defaultDay}T06:00`];
     }
     if(field.source==="academic_years" && !value && data){
       const today=dateKey(new Date(),timezone);
@@ -177,12 +184,12 @@ function importValue(field:Field,value:string|undefined,data:Data){
   }
   return field.options?value.trim().toLowerCase().replaceAll(" ","_"):value.trim();
 }
-export function RecordForm({module,entry,data,run,onDone,cancel}:{module:string;entry?:Item;data:Data;run:RunCommand;onDone:()=>void;cancel:()=>void}){
+export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{module:string;entry?:Item;defaults?:Record<string,unknown>;data:Data;run:RunCommand;onDone:()=>void;cancel:()=>void}){
   const spec=modules[module];
   const fields=spec.fields??[];
   const timezone=String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata");
   const {register,handleSubmit,formState:{errors,isSubmitting},setValue,watch}=useForm<Record<string,unknown>>({
-    defaultValues:defaultValues(fields,entry,timezone,data),
+    defaultValues:defaultValues(fields,entry,timezone,data,defaults,module),
     resolver:zodResolver(fieldsFor(fields),undefined,{raw:true}) as Resolver<Record<string,unknown>>,
   });
   const [error,setError]=useState("");
@@ -236,6 +243,13 @@ export function RecordForm({module,entry,data,run,onDone,cancel}:{module:string;
       }
       if(module==="staff"){
         values.handled_subjects = selectedSubjects.length > 0 ? selectedSubjects.join(", ") : null;
+      }
+      if(module==="timetable"&&values.status!=="cancelled"){
+        const slotError=validateFixedTimetableSlot(values.starts_at,values.ends_at,timezone);
+        if(slotError){
+          setError(slotError);
+          return;
+        }
       }
       const res=await run({operation:"save",module,id:id.current,values,create:!entry,weeks}) as {temporaryPassword?:string;email?:string;name?:string}|undefined;
       if(module==="staff"&&res?.temporaryPassword){
@@ -457,6 +471,30 @@ export function RecordForm({module,entry,data,run,onDone,cancel}:{module:string;
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
     </label>;
   })}
+  {module==="timetable"&&(()=>{
+    const rawStart=String(watch("starts_at")??"");
+    const rawEnd=String(watch("ends_at")??"");
+    const datePart=/^\d{4}-\d{2}-\d{2}/.test(rawStart)?rawStart.slice(0,10):nextWorkingYmd(dateKey(new Date(),timezone));
+    const safeDay=nextWorkingYmd(datePart);
+    const startTimePart=rawStart.includes("T")?rawStart.split("T")[1]?.slice(0,5):"";
+    const endTimePart=rawEnd.includes("T")?rawEnd.split("T")[1]?.slice(0,5):"";
+    return <div className="timetable-slot-picker" style={{gridColumn:"1 / -1"}}>
+      <div className="timetable-slot-picker-head">
+        <strong>Fixed Schedule Slots (Monday – Saturday)</strong>
+        <small>Select a fixed coaching window or adjust times within 6:00–8:00 AM or 6:00–9:00 PM.</small>
+      </div>
+      <div className="timetable-slot-buttons">
+        {TIMETABLE_FIXED_SLOTS.map(slot=>{
+          const active=startTimePart===slot.startTime&&endTimePart===slot.endTime;
+          return <button key={slot.key} type="button" className={"timetable-slot-btn "+(active?"active":"")} onClick={()=>{
+            setValue("starts_at",`${safeDay}T${slot.startTime}`,{shouldValidate:true,shouldDirty:true});
+            setValue("ends_at",`${safeDay}T${slot.endTime}`,{shouldValidate:true,shouldDirty:true});
+            setError("");
+          }}>{slot.label}</button>;
+        })}
+      </div>
+    </div>;
+  })()}
   {module==="timetable"&&!entry&&<label>Weekly occurrences<input type="number" min="1" max="52" value={weeks} onChange={e=>setWeeks(Number(e.target.value))}/></label>}
   </div>{error&&<Notice type="error">{error}</Notice>}<div className="form-actions">
     {entry&&<button type="button" className="button button-secondary" style={{color:"#dc2626",borderColor:"#fecaca",marginRight:"auto"}} onClick={()=>setConfirmDelete(true)} disabled={isSubmitting||deleting}><Trash2 size={15}/> Delete {module==="staff"?"staff member":module==="students"?"student":"record"}</button>}

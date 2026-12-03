@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib/command";
+import { validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/supabase";
 import { sendStaffInviteEmail } from "@/lib/email";
@@ -146,6 +147,11 @@ export async function POST(request: Request) {
         cmd.values.admission_number = `${prefix}${maxNum + 1}`;
       }
       const values = validateValues(cmd.module, cmd.values);
+      if (cmd.module === "timetable" && values.status !== "cancelled") {
+        const { data: settings } = await client.from("institution_settings").select("timezone").eq("institution_id", institution_id).maybeSingle();
+        const slotError = validateFixedTimetableSlot(values.starts_at, values.ends_at, String(settings?.timezone ?? "Asia/Kolkata"));
+        if (slotError) return fail(slotError, 400);
+      }
       if (cmd.module === "students") {
         const { data, error } = await client.rpc("save_student_profile", { p_id: cmd.id, p_value: values, p_create: cmd.create });
         return error ? databaseError(error) : NextResponse.json({ id: data });
