@@ -45,7 +45,7 @@ import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist
 import { Modal } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
 
-type PreviewAudience = "admin" | "staff" | "student";
+type PreviewAudience = "admin" | "staff";
 type GuidanceObservations = Record<string, string[]>;
 type GuidanceNotes = Record<string, string>;
 type GuidanceRatings = Record<string, number | null>;
@@ -523,11 +523,11 @@ export function PsychologistGuidancePage({
     Boolean(selectedObservations[key]?.length || manualNotesSnapshot[key]?.trim() ||
       (key === "monthly_assessment" && Object.values(monthlyRatings).some(value => value != null)))
   ).map(({ key }) => key);
-  const canPreviewWrittenGuidance = previewOpen !== null && previewOpen !== "student" &&
+  const canPreviewWrittenGuidance = previewOpen !== null &&
     matchesGuidanceAudience(recipientType, previewOpen, recipientStaffIds, previewStaffId);
   const previewSections = PSYCHOLOGY_SECTIONS.filter(({ key }) => {
     const permission = sectionPermissions[key];
-    return permission && previewOpen !== null && previewOpen !== "student" &&
+    return permission && previewOpen !== null &&
       matchesGuidanceAudience(permission.audience, previewOpen, permission.staff_ids, previewStaffId);
   }).map(({ key }) => key);
   const previewContent = {
@@ -547,7 +547,7 @@ export function PsychologistGuidancePage({
         detail={
           sharedOnly
             ? "Inspect active recipients, modify sharing permissions, revoke access immediately, and review access history."
-            : "Prepare separately curated Guidance Reports and selectively share approved fields with Administrator, Teaching Staff, or Student views."
+            : "Prepare separately curated Guidance Reports and selectively share approved fields with Administrator or Teaching Staff views."
         }
       >
         {!sharedOnly && (
@@ -1001,9 +1001,6 @@ export function PsychologistGuidancePage({
               <button type="button" className={previewOpen === "staff" ? "selected" : ""} onClick={() => setPreviewOpen("staff")}>
                 Staff View
               </button>
-              <button type="button" className={previewOpen === "student" ? "selected" : ""} onClick={() => setPreviewOpen("student")}>
-                Student View
-              </button>
             </div>
 
             {previewOpen === "staff" && (
@@ -1016,19 +1013,7 @@ export function PsychologistGuidancePage({
               </label>
             )}
 
-            {previewOpen === "student" ? (
-              shareWithStudent ? (
-                <div style={{ padding: 14, borderRadius: 10, background: "#f5f3ff", border: "1px solid #ddd6fe", display: "grid", gap: 8 }}>
-                  <strong>{reportTitle || "Student Guidance"}</strong>
-                  <p>{studentSummary || "No student summary entered yet."}</p>
-                  {studentEncouragement && <p><strong>Encouragement:</strong> {studentEncouragement}</p>}
-                  {studentStudyTips && <p><strong>Study Tips:</strong> {studentStudyTips}</p>}
-                  {studentNextSteps && <p><strong>Next Steps:</strong> {studentNextSteps}</p>}
-                </div>
-              ) : (
-                <Notice>Student sharing is disabled. Nothing from this report is visible in student-facing guidance.</Notice>
-              )
-            ) : !canPreviewWrittenGuidance && !previewSections.length ? (
+            {!canPreviewWrittenGuidance && !previewSections.length ? (
               <Notice>This recipient has no access to this report.</Notice>
             ) : (
               <div className="panel-stack" style={{ padding: 14, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)", gap: 8 }}>
