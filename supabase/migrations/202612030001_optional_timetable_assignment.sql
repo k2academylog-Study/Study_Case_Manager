@@ -60,15 +60,16 @@ begin
   end if;
 
   select * into rules from public.institution_settings where institution_id = new.institution_id;
-  if rules.opens_at is not null and rules.closes_at is not null then
-    local_start := new.starts_at at time zone rules.timezone;
-    local_end := new.ends_at at time zone rules.timezone;
-    if local_start::date <> local_end::date
-      or local_start::time < rules.opens_at
-      or local_end::time > rules.closes_at
-      or not (extract(isodow from local_start)::smallint = any(rules.working_days)) then
-      raise exception 'The class falls outside the configured institutional hours';
-    end if;
+  local_start := new.starts_at at time zone coalesce(rules.timezone, 'Asia/Kolkata');
+  local_end := new.ends_at at time zone coalesce(rules.timezone, 'Asia/Kolkata');
+  if local_start::date <> local_end::date
+    or local_end <= local_start
+    or extract(isodow from local_start)::smallint = 7
+    or not (
+      (local_start::time >= time '06:00' and local_end::time <= time '08:00')
+      or (local_start::time >= time '18:00' and local_end::time <= time '21:00')
+    ) then
+    raise exception 'Timetable classes must be Monday to Saturday within Morning (6:00 AM - 8:00 AM) or Evening (6:00 PM - 9:00 PM)';
   end if;
 
   if new.staff_assignment_id is not null and exists(

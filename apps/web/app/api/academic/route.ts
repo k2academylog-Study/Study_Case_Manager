@@ -160,13 +160,21 @@ export async function POST(request: Request) {
       if (cmd.weeks && cmd.weeks > 1) {
         if (!admin || cmd.module !== "timetable" || !cmd.create || values.status !== "scheduled") return fail("Select a new scheduled class for recurrence.");
         const { data, error } = await client.rpc("schedule_recurrence", { p_value: values, p_weeks: cmd.weeks });
+        if (error?.message?.includes("Select an active teaching assignment") && !values.staff_assignment_id) {
+          return fail("Database migration required: run supabase/migrations/202612030001_optional_timetable_assignment.sql in Supabase SQL Editor to save unassigned timetable classes.", 400);
+        }
         return error ? databaseError(error) : NextResponse.json({ data });
       }
       const payload = { ...values, institution_id, id: cmd.id };
       const result = cmd.create
         ? await client.from(module.table).upsert(payload, { onConflict: "id", ignoreDuplicates: true }).select("id")
         : await client.from(module.table).update(values).eq("id", cmd.id).eq("institution_id", institution_id).select("id");
-      if (result.error) return databaseError(result.error);
+      if (result.error) {
+        if (cmd.module === "timetable" && !values.staff_assignment_id && result.error.message?.includes("Select an active teaching assignment")) {
+          return fail("Database migration required: run supabase/migrations/202612030001_optional_timetable_assignment.sql in Supabase SQL Editor to save unassigned timetable classes.", 400);
+        }
+        return databaseError(result.error);
+      }
       if (!result.data?.length) {
         const { data } = await client.from(module.table).select("id").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();
         if (!cmd.create || !data) return fail("This record is unavailable.", 404);
