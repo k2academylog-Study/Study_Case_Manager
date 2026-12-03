@@ -112,6 +112,15 @@ function activeRoute(current: string, target: string) {
   return false;
 }
 
+export type ShellNotification = {
+  id: string;
+  title: string;
+  body?: string;
+  published_at?: string;
+  sender?: string;
+  unread?: boolean;
+};
+
 export function Shell({
   role,
   actorRole,
@@ -120,6 +129,8 @@ export function Shell({
   institution,
   logoUrl,
   unreadNotifications = 0,
+  notificationsPreview = [],
+  onMarkNotificationsRead,
   name,
   children,
 }: {
@@ -130,6 +141,8 @@ export function Shell({
   institution: string;
   logoUrl?: string;
   unreadNotifications?: number;
+  notificationsPreview?: ShellNotification[];
+  onMarkNotificationsRead?: () => void;
   name: string;
   children: ReactNode;
 }) {
@@ -137,11 +150,14 @@ export function Shell({
   const base = (demo ? "/demo" : "") + "/" + role;
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [logoFailed, setLogoFailed] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const bellWrapRef = useRef<HTMLDivElement>(null);
+  const bellButtonRef = useRef<HTMLButtonElement>(null);
 
   useScrollLock(mobile);
 
@@ -156,10 +172,36 @@ export function Shell({
     setLogoFailed(false);
   }, [logoUrl]);
 
-  // Close drawer automatically on route change
+  // Close drawer and notification popover automatically on route change
   useEffect(() => {
     setMobile(false);
+    setBellOpen(false);
   }, [route]);
+
+  // Close notification popover on outside click or Escape
+  useEffect(() => {
+    if (!bellOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (bellWrapRef.current && !bellWrapRef.current.contains(event.target as Node)) {
+        setBellOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setBellOpen(false);
+        requestAnimationFrame(() => bellButtonRef.current?.focus());
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [bellOpen]);
 
   // Close mobile drawer when viewport enters desktop breakpoint (> 820px)
   useEffect(() => {
@@ -413,25 +455,122 @@ export function Shell({
                 </Link>
               </>
             )}
-            <Link
-              href={base + "/notifications"}
-              className="icon-button"
-              aria-label={
-                unreadNotifications > 0
-                  ? `Notifications (${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"})`
-                  : "Notifications"
-              }
-              title={
-                unreadNotifications > 0
-                  ? `${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"}`
-                  : "Notifications"
-              }
-            >
-              <Bell size={19} />
-              {unreadNotifications > 0 && (
-                <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
-              )}
-            </Link>
+            {effectiveRole !== "admin" ? (
+              <div className="topbar-notification-wrap" ref={bellWrapRef}>
+                <button
+                  ref={bellButtonRef}
+                  type="button"
+                  className={"topbar-bell " + (unreadNotifications > 0 ? "has-unread" : "")}
+                  aria-haspopup="dialog"
+                  aria-expanded={bellOpen}
+                  aria-label={
+                    unreadNotifications > 0
+                      ? `Notifications (${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"})`
+                      : "Notifications (no new messages)"
+                  }
+                  title={
+                    unreadNotifications > 0
+                      ? `${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"}`
+                      : "View notifications and messages"
+                  }
+                  onClick={() => setBellOpen(open => !open)}
+                >
+                  <span className="topbar-bell-icon">
+                    <Bell size={16} aria-hidden="true" />
+                    {unreadNotifications > 0 && (
+                      <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
+                    )}
+                  </span>
+                  <span className="topbar-bell-label">
+                    {unreadNotifications > 0
+                      ? `${unreadNotifications} ${unreadNotifications === 1 ? "message available" : "messages available"}`
+                      : "Messages"}
+                  </span>
+                </button>
+                {bellOpen && (
+                  <div className="notification-popover" role="dialog" aria-label="Notifications preview">
+                    <div className="notification-popover-head">
+                      <strong>Messages &amp; Updates</strong>
+                      <span className="notification-popover-count">
+                        {unreadNotifications > 0 ? `${unreadNotifications} new` : "All caught up"}
+                      </span>
+                    </div>
+                    {notificationsPreview.length ? (
+                      <div className="notification-popover-list">
+                        {notificationsPreview.map(item => (
+                          <Link
+                            key={item.id}
+                            href={base + "/notifications"}
+                            className={"notification-popover-item " + (item.unread ? "is-unread" : "")}
+                            onClick={() => {
+                              setBellOpen(false);
+                              onMarkNotificationsRead?.();
+                            }}
+                          >
+                            <div className="notification-popover-title">
+                              {item.unread && <span className="notification-popover-dot" aria-hidden="true" />}
+                              <span>{item.title}</span>
+                            </div>
+                            {item.body && <p className="notification-popover-body">{item.body}</p>}
+                            <span className="notification-popover-meta">
+                              {item.sender ? `From ${item.sender}` : "Institutional update"}
+                              {item.published_at ? ` · ${String(item.published_at).slice(0, 10)}` : ""}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="notification-popover-empty">
+                        No messages or updates right now.
+                      </div>
+                    )}
+                    <div className="notification-popover-foot">
+                      {unreadNotifications > 0 && onMarkNotificationsRead ? (
+                        <button
+                          type="button"
+                          className="text-link"
+                          onClick={() => onMarkNotificationsRead()}
+                        >
+                          Mark as read
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: ".75rem", color: "var(--muted)" }}>Up to date</span>
+                      )}
+                      <Link
+                        className="text-link"
+                        href={base + "/notifications"}
+                        onClick={() => {
+                          setBellOpen(false);
+                          onMarkNotificationsRead?.();
+                        }}
+                      >
+                        Open inbox
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                href={base + "/notifications"}
+                className="icon-button"
+                aria-label={
+                  unreadNotifications > 0
+                    ? `Notifications (${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"})`
+                    : "Notifications"
+                }
+                title={
+                  unreadNotifications > 0
+                    ? `${unreadNotifications} ${unreadNotifications === 1 ? "message is available" : "messages available"}`
+                    : "Notifications"
+                }
+              >
+                <Bell size={19} />
+                {unreadNotifications > 0 && (
+                  <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
+                )}
+              </Link>
+            )}
             <div className="account" title={`${name} (${roleLabel})`}>
               <Initials name={name} />
               <div>

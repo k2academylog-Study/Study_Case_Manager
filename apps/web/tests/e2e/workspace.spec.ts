@@ -248,3 +248,31 @@ test("admin deletes single and multiple teaching assignment records", async ({ p
   await expect(page.getByText("2 teaching assignments deleted successfully.")).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(initialCount - 3);
 });
+
+test("staff and psychologist topbar bell displays unread messages and quick preview popover", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Staff portal shows initial notification indicator
+  await page.goto("/demo/staff/dashboard");
+  const staffBell = page.getByRole("button", { name: /Notifications \(1 message is available\)/ });
+  await expect(staffBell).toBeVisible();
+  await expect(staffBell).toContainText("1 message available");
+  await staffBell.click();
+  const popover = page.getByRole("dialog", { name: "Notifications preview" });
+  await expect(popover).toBeVisible();
+  await expect(popover.getByText("Faculty planning meeting", { exact: true })).toBeVisible();
+  await popover.getByRole("button", { name: "Mark as read" }).click();
+  await expect(page.getByRole("button", { name: "Notifications (no new messages)" })).toBeVisible();
+
+  // Psychologist portal shows topbar bell and message preview cleanly on desktop and mobile
+  await page.goto("/demo/staff/psychology/dashboard");
+  const psychBell = page.getByRole("button", { name: /Notifications \(1 message is available\)/ });
+  await expect(psychBell).toBeVisible();
+  await psychBell.click();
+  await expect(page.getByRole("dialog", { name: "Notifications preview" })).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(mobileOverflow).toBe(0);
+  await expect(page.getByRole("button", { name: /Notifications/ })).toBeVisible();
+});

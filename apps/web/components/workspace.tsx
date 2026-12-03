@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Server } from "lucide-react";
@@ -20,7 +20,7 @@ import { SyllabusTree } from "./syllabus-tree";
 import { SubjectsSyllabus } from "./subjects-syllabus";
 import { IntegrationCheck } from "./integration-check";
 import { WorkTopics } from "./work-topics";
-import { Shell } from "./shell";
+import { Shell, type ShellNotification } from "./shell";
 import { PsychologistManagement } from "./psychologist-admin";
 import {
   PsychologistDashboard,
@@ -68,22 +68,22 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
     };
     const secs = Array.isArray(payload.sections)
       ? payload.sections.map((s: Record<string, unknown>) => ({
-          id: crypto.randomUUID(),
-          assessment_id: id,
-          section_key: s.section_key,
-          selected_observations: s.selected_observations,
-          observation_details: s.observation_details,
-          manual_notes: s.manual_notes,
-          is_completed: s.is_completed,
-        }))
+        id: crypto.randomUUID(),
+        assessment_id: id,
+        section_key: s.section_key,
+        selected_observations: s.selected_observations,
+        observation_details: s.observation_details,
+        manual_notes: s.manual_notes,
+        is_completed: s.is_completed,
+      }))
       : [];
     const ratings = Array.isArray(payload.monthly_ratings)
       ? payload.monthly_ratings.map((r: Record<string, unknown>) => ({
-          id: crypto.randomUUID(),
-          assessment_id: id,
-          assessment_area: r.assessment_area,
-          rating: r.rating,
-        }))
+        id: crypto.randomUUID(),
+        assessment_id: id,
+        assessment_area: r.assessment_area,
+        rating: r.rating,
+      }))
       : [];
     next.psychology_assessments = [row, ...prevRows];
     next.psychology_assessment_sections = [
@@ -133,7 +133,7 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
       })),
       ...list(local, "psychology_report_shares").map(share =>
         share.resource_type === "stress_assessment" && share.student_id === stress.student_id &&
-        share.psychologist_id === psychologistId && share.is_active
+          share.psychologist_id === psychologistId && share.is_active
           ? { ...share, is_active: false, revoked_at: now }
           : share
       ),
@@ -263,19 +263,31 @@ export function Workspace({
     return () => feed.close();
   }, [demo, effectiveRole, route, router]);
 
-  const data = demo
-    ? effectiveRole === "staff"
-      ? staffDemo(local)
-      : effectiveRole === "admin"
-        ? {
-            ...local,
-            shared_guidance_reports: guidanceDemoReports(local, "admin"),
-            shared_student_stress: sharedStressDemo(local, "admin"),
-            staff_message_recipients: demoStaffMessageRecipients(local),
-            sent_staff_messages: list(local, "notifications").filter(row => row.staff_message_audience).slice(0, 10),
-          }
-        : local
-    : source;
+  const data = useMemo<Data>(() => {
+    if (!demo) return source;
+    if (effectiveRole === "staff") return staffDemo(local);
+    if (effectiveRole === "admin") {
+      return {
+        ...local,
+        shared_guidance_reports: guidanceDemoReports(local, "admin"),
+        shared_student_stress: sharedStressDemo(local, "admin"),
+        staff_message_recipients: demoStaffMessageRecipients(local),
+        sent_staff_messages: list(local, "notifications").filter(row => row.staff_message_audience).slice(0, 10),
+      };
+    }
+    const psychStaffId = staffId ?? undefined;
+    return {
+      ...local,
+      notifications: list(local, "notifications").filter(message =>
+        !message.staff_message_audience
+          ? !message.staff_id || (psychStaffId ? message.staff_id === psychStaffId : false)
+          : message.staff_message_audience === "all_staff" ||
+            (Array.isArray(message.notification_staff_recipients) &&
+              Boolean(psychStaffId) &&
+              message.notification_staff_recipients.some((r: { staff_id?: string }) => r.staff_id === psychStaffId))
+      ),
+    };
+  }, [demo, effectiveRole, local, source, staffId]);
 
   const settingsRow = list(data, "institution_settings")[0];
   const logoUrl =
@@ -284,19 +296,30 @@ export function Workspace({
       : undefined;
   const seenKey = `scm_notifications_seen:${effectiveRole}:${String(list(data, "institutions")[0]?.id ?? (demo ? "demo" : "default"))}`;
   const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
-  const notifications = useMemo(() => list(data, "notifications"), [data]);
+  const notifications = useMemo(
+    () => list(data, "notifications").slice().sort((a, b) => String(b.published_at ?? "").localeCompare(String(a.published_at ?? ""))),
+    [data]
+  );
+  const notificationsVersion = useMemo(
+    () => notifications.map(item => `${item.id}:${String(item.published_at ?? "")}`).join("|"),
+    [notifications]
+  );
+
+  const markNotificationsSeen = useCallback(() => {
+    const latestMs = notifications.reduce((max, item) => {
+      const ms = Date.parse(String(item.published_at ?? ""));
+      return Number.isFinite(ms) && ms > max ? ms : max;
+    }, 0);
+    const latest = new Date(latestMs > 0 ? Math.max(latestMs, Date.now()) : Date.now()).toISOString();
+    try {
+      localStorage.setItem(seenKey, latest);
+    } catch {}
+    setSeenAt(latest);
+  }, [notifications, seenKey]);
 
   useEffect(() => {
     if (route === "notifications") {
-      const latestMs = notifications.reduce((max, item) => {
-        const ms = Date.parse(String(item.published_at ?? ""));
-        return Number.isFinite(ms) && ms > max ? ms : max;
-      }, 0);
-      const latest = new Date(latestMs > 0 ? Math.max(latestMs, Date.now()) : Date.now()).toISOString();
-      try {
-        localStorage.setItem(seenKey, latest);
-      } catch {}
-      setSeenAt(latest);
+      markNotificationsSeen();
       return;
     }
     try {
@@ -304,21 +327,40 @@ export function Workspace({
     } catch {
       setSeenAt(null);
     }
-  }, [notifications, route, seenKey]);
+  }, [markNotificationsSeen, notificationsVersion, route, seenKey]);
 
-  const unreadNotifications = useMemo(() => {
-    if (effectiveRole === "admin" || route === "notifications" || seenAt === undefined) return 0;
-    if (seenAt !== null) {
-      const seenMs = Date.parse(seenAt);
-      if (Number.isFinite(seenMs)) {
-        return notifications.filter(item => {
+  const isUnreadItem = useCallback(
+    (item: Item) => {
+      if (effectiveRole === "admin" || route === "notifications" || seenAt === undefined) return false;
+      if (seenAt !== null) {
+        const seenMs = Date.parse(seenAt);
+        if (Number.isFinite(seenMs)) {
           const publishedMs = Date.parse(String(item.published_at ?? ""));
           return Number.isFinite(publishedMs) && publishedMs > seenMs;
-        }).length;
+        }
       }
-    }
-    return notifications.filter(item => Boolean(item.staff_message_audience)).length;
-  }, [effectiveRole, notifications, route, seenAt]);
+      return true;
+    },
+    [effectiveRole, route, seenAt]
+  );
+
+  const unreadNotifications = useMemo(
+    () => notifications.filter(isUnreadItem).length,
+    [isUnreadItem, notifications]
+  );
+
+  const notificationsPreview = useMemo<ShellNotification[]>(
+    () =>
+      notifications.slice(0, 5).map(item => ({
+        id: String(item.id),
+        title: String(item.title ?? "Notification"),
+        body: item.body ? String(item.body) : undefined,
+        published_at: item.published_at ? String(item.published_at) : undefined,
+        sender: item.staff_message_sender ? String(item.staff_message_sender) : undefined,
+        unread: isUnreadItem(item),
+      })),
+    [isUnreadItem, notifications]
+  );
 
   const run: RunCommand = async command => {
     if (demo) {
@@ -507,34 +549,34 @@ export function Workspace({
         renderStudentReport={
           second === "students"
             ? (studentId: string) => (
-                <ReportPage
-                  data={data}
-                  base={base}
-                  demo={demo}
-                  type="student"
-                  personId={studentId}
-                  defaultPeriod="month"
-                  embeddedAnalytics
-                  loadGuidanceOnDemand
-                  viewerRole={role}
-                />
-              )
+              <ReportPage
+                data={data}
+                base={base}
+                demo={demo}
+                type="student"
+                personId={studentId}
+                defaultPeriod="month"
+                embeddedAnalytics
+                loadGuidanceOnDemand
+                viewerRole={role}
+              />
+            )
             : undefined
         }
         renderStaffReport={
           second === "staff"
             ? (targetStaffId: string) => (
-                <ReportPage
-                  data={data}
-                  base={base}
-                  demo={demo}
-                  type="staff"
-                  personId={targetStaffId}
-                  defaultPeriod="month"
-                  embeddedAnalytics
-                  viewerRole={role}
-                />
-              )
+              <ReportPage
+                data={data}
+                base={base}
+                demo={demo}
+                type="staff"
+                personId={targetStaffId}
+                defaultPeriod="month"
+                embeddedAnalytics
+                viewerRole={role}
+              />
+            )
             : undefined
         }
       />
@@ -642,7 +684,18 @@ export function Workspace({
   }
 
   return (
-    <Shell role={role} actorRole={effectiveRole} route={route} demo={demo} institution={institution} logoUrl={logoUrl} unreadNotifications={unreadNotifications} name={name}>
+    <Shell
+      role={role}
+      actorRole={effectiveRole}
+      route={route}
+      demo={demo}
+      institution={institution}
+      logoUrl={logoUrl}
+      unreadNotifications={unreadNotifications}
+      notificationsPreview={notificationsPreview}
+      onMarkNotificationsRead={markNotificationsSeen}
+      name={name}
+    >
       <MotionConfig reducedMotion="user">
         <PageTransition routeKey={route}>
           {list(data, "dataset_limits").length > 0 && (
