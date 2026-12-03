@@ -19,7 +19,7 @@ export function Modal({title,children,close,style}:{title:string;children:ReactN
   const ref=useRef<HTMLDialogElement>(null);
   useScrollLock(true);
   useEffect(()=>{ref.current?.showModal();},[]);
-  return <dialog ref={ref} className="modal" style={style} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head modal-head"><h2>{title}</h2><button type="button" className="icon-button modal-close" aria-label="Close dialog" onClick={close}><X size={20}/></button></div><div className="modal-body">{children}</div></dialog>;
+  return <dialog ref={ref} className="modal" aria-label={title} style={style} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head modal-head"><h2>{title}</h2><button type="button" className="icon-button modal-close" aria-label="Close dialog" onClick={close}><X size={20}/></button></div><div className="modal-body">{children}</div></dialog>;
 }
 export function StaffInvite({staff,base,run,entry,autoOpen=false,onClose}:{staff:Item[];base:string;run:RunCommand;entry?:Item;autoOpen?:boolean;onClose?:()=>void}){
   const [open,setOpen]=useState(autoOpen);
@@ -540,7 +540,13 @@ export function recordValue(data:Data,row:Item,column:string){
   if(column.endsWith("_at")&&typeof value==="string")return academicDateTime(value,String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
   return label(value);
 }
-export function RecordTable({data,items,columns,renderAction,person,filter=true}:{data:Data;items:Item[];columns:string[];renderAction?:(row:Item)=>ReactNode;person?:boolean;filter?:boolean}){
+export type TableSelection={
+  selectedIds:string[];
+  onToggle:(id:string)=>void;
+  onToggleAll:(ids:string[])=>void;
+  onDeleteSelected?:()=>void;
+};
+export function RecordTable({data,items,columns,renderAction,person,filter=true,selection}:{data:Data;items:Item[];columns:string[];renderAction?:(row:Item)=>ReactNode;person?:boolean;filter?:boolean;selection?:TableSelection}){
   const [query,setQuery]=useState("");
   const [page,setPage]=useState(0);
   const [sort,setSort]=useState<{column:string;dir:"asc"|"desc"}|null>(null);
@@ -556,22 +562,24 @@ export function RecordTable({data,items,columns,renderAction,person,filter=true}
   const pages=Math.max(1,Math.ceil(sorted.length/20));
   const shown=Math.min(page,pages-1);
   const visibleRows=sorted.slice(shown*20,shown*20+20);
+  const visibleIds=visibleRows.map(row=>String(row.id));
+  const allVisibleSelected=Boolean(selection&&visibleIds.length>0&&visibleIds.every(id=>selection.selectedIds.includes(id)));
   const primaryCol=columns[0]??"id";
   const detailCols=columns.slice(1);
   function toggleSort(column:string){
     setPage(0);
     setSort(prev=>!prev||prev.column!==column?{column,dir:"asc"}:prev.dir==="asc"?{column,dir:"desc"}:null);
   }
-  return <div className="panel record-list">{filter&&<div className="table-toolbar"><label className="search-field"><Search size={16}/><input aria-label="Search records" value={query} placeholder="Search records…" onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>{query&&<button type="button" className="button button-ghost" onClick={()=>{setQuery("");setPage(0);}}>Clear</button>}</div>}
-    {sorted.length?<><div className="table-scroll"><table><thead><tr>{columns.map(key=>{
+  return <div className="panel record-list">{(filter||(selection&&selection.selectedIds.length>0))&&<div className="table-toolbar">{filter&&<><label className="search-field"><Search size={16}/><input aria-label="Search records" value={query} placeholder="Search records…" onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>{query&&<button type="button" className="button button-ghost" onClick={()=>{setQuery("");setPage(0);}}>Clear</button>}</>}{selection&&selection.selectedIds.length>0&&selection.onDeleteSelected&&<button type="button" className="button button-primary" style={{marginLeft:"auto",background:"#dc2626",borderColor:"#dc2626"}} onClick={selection.onDeleteSelected}><Trash2 size={15}/> Delete selected ({selection.selectedIds.length})</button>}</div>}
+    {sorted.length?<><div className="table-scroll"><table><thead><tr>{selection&&<th style={{width:42}}><input type="checkbox" aria-label="Select all visible records" checked={allVisibleSelected} onChange={()=>selection.onToggleAll(visibleIds)}/></th>}{columns.map(key=>{
       const active=sort?.column===key;
       return <th key={key} aria-sort={active?(sort.dir==="asc"?"ascending":"descending"):"none"}><button type="button" className="th-sort" onClick={()=>toggleSort(key)}><span>{heading(key)}</span>{active?<ArrowUp size={13} style={{transform:sort.dir==="desc"?"rotate(180deg)":"rotate(0deg)"}}/>:<ArrowUpDown size={13} style={{opacity:0.45}}/>}</button></th>;
-    })}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{visibleRows.map(row=><tr key={row.id}>{columns.map(key=><td key={key}>{person&&key==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>)}</tbody></table></div>
-    <div className="record-cards">{visibleRows.map(row=><article className="record-card" key={row.id}>
-      <div className="record-card-top">{person&&primaryCol==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:<strong>{recordValue(data,row,primaryCol)}</strong>}</div>
+    })}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{visibleRows.map(row=>{const rowId=String(row.id);return <tr key={row.id}>{selection&&<td><input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/></td>}{columns.map(key=><td key={key}>{person&&key==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>;})}</tbody></table></div>
+    <div className="record-cards">{visibleRows.map(row=>{const rowId=String(row.id);return <article className="record-card" key={row.id}>
+      <div className="record-card-top">{person&&primaryCol==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:<strong>{recordValue(data,row,primaryCol)}</strong>}{selection&&<input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/>}</div>
       {detailCols.length>0&&<dl className="record-card-grid">{detailCols.map(key=><div key={key}><dt>{heading(key)}</dt><dd>{recordValue(data,row,key)}</dd></div>)}</dl>}
       {renderAction&&<div className="record-card-actions">{renderAction(row)}</div>}
-    </article>)}</div>
+    </article>;})}</div>
     <div className="table-pagination"><span>{shown*20+1}–{Math.min((shown+1)*20,sorted.length)} of {sorted.length} records</span><div><button type="button" className="button button-ghost" onClick={()=>setPage(shown-1)} disabled={shown===0}>Previous</button><button type="button" className="button button-ghost" onClick={()=>setPage(shown+1)} disabled={shown+1===pages}>Next</button></div></div></>:<Empty title={query?"No matching records":"No records yet"} text={query?"Try a different search.":"Add records to start tracking this area."}/>}
   </div>;
 }
@@ -579,6 +587,8 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const spec=modules[module];
   const [editing,setEditing]=useState<Item|true|null>(create&&editable?true:null);
   const [deletingItem,setDeletingItem]=useState<Item|null>(null);
+  const [selectedIds,setSelectedIds]=useState<string[]>([]);
+  const [bulkDeleting,setBulkDeleting]=useState(false);
   const [credentialsStaff,setCredentialsStaff]=useState<Item|null>(null);
   const [promoting,setPromoting]=useState(false);
   const [notice,setNotice]=useState<{error?:string;success?:string}>({});
@@ -591,6 +601,17 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const items=allItems.filter(row=>(!batch||row.batch_id===batch)&&(!state||row[statusColumn??""]===state));
   const profile=["students","staff"].includes(module);
   const importable=["students","staff","chapters","topics","subtopics"].includes(module);
+  const supportsBatchDelete=editable&&module==="teaching-assignments";
+  const activeSelectedIds=supportsBatchDelete?selectedIds.filter(id=>items.some(row=>String(row.id)===id)):[];
+  const selectionProps:TableSelection|undefined=supportsBatchDelete?{
+    selectedIds:activeSelectedIds,
+    onToggle:id=>setSelectedIds(prev=>prev.includes(id)?prev.filter(item=>item!==id):[...prev,id]),
+    onToggleAll:visibleIds=>setSelectedIds(prev=>{
+      const allSelected=visibleIds.length>0&&visibleIds.every(id=>prev.includes(id));
+      return allSelected?prev.filter(id=>!visibleIds.includes(id)):[...new Set([...prev,...visibleIds])];
+    }),
+    onDeleteSelected:()=>{setNotice({});setBulkDeleting(true);},
+  }:undefined;
   async function importRows(file?:File){
     if(!file)return;
     setBusy(true);setNotice({});
@@ -628,7 +649,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {spec.columns.includes("batch_id")&&<select aria-label="Filter by batch" value={batch} onChange={e=>setBatch(e.target.value)}><option value="">All batches</option>{list(data,"batches").map(row=><option key={row.id} value={row.id}>{rowName(data,"batches",row.id)}</option>)}</select>}
       {states.length>1&&<select aria-label="Filter by status" value={state} onChange={e=>setState(e.target.value)}><option value="">All statuses</option>{states.map(value=><option key={value} value={value}>{label(value)}</option>)}</select>}
     </div>}
-    <RecordTable data={data} items={items} columns={spec.columns} person={profile||module==="student-performance"} renderAction={profile||editable&&spec.fields||openRoster?row=><>
+    <RecordTable data={data} items={items} columns={spec.columns} person={profile||module==="student-performance"} selection={selectionProps} renderAction={profile||editable&&spec.fields||openRoster?row=><>
       {module==="notifications"&&Boolean(row.staff_message_audience)&&<span className="tag">In-app message</span>}
       {profile&&<Link className="text-link" href={base+"/"+module+"/"+row.id}>View</Link>}
       {openTopics&&<button className="text-link" onClick={()=>openTopics(row)}>Topics</button>}
@@ -639,10 +660,11 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
     </>:undefined}/>
     {credentialsStaff&&<StaffInvite staff={allItems} base={base} entry={credentialsStaff} run={run} autoOpen onClose={()=>setCredentialsStaff(null)}/>}
     {editing&&<Modal title={editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}><RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/></Modal>}
-    {deletingItem&&<Modal title={"Delete "+(module==="students"?"student":module==="staff"?"staff member":"record")} close={()=>setDeletingItem(null)}>
+    {deletingItem&&<Modal title={"Delete "+(module==="students"?"student":module==="staff"?"staff member":module==="teaching-assignments"?"teaching assignment":"record")} close={()=>setDeletingItem(null)}>
       <div className="delete-confirm-box">
-        <p>Are you sure you want to delete <strong>{String(deletingItem.name??deletingItem.title??"this record")}</strong>?</p>
+        <p>Are you sure you want to delete <strong>{module==="teaching-assignments"?rowName(data,"staff_assignments",deletingItem.id):String(deletingItem.name??deletingItem.title??"this record")}</strong>?</p>
         {module==="staff"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will permanently remove this staff member and all associated teaching assignments.</small>}
+        {module==="teaching-assignments"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will also remove linked timetable entries, class sessions, assessments, assignments, and syllabus progress for this assignment.</small>}
         {notice.error&&<div style={{marginTop:12}}><Notice type="error">{notice.error}</Notice></div>}
         <div className="form-actions" style={{marginTop:20}}>
           <button className="button button-secondary" type="button" onClick={()=>setDeletingItem(null)} disabled={busy}>Cancel</button>
@@ -651,7 +673,28 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
             try{
               await run({operation:"delete",module,id:deletingItem.id});
               setDeletingItem(null);
+              setSelectedIds(prev=>prev.filter(id=>id!==String(deletingItem.id)));
               setNotice({success:"Record deleted successfully."});
+            }catch(err){setNotice({error:(err as Error).message});}finally{setBusy(false);}
+          }}>{busy?"Deleting…":"Confirm delete"}</button>
+        </div>
+      </div>
+    </Modal>}
+    {bulkDeleting&&activeSelectedIds.length>0&&<Modal title={`Delete ${activeSelectedIds.length} teaching assignments`} close={()=>setBulkDeleting(false)}>
+      <div className="delete-confirm-box">
+        <p>Are you sure you want to permanently delete <strong>{activeSelectedIds.length} selected {activeSelectedIds.length===1?"teaching assignment":"teaching assignments"}</strong>?</p>
+        <small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will also remove linked timetable entries, class sessions, assessments, assignments, and syllabus progress for these assignments.</small>
+        {notice.error&&<div style={{marginTop:12}}><Notice type="error">{notice.error}</Notice></div>}
+        <div className="form-actions" style={{marginTop:20}}>
+          <button className="button button-secondary" type="button" onClick={()=>setBulkDeleting(false)} disabled={busy}>Cancel</button>
+          <button className="button button-primary" style={{background:"#dc2626",borderColor:"#dc2626"}} disabled={busy} onClick={async ()=>{
+            setBusy(true);setNotice({});
+            try{
+              const count=activeSelectedIds.length;
+              await run({operation:"delete-batch",module:"teaching-assignments",ids:activeSelectedIds});
+              setSelectedIds([]);
+              setBulkDeleting(false);
+              setNotice({success:`${count} teaching ${count===1?"assignment":"assignments"} deleted successfully.`});
             }catch(err){setNotice({error:(err as Error).message});}finally{setBusy(false);}
           }}>{busy?"Deleting…":"Confirm delete"}</button>
         </div>

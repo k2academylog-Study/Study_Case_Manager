@@ -246,4 +246,27 @@ describe("workspace integrity",()=>{
       rows:[{name:"Linear Equations",syllabus_id:"00000000-0000-4000-8000-000000000111",position:1}],
     }).success).toBe(true);
   });
+  it("cascades delete and delete-batch for teaching assignments without leaving orphan child records",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const {parseCommand}=await import("../../lib/command");
+    const initial=demoData("2026-11-30");
+    const firstId=String(initial.staff_assignments[0].id);
+    const secondId=String(initial.staff_assignments[1].id);
+    const thirdId=String(initial.staff_assignments[2].id);
+
+    expect(parseCommand({operation:"delete-batch",module:"teaching-assignments",ids:[secondId,thirdId]}).success).toBe(true);
+
+    const afterSingle=applyDemo(initial,{operation:"delete",module:"teaching-assignments",id:firstId},"Admin");
+    expect(afterSingle.staff_assignments.some(a=>a.id===firstId)).toBe(false);
+    expect(afterSingle.class_sessions.some(s=>s.staff_assignment_id===firstId)).toBe(false);
+    expect(afterSingle.timetable_entries.some(t=>t.staff_assignment_id===firstId)).toBe(false);
+    expect(afterSingle.assessments.some(a=>a.staff_assignment_id===firstId)).toBe(false);
+    expect(afterSingle.assignments.some(a=>a.staff_assignment_id===firstId)).toBe(false);
+    expect(afterSingle.topic_progress.some(p=>p.staff_assignment_id===firstId)).toBe(false);
+
+    const afterBatch=applyDemo(afterSingle,{operation:"delete-batch",module:"teaching-assignments",ids:[secondId,thirdId]},"Admin");
+    expect(afterBatch.staff_assignments.some(a=>a.id===secondId||a.id===thirdId)).toBe(false);
+    expect(afterBatch.class_sessions.some(s=>s.staff_assignment_id===secondId||s.staff_assignment_id===thirdId)).toBe(false);
+    expect(afterBatch.assessments.some(a=>a.staff_assignment_id===secondId||a.staff_assignment_id===thirdId)).toBe(false);
+  });
 });

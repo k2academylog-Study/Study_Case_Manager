@@ -90,6 +90,53 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     upsert(table,{...stamp(),...parsed,id});
   }
   if(command.operation==="save")save(command.module,command.values,command.id,command.weeks);
+  function cascadeAssignments(asgnIds: string[]) {
+    if (!asgnIds.length) return;
+    next["staff_assignments"] = rows("staff_assignments").filter(a => !asgnIds.includes(String(a.id)));
+    next["syllabus_targets"] = rows("syllabus_targets").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
+
+    const progressIds = rows("topic_progress").filter(p => asgnIds.includes(String(p.staff_assignment_id))).map(p => String(p.id));
+    next["topic_progress"] = rows("topic_progress").filter(p => !asgnIds.includes(String(p.staff_assignment_id)));
+    if (progressIds.length) {
+      next["syllabus_progress_history"] = rows("syllabus_progress_history").filter(h => !progressIds.includes(String(h.progress_id)));
+    }
+
+    const sessionIds = rows("class_sessions").filter(s => asgnIds.includes(String(s.staff_assignment_id))).map(s => String(s.id));
+    next["class_sessions"] = rows("class_sessions").filter(s => !asgnIds.includes(String(s.staff_assignment_id)));
+    if (sessionIds.length) {
+      next["attendance_records"] = rows("attendance_records").filter(r => !sessionIds.includes(String(r.session_id)));
+      next["student_observations"] = rows("student_observations").filter(o => !sessionIds.includes(String(o.session_id)));
+      next["session_topics"] = rows("session_topics").filter(t => !sessionIds.includes(String(t.session_id)));
+      next["session_subtopics"] = rows("session_subtopics").filter(st => !sessionIds.includes(String(st.session_id)));
+    }
+
+    const timetableIds = rows("timetable_entries").filter(t => asgnIds.includes(String(t.staff_assignment_id))).map(t => String(t.id));
+    next["timetable_entries"] = rows("timetable_entries").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
+    if (timetableIds.length) {
+      next["timetable_history"] = rows("timetable_history").filter(h => !timetableIds.includes(String(h.timetable_id)));
+    }
+
+    const assessIds = rows("assessments").filter(a => asgnIds.includes(String(a.staff_assignment_id))).map(a => String(a.id));
+    next["assessments"] = rows("assessments").filter(a => !asgnIds.includes(String(a.staff_assignment_id)));
+    if (assessIds.length) {
+      const scoreIds = rows("assessment_scores").filter(s => assessIds.includes(String(s.assessment_id))).map(s => String(s.id));
+      const questionIds = rows("assessment_questions").filter(q => assessIds.includes(String(q.assessment_id))).map(q => String(q.id));
+      next["assessment_question_scores"] = rows("assessment_question_scores").filter(qs => !scoreIds.includes(String(qs.score_id)) && !questionIds.includes(String(qs.question_id)));
+      next["assessment_topics"] = rows("assessment_topics").filter(t => !assessIds.includes(String(t.assessment_id)));
+      next["assessment_questions"] = rows("assessment_questions").filter(q => !assessIds.includes(String(q.assessment_id)));
+      next["assessment_scores"] = rows("assessment_scores").filter(s => !assessIds.includes(String(s.assessment_id)));
+    }
+
+    const workIds = rows("assignments").filter(a => asgnIds.includes(String(a.staff_assignment_id))).map(a => String(a.id));
+    next["assignments"] = rows("assignments").filter(a => !asgnIds.includes(String(a.staff_assignment_id)));
+    if (workIds.length) {
+      next["assignment_submissions"] = rows("assignment_submissions").filter(s => !workIds.includes(String(s.assignment_id)));
+      next["assignment_topics"] = rows("assignment_topics").filter(t => !workIds.includes(String(t.assignment_id)));
+    }
+  }
+  if(command.operation==="delete-batch"){
+    if(command.module==="teaching-assignments") cascadeAssignments(command.ids);
+  }
   if(command.operation==="delete"){
     const table=modules[command.module]?.table;
     if(table && next[table]){
@@ -109,15 +156,12 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       next["session_subtopics"]=rows("session_subtopics").filter(st=>st.session_id!==command.id);
     }else if(command.module==="attendance"){
       next["attendance_records"]=rows("attendance_records").filter(r=>r.id!==command.id);
+    }else if(command.module==="teaching-assignments"){
+      cascadeAssignments([command.id]);
     }else if(command.module==="staff"){
-      const asgnIds = rows("staff_assignments").filter(a=>a.staff_id===command.id).map(a=>a.id);
+      const asgnIds = rows("staff_assignments").filter(a=>a.staff_id===command.id).map(a=>String(a.id));
       next["staff"]=rows("staff").filter(s=>s.id!==command.id);
-      next["staff_assignments"]=rows("staff_assignments").filter(a=>a.staff_id!==command.id);
-      next["timetable_entries"]=rows("timetable_entries").filter(t=>!asgnIds.includes(String(t.staff_assignment_id)));
-      next["topic_progress"]=rows("topic_progress").filter(p=>!asgnIds.includes(String(p.staff_assignment_id)));
-      next["class_sessions"]=rows("class_sessions").filter(s=>!asgnIds.includes(String(s.staff_assignment_id)));
-      next["assessments"]=rows("assessments").filter(a=>!asgnIds.includes(String(a.staff_assignment_id)));
-      next["assignments"]=rows("assignments").filter(a=>!asgnIds.includes(String(a.staff_assignment_id)));
+      cascadeAssignments(asgnIds);
       next["profiles"]=rows("profiles").filter(p=>p.staff_id!==command.id);
     }
   }

@@ -224,3 +224,27 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
   await expect(page.getByText(/^Section 6 ·/)).toHaveCount(0);
 });
+
+test("admin deletes single and multiple teaching assignment records", async ({ page }) => {
+  await page.goto("/demo/admin/teaching-assignments");
+  const initialCount = await page.locator("tbody tr").count();
+  expect(initialCount).toBeGreaterThanOrEqual(4);
+
+  // Single row deletion
+  await page.locator("tbody tr").first().getByRole("button", { name: "Delete" }).click();
+  const singleModal = page.getByRole("dialog", { name: "Delete teaching assignment" });
+  await expect(singleModal).toBeVisible();
+  await singleModal.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByText("Record deleted successfully.")).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(initialCount - 1);
+
+  // Batch multi-select deletion
+  await page.locator("tbody tr").nth(0).getByRole("checkbox").check();
+  await page.locator("tbody tr").nth(1).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Delete selected (2)" }).click();
+  const batchModal = page.getByRole("dialog", { name: "Delete 2 teaching assignments" });
+  await expect(batchModal).toBeVisible();
+  await batchModal.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByText("2 teaching assignments deleted successfully.")).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(initialCount - 3);
+});

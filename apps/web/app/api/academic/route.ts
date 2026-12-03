@@ -4,14 +4,92 @@ import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/supabase";
 import { sendStaffInviteEmail } from "@/lib/email";
 
+type DbError = { code?: string; message?: string; details?: string; hint?: string };
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
-function databaseError(error: { code?: string; message?: string; details?: string; hint?: string }) {
+function databaseError(error: DbError) {
   console.error("[api/academic databaseError]:", error);
   if (error.code === "P0001") return fail(error.message ?? "The change failed validation.");
   if (error.code === "23505") return fail("A matching record already exists.", 409);
   if (error.code === "23514") return fail("A value failed the academic validation rules.");
   if (error.code === "42501" || error.code === "23503") return fail("The selected record is unavailable.", 403);
   return fail(error.message || "The database could not save this change.", 500);
+}
+async function cascadeDeleteStaffAssignments(service: ReturnType<typeof serviceDb>, asgnIds: string[], institution_id: string): Promise<DbError | null> {
+  if (!asgnIds.length) return null;
+
+  const { error: targetErr } = await service.from("syllabus_targets").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (targetErr) return targetErr;
+
+  const { data: progressRows } = await service.from("topic_progress").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (progressRows?.length) {
+    const tpIds = progressRows.map((p: { id: string }) => p.id);
+    const { error: tpHistErr } = await service.from("syllabus_progress_history").delete().in("progress_id", tpIds).eq("institution_id", institution_id);
+    if (tpHistErr) return tpHistErr;
+    const { error: tpErr } = await service.from("topic_progress").delete().in("id", tpIds).eq("institution_id", institution_id);
+    if (tpErr) return tpErr;
+  }
+
+  // Delete class_sessions before timetable_entries because class_sessions.timetable_id references timetable_entries
+  const { data: sessions } = await service.from("class_sessions").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (sessions?.length) {
+    const sIds = sessions.map((s: { id: string }) => s.id);
+    const { error: attErr } = await service.from("attendance_records").delete().in("session_id", sIds);
+    if (attErr) return attErr;
+    const { error: obsErr } = await service.from("student_observations").delete().in("session_id", sIds);
+    if (obsErr) return obsErr;
+    const { error: stErr } = await service.from("session_topics").delete().in("session_id", sIds);
+    if (stErr) return stErr;
+    const { error: sstErr } = await service.from("session_subtopics").delete().in("session_id", sIds);
+    if (sstErr) return sstErr;
+    const { error: sessErr } = await service.from("class_sessions").delete().in("id", sIds).eq("institution_id", institution_id);
+    if (sessErr) return sessErr;
+  }
+
+  const { data: timetableRows } = await service.from("timetable_entries").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (timetableRows?.length) {
+    const ttIds = timetableRows.map((t: { id: string }) => t.id);
+    const { error: ttHistErr } = await service.from("timetable_history").delete().in("timetable_id", ttIds).eq("institution_id", institution_id);
+    if (ttHistErr) return ttHistErr;
+    const { error: ttErr } = await service.from("timetable_entries").delete().in("id", ttIds).eq("institution_id", institution_id);
+    if (ttErr) return ttErr;
+  }
+
+  const { data: assessments } = await service.from("assessments").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (assessments?.length) {
+    const assessIds = assessments.map((a: { id: string }) => a.id);
+    const { data: scores } = await service.from("assessment_scores").select("id").in("assessment_id", assessIds);
+    const { data: questions } = await service.from("assessment_questions").select("id").in("assessment_id", assessIds);
+    if (scores?.length) {
+      const { error: qsErr1 } = await service.from("assessment_question_scores").delete().in("score_id", scores.map((s: { id: string }) => s.id));
+      if (qsErr1) return qsErr1;
+    }
+    if (questions?.length) {
+      const { error: qsErr2 } = await service.from("assessment_question_scores").delete().in("question_id", questions.map((q: { id: string }) => q.id));
+      if (qsErr2) return qsErr2;
+    }
+    const { error: atErr } = await service.from("assessment_topics").delete().in("assessment_id", assessIds);
+    if (atErr) return atErr;
+    const { error: aqErr } = await service.from("assessment_questions").delete().in("assessment_id", assessIds);
+    if (aqErr) return aqErr;
+    const { error: asErr } = await service.from("assessment_scores").delete().in("assessment_id", assessIds);
+    if (asErr) return asErr;
+    const { error: aErr } = await service.from("assessments").delete().in("id", assessIds).eq("institution_id", institution_id);
+    if (aErr) return aErr;
+  }
+
+  const { data: work } = await service.from("assignments").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
+  if (work?.length) {
+    const workIds = work.map((w: { id: string }) => w.id);
+    const { error: subErr } = await service.from("assignment_submissions").delete().in("assignment_id", workIds);
+    if (subErr) return subErr;
+    const { error: wtErr } = await service.from("assignment_topics").delete().in("assignment_id", workIds);
+    if (wtErr) return wtErr;
+    const { error: wErr } = await service.from("assignments").delete().in("id", workIds).eq("institution_id", institution_id);
+    if (wErr) return wErr;
+  }
+
+  const { error: asgnErr } = await service.from("staff_assignments").delete().in("id", asgnIds).eq("institution_id", institution_id);
+  return asgnErr;
 }
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -281,12 +359,23 @@ export async function POST(request: Request) {
         : await client.from("assignment_submissions").upsert(cmd.rows.map(({ student_id, status, marks, feedback }) => ({ student_id, status, marks, feedback, assignment_id: cmd.parent, institution_id })), { onConflict: "assignment_id,student_id" });
       return error ? databaseError(error) : NextResponse.json({ count: cmd.rows.length });
     }
+    if (cmd.operation === "delete-batch") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const service = serviceDb();
+      const err = await cascadeDeleteStaffAssignments(service, cmd.ids, institution_id);
+      return err ? databaseError(err) : NextResponse.json({ deleted: cmd.ids.length });
+    }
     if (cmd.operation === "delete") {
       const isAttendanceDelete = cmd.module === "class-sessions" || cmd.module === "attendance";
       if (!admin && !isAttendanceDelete) return fail("This operation requires administrator approval.", 403);
       const module = modules[cmd.module];
       if (!module) return fail("Invalid module.", 400);
       const service = serviceDb();
+
+      if (cmd.module === "teaching-assignments") {
+        const err = await cascadeDeleteStaffAssignments(service, [cmd.id], institution_id);
+        return err ? databaseError(err) : NextResponse.json({ deleted: true });
+      }
 
       if (cmd.module === "class-sessions") {
         if (!admin && user.staff_id) {
@@ -350,38 +439,8 @@ export async function POST(request: Request) {
         const { data: assignments } = await service.from("staff_assignments").select("id").eq("staff_id", cmd.id).eq("institution_id", institution_id);
         if (assignments && assignments.length > 0) {
           const asgnIds = assignments.map((a: { id: string }) => a.id);
-          await service.from("timetable_entries").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          await service.from("topic_progress").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          await service.from("syllabus_targets").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-
-          const { data: sessions } = await service.from("class_sessions").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          if (sessions && sessions.length > 0) {
-            const sIds = sessions.map((s: { id: string }) => s.id);
-            await service.from("attendance_records").delete().in("session_id", sIds);
-            await service.from("student_observations").delete().in("session_id", sIds);
-            await service.from("session_topics").delete().in("session_id", sIds);
-            await service.from("session_subtopics").delete().in("session_id", sIds);
-            await service.from("class_sessions").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          }
-
-          const { data: assessments } = await service.from("assessments").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          if (assessments && assessments.length > 0) {
-            const assessIds = assessments.map((a: { id: string }) => a.id);
-            await service.from("assessment_question_scores").delete().in("assessment_id", assessIds);
-            await service.from("assessment_questions").delete().in("assessment_id", assessIds);
-            await service.from("assessment_scores").delete().in("assessment_id", assessIds);
-            await service.from("assessments").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          }
-
-          const { data: work } = await service.from("assignments").select("id").in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          if (work && work.length > 0) {
-            const workIds = work.map((w: { id: string }) => w.id);
-            await service.from("assignment_submissions").delete().in("assignment_id", workIds);
-            await service.from("assignment_topics").delete().in("assignment_id", workIds);
-            await service.from("assignments").delete().in("staff_assignment_id", asgnIds).eq("institution_id", institution_id);
-          }
-
-          await service.from("staff_assignments").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);
+          const asgnErr = await cascadeDeleteStaffAssignments(service, asgnIds, institution_id);
+          if (asgnErr) return databaseError(asgnErr);
         }
         await service.from("academic_interventions").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);
         await service.from("communication_recipients").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);

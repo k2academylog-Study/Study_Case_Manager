@@ -64,6 +64,7 @@ const schema=z.discriminatedUnion("operation",[
   z.object({operation:z.literal("roster"),kind:z.enum(["marks","assignments"]),parent:id,draft:z.boolean(),rows:z.array(z.object({student_id:id,status:z.string(),marks:z.number().finite().min(0).max(1_000_000).nullable(),feedback:note,question_marks:z.record(id,z.number().finite().min(0).max(1000000).nullable()).optional()})).min(1).max(2000)}),
   z.object({operation:z.literal("invite"),id,connectExisting:z.boolean().optional()}),
   z.object({operation:z.literal("delete"),module:z.string().max(60),id}),
+  z.object({operation:z.literal("delete-batch"),module:z.enum(["teaching-assignments"]),ids:z.array(id).min(1).max(200)}),
   z.object({
     operation: z.literal("promote"),
     academic_year_id: id.nullish(),
