@@ -6,6 +6,7 @@ import { label, list, rowName, type Data, type Item, type Role } from "@/lib/cat
 import { scope, type Filters } from "@/lib/metrics";
 import { RecordTable, type RunCommand } from "./records";
 import { FilterBar } from "./dashboard";
+import { AnimatedCard, AnimatedCounter, SkeletonLoader } from "./motion";
 import { Empty, Notice, PageHeading } from "./ui";
 import { InAppStaffMessages } from "./staff-messages";
 
@@ -62,6 +63,7 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   const [analysis,setAnalysis]=useState<Analysis|null>(null);
   const [savedRows,setSavedRows]=useState(()=>list(data,"ai_analysis_results"));
   const [busy,setBusy]=useState(false);
+  const [runStatus,setRunStatus]=useState<"idle"|"submitting"|"queued"|"processing"|"completed"|"failed">("idle");
   const [error,setError]=useState("");
   const analysisRef=useRef<HTMLDivElement>(null);
   const scopedStudents=useMemo(
@@ -91,33 +93,39 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
     }catch(err){setError((err as Error).message||"Could not open this analysis report.");}
   }
   async function analyze(){
-    setBusy(true);setError("");
+    setBusy(true);setError("");setRunStatus("submitting");
     try{
       const response=await call<{run_id:string;status:string;result?:unknown}>("performance/analyze",{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
       const inlineAnalysis=normalizeAnalysis(response.result);
-      if(inlineAnalysis){showAnalysis(inlineAnalysis);recordSaved(response.run_id,inlineAnalysis);return;}
+      if(inlineAnalysis){setRunStatus("completed");showAnalysis(inlineAnalysis);recordSaved(response.run_id,inlineAnalysis);return;}
+      setRunStatus(response.status==="queued"?"queued":"processing");
       for(let attempt=0;attempt<30;attempt++){
         await new Promise(resolve=>setTimeout(resolve,1500));
         const next=await call<{status:string;details?:{result_id?:string;error?:string}}>("runs/"+response.run_id);
-        if(next.status==="failed")throw new Error(next.details?.error??"The analysis failed.");
+        if(next.status==="failed"){setRunStatus("failed");throw new Error(next.details?.error??"The analysis failed.");}
+        if(next.status==="queued")setRunStatus("queued");
+        else if(next.status==="running"||next.status==="processing")setRunStatus("processing");
         if(next.details?.result_id){
           const result=await call<{result:unknown}>("performance/results/"+next.details.result_id);
           const loaded=normalizeAnalysis(result.result,next.details.result_id);
-          if(!loaded)throw new Error("The saved analysis response was invalid.");
+          if(!loaded){setRunStatus("failed");throw new Error("The saved analysis response was invalid.");}
+          setRunStatus("completed");
           showAnalysis(loaded);recordSaved(response.run_id,loaded);return;
         }
       }
       throw new Error("The analysis is still processing. Check the saved analyses list.");
-    }catch(err){setError((err as Error).message);}finally{setBusy(false);}
+    }catch(err){setRunStatus("failed");setError((err as Error).message);}finally{setBusy(false);}
   }
+  const runStatusLabel:Record<typeof runStatus,string>={idle:"",submitting:"Request received",queued:"Queued",processing:"Processing analysis",completed:"Analysis completed",failed:"Failed"};
   return <><AgentHeader title="Student performance analysis" description="Review academic evidence and prepare student support plans." integrated={enabled} link={demo?undefined:base+"/settings"}><button className="button button-primary" disabled={!enabled||busy} onClick={analyze}><Sparkles size={16}/>{busy?"Analyzing…":"Run AI analysis"}</button></AgentHeader>
+  {runStatus!=="idle"&&<div style={{marginBottom:12}}><span className={"ai-status-pill "+(runStatus==="completed"?"good":runStatus==="failed"?"bad":"")} role="status"><span className="ai-status-dot" aria-hidden="true"/>{runStatusLabel[runStatus]}</span></div>}
   <div className="module-hero"><span className="feature-icon purple"><Activity size={21}/></span><div><h2>Evidence-based academic review</h2><p>Use attendance, assessment trends, and assignment data alongside teacher observations.</p></div></div>
   <FilterBar data={data} filters={filters} setFilters={setFilters} showStaff={false}/>
   <div className="padded-panel panel"><label className="stack-field">Student scope<select value={student} onChange={e=>setStudent(e.target.value)}><option value="">All eligible students</option>{scopedStudents.map(row=><option key={row.id} value={row.id}>{String(row.name)}</option>)}</select></label></div>
   {error&&<Notice type="error">{error}</Notice>}
   <div ref={analysisRef}/>
-  {analysis?<><div className="report-kpis">{[["Students analyzed",analysis.analyzed],["Average attendance",analysis.average_attendance],["Average assessment",analysis.average_assessment],["Review findings",analysis.findings.length]].map(([key,value])=><div key={key}><span>{key}</span><strong>{value??"—"}</strong></div>)}</div>{analysis.missing.length>0&&<Notice>Missing data · {analysis.missing.join(", ")}</Notice>}
-    <div className="panel-stack">{analysis.findings.map(finding=><section className="panel padded-panel" key={finding.student_id}><div className="panel-head"><div><h2>{rowName(data,"students",finding.student_id)}</h2><p>{finding.summary}</p></div></div><ul style={{listStyle:"disc",marginLeft:20}}>{finding.recommendations.map(item=><li key={item}>{item}</li>)}</ul><details style={{margin:"10px 0"}}><summary>Supporting academic records</summary><dl className="details-grid">{Object.entries(analysis.evidence[finding.student_id]??{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{formatEvidenceValue(value)}</dd></div>)}</dl></details><div className="row-field"><Link className="button button-secondary" href={base+"/ai/interventions?create=1"}><ClipboardCheck size={16}/> Create intervention plan</Link><Link className="button button-secondary" href={base+"/ai/communication?student="+finding.student_id}>Notify subject teachers</Link><Link className="button button-ghost" href={base+"/reports/students/"+finding.student_id}>Download report</Link></div></section>)}</div>{!analysis.findings.length&&<div className="panel"><Empty title="No findings for this scope"/></div>}</>:<section className="panel"><Empty title="No analysis selected" text="Select a scope and run an analysis, or open a result from the history."/></section>}
+  {busy&&!analysis?<SkeletonLoader variant="ai" label="Processing student performance analysis"/>:analysis?<><div className="report-kpis"><div><span>Students analyzed</span><strong><AnimatedCounter value={analysis.analyzed}/></strong></div><div><span>Average attendance</span><strong><AnimatedCounter value={analysis.average_attendance} suffix="%"/></strong></div><div><span>Average assessment</span><strong><AnimatedCounter value={analysis.average_assessment} suffix="%"/></strong></div><div><span>Review findings</span><strong><AnimatedCounter value={analysis.findings.length}/></strong></div></div>{analysis.missing.length>0&&<Notice>Missing data · {analysis.missing.join(", ")}</Notice>}
+    <div className="panel-stack">{analysis.findings.map((finding,idx)=><AnimatedCard index={idx} key={finding.student_id}><section className="panel padded-panel"><div className="panel-head"><div><h2>{rowName(data,"students",finding.student_id)}</h2><p>{finding.summary}</p></div></div><ul style={{listStyle:"disc",marginLeft:20}}>{finding.recommendations.map(item=><li key={item}>{item}</li>)}</ul><details style={{margin:"10px 0"}}><summary>Supporting academic records</summary><dl className="details-grid">{Object.entries(analysis.evidence[finding.student_id]??{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd>{formatEvidenceValue(value)}</dd></div>)}</dl></details><div className="row-field"><Link className="button button-secondary" href={base+"/ai/interventions?create=1"}><ClipboardCheck size={16}/> Create intervention plan</Link><Link className="button button-secondary" href={base+"/ai/communication?student="+finding.student_id}>Notify subject teachers</Link><Link className="button button-ghost" href={base+"/reports/students/"+finding.student_id}>Download report</Link></div></section></AnimatedCard>)}</div>{!analysis.findings.length&&<div className="panel"><Empty title="No findings for this scope"/></div>}</>:<section className="panel"><Empty title="No analysis selected" text="Select a scope and run an analysis, or open a result from the history."/></section>}
   <section style={{marginTop:15}}><div className="panel-head"><h2>Saved analyses</h2></div><RecordTable data={data} items={savedRows} columns={["created_at","run_id"]} renderAction={row=><button type="button" className="text-link" onClick={()=>void openSaved(row)}>Open analysis</button>}/></section></>;
 }
 type Dataset={tool:string;count:number;records:Record<string,unknown>[]};
@@ -137,6 +145,7 @@ export function AssistantAgent({enabled,base,role}:{enabled:boolean;base:string;
   const [search,setSearch]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [showHistory,setShowHistory]=useState(false);
   useEffect(()=>{if(enabled)call<{items:Conversation[]}>("assistant/conversations").then(result=>setHistory(result.items)).catch(error=>setError(error.message));},[enabled]);
   async function send(text:string){
     if(!text.trim()||busy||!enabled)return;
@@ -148,14 +157,23 @@ export function AssistantAgent({enabled,base,role}:{enabled:boolean;base:string;
     }catch(err){setError((err as Error).message);setMessages(old=>old.slice(0,-1));setPrompt(text);}finally{setBusy(false);}
   }
   async function open(id:string){
-    try{const result=await call<Conversation>("assistant/conversations/"+id);setConversation(id);setMessages(result.messages??[]);}
+    try{const result=await call<Conversation>("assistant/conversations/"+id);setConversation(id);setMessages(result.messages??[]);setShowHistory(false);}
     catch(err){setError((err as Error).message);}
   }
   const suggestions=role==="admin"?["Which classes have low attendance?","Show syllabus progress by subject.","Who has pending attendance records?"]:["What classes are scheduled for me tomorrow?","Show my syllabus progress.","Which assignments are pending?"];
   return <><AgentHeader title="Academic assistant" description="Ask questions about authorized academic records." integrated={enabled}/>
-    <div className="chat-layout"><aside className="panel padded-panel chat-history"><h2>Conversations</h2><button className="button button-primary" disabled={busy} onClick={()=>{setConversation(undefined);setMessages([]);setError("");}}><Plus size={16}/> New conversation</button><input aria-label="Search conversations" placeholder="Search history…" value={search} onChange={e=>setSearch(e.target.value)}/>{history.filter(item=>item.title.toLowerCase().includes(search.toLowerCase())).map(item=><button disabled={busy} className={"button "+(item.id===conversation?"button-primary":"button-secondary")} key={item.id} onClick={()=>open(item.id)}>{item.title}</button>)}</aside>
-    <section className="panel padded-panel"><div className="message-list" aria-live="polite">{messages.length?messages.map((message,i)=><div className={"message "+message.role} key={message.id??i}><strong>{message.role==="user"?"You":"Academic assistant"}</strong><div>{message.body}</div>{message.datasets&&<ResultTables datasets={message.datasets}/>}
-    {message.follow_up?.length?<div className="section-tabs" style={{marginTop:8,marginBottom:2}}>{message.follow_up.filter(Boolean).map((suggestion,index)=><button key={index} onClick={()=>setPrompt(suggestion.slice(0,4000))} disabled={busy}>{suggestion}</button>)}</div>:null}{message.sources?.map(source=><small key={source.tool} style={{marginRight:9}}>{label(source.tool)} · {source.count} records</small>)}{message.links?.filter(link=>/^\/(reports|ai)\//.test(link.path)).map(link=><Link className="text-link" key={link.path} href={base+link.path}>{link.label}</Link>)}</div>):<><div className="module-hero"><span className="feature-icon purple"><Sparkles size={21}/></span><div><h2>What would you like to know?</h2><p>Ask about attendance, results, teaching schedules, or syllabus progress.</p></div></div><div className="section-tabs">{suggestions.map(item=><button key={item} disabled={!enabled} onClick={()=>setPrompt(item)}>{item}</button>)}</div></>}</div>
+    <div className="chat-layout">
+      <div className="chat-history-mobile-bar">
+        <button type="button" className="button button-secondary" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>
+          {showHistory?"Hide conversations":`Conversations (${history.length})`}
+        </button>
+        <button type="button" className="button button-primary" disabled={busy} onClick={()=>{setConversation(undefined);setMessages([]);setError("");setShowHistory(false);}}>
+          <Plus size={16}/> New chat
+        </button>
+      </div>
+      <aside className={"panel padded-panel chat-history "+(showHistory?"chat-history-open":"")}><h2>Conversations</h2><button type="button" className="button button-primary" disabled={busy} onClick={()=>{setConversation(undefined);setMessages([]);setError("");setShowHistory(false);}}><Plus size={16}/> New conversation</button><input aria-label="Search conversations" placeholder="Search history…" value={search} onChange={e=>setSearch(e.target.value)}/>{history.filter(item=>item.title.toLowerCase().includes(search.toLowerCase())).map(item=><button type="button" disabled={busy} className={"button "+(item.id===conversation?"button-primary":"button-secondary")} key={item.id} onClick={()=>open(item.id)}>{item.title}</button>)}</aside>
+    <section className="panel padded-panel chat-main"><div className="message-list" aria-live="polite">{messages.length?messages.map((message,i)=><div className={"message "+message.role} key={message.id??i}><strong>{message.role==="user"?"You":"Academic assistant"}</strong><div>{message.body}</div>{message.datasets&&<ResultTables datasets={message.datasets}/>}
+    {message.follow_up?.length?<div className="section-tabs" style={{marginTop:8,marginBottom:2}}>{message.follow_up.filter(Boolean).map((suggestion,index)=><button type="button" key={index} onClick={()=>setPrompt(suggestion.slice(0,4000))} disabled={busy}>{suggestion}</button>)}</div>:null}{message.sources?.map(source=><small key={source.tool} style={{marginRight:9}}>{label(source.tool)} · {source.count} records</small>)}{message.links?.filter(link=>/^\/(reports|ai)\//.test(link.path)).map(link=><Link className="text-link" key={link.path} href={base+link.path}>{link.label}</Link>)}</div>):<><div className="module-hero"><span className="feature-icon purple"><Sparkles size={21}/></span><div><h2>What would you like to know?</h2><p>Ask about attendance, results, teaching schedules, or syllabus progress.</p></div></div><div className="section-tabs">{suggestions.map(item=><button type="button" key={item} disabled={!enabled} onClick={()=>setPrompt(item)}>{item}</button>)}</div></>}{busy&&<div className="message" role="status" aria-label="Retrieving academic records"><strong>Academic assistant</strong><div className="typing-dots" aria-hidden="true"><i/><i/><i/></div></div>}</div>
     {error&&<Notice type="error">{error}</Notice>}
     <form className="record-form" onSubmit={e=>{e.preventDefault();void send(prompt);}}><label className="stack-field">Your question<textarea placeholder="Ask about your academic workspace…" maxLength={4000} value={prompt} onChange={e=>setPrompt(e.target.value)} disabled={!enabled} required/></label><div className="form-actions"><button className="button button-primary" disabled={!enabled||busy||!prompt.trim()}><Send size={16}/>{busy?"Retrieving records…":"Send question"}</button></div></form></section></div></>;
 }

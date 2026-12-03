@@ -24,6 +24,11 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
+  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-smooth);
+}
+
+.choices label:active {
+  transform: scale(.99);
 }
 
 .choices .chosen {
@@ -176,6 +181,8 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
   padding: 15px;
+  animation: fadeSlideIn var(--dur-dropdown) var(--ease-smooth);
+  transition: border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
 }
 
 .notificationHeader h2 {

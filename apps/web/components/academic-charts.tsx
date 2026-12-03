@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { motion } from "framer-motion";
 import { BookOpen, ClipboardCheck, ClipboardList, GraduationCap } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { list, rowName, type Data } from "@/lib/catalog";
 import { attendance, average, byPeriod, marks, relativeDate, syllabusProgress, workCompletion, type Filters, type scope, type subjectBreakdown } from "@/lib/metrics";
+import { AnimatedCard, AnimatedChart, AnimatedCounter, useClientReducedMotion } from "./motion";
 import { Empty } from "./ui";
 import styles from "./academic-charts.module.css";
 
@@ -52,6 +54,7 @@ function ChartCard({ title, detail, controls, children }: {
 }
 
 function ComparisonChart({ rows, series }: { rows: Comparison[]; series: Series[] }) {
+  const reduced = useClientReducedMotion();
   const height = Math.max(214, rows.length * (series.length > 1 ? 34 : 28) + 30);
 
   return (
@@ -71,7 +74,7 @@ function ComparisonChart({ rows, series }: { rows: Comparison[]; series: Series[
             <YAxis type="category" dataKey="name" width={125} tickMargin={8} interval={0} tick={chartTick} tickFormatter={value => String(value).length > 20 ? `${String(value).slice(0, 19)}…` : value} axisLine={false} tickLine={false} />
             <Tooltip contentStyle={tooltip} cursor={{ fill: "#f5f2fb" }} formatter={value => typeof value === "number" ? rate(value) : "—"} />
             {series.map(({ key, label, color }) => (
-              <Bar key={key} dataKey={key} name={label} fill={color} radius={[0, 5, 5, 0]} maxBarSize={15} isAnimationActive={false} />
+              <Bar key={key} dataKey={key} name={label} fill={color} radius={[0, 5, 5, 0]} maxBarSize={15} isAnimationActive={!reduced} animationDuration={380} />
             ))}
           </BarChart>
         </ResponsiveContainer>
@@ -97,6 +100,7 @@ function ComparisonChart({ rows, series }: { rows: Comparison[]; series: Series[
 }
 
 function Distribution({ slices, value, denominator }: { slices: Breakdown[]; value: number | null; denominator: string }) {
+  const reduced = useClientReducedMotion();
   const visible = slices.filter(slice => slice.count > 0);
   if (!visible.length) return <Empty title="No records for these filters" text="Choose a different scope or date range." />;
 
@@ -116,7 +120,8 @@ function Distribution({ slices, value, denominator }: { slices: Breakdown[]; val
               paddingAngle={3}
               cornerRadius={5}
               stroke="none"
-              isAnimationActive={false}
+              isAnimationActive={!reduced}
+              animationDuration={420}
             >
               {visible.map(slice => <Cell key={slice.label} fill={slice.color} />)}
             </Pie>
@@ -124,7 +129,7 @@ function Distribution({ slices, value, denominator }: { slices: Breakdown[]; val
           </PieChart>
         </ResponsiveContainer>
         <div className={styles.donutValue}>
-          <strong>{rate(value)}</strong>
+          <strong><AnimatedCounter value={value} suffix="%" /></strong>
           <small>{denominator}</small>
         </div>
       </div>
@@ -170,6 +175,7 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
   subjects: ReturnType<typeof subjectBreakdown>;
   today: string;
 }) {
+  const reduced = useClientReducedMotion();
   const [metric, setMetric] = useState<TrendMetric>("Attendance");
   const [distribution, setDistribution] = useState<"attendance" | "assignments">("attendance");
   const [grouping, setGrouping] = useState<"class" | "batch">("class");
@@ -208,19 +214,21 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
   return (
     <div className={styles.analytics}>
       <div className={styles.scope}>
-        <Link href={base + "/students"}><strong>{number.format(scoped.students.filter(student => student.active !== false).length)}</strong> active students</Link>
-        <Link href={base + "/batches"}><strong>{number.format(batchCount)}</strong> batches</Link>
-        <Link href={base + "/staff"}><strong>{number.format(new Set(scoped.assignments.map(assignment => assignment.staff_id)).size)}</strong> assigned teachers</Link>
+        <Link href={base + "/students"}><strong><AnimatedCounter value={scoped.students.filter(student => student.active !== false).length} /></strong> active students</Link>
+        <Link href={base + "/batches"}><strong><AnimatedCounter value={batchCount} /></strong> batches</Link>
+        <Link href={base + "/staff"}><strong><AnimatedCounter value={new Set(scoped.assignments.map(assignment => assignment.staff_id)).size} /></strong> assigned teachers</Link>
       </div>
       <div className={styles.stats}>
-        {stats.map(({ key, value, detail, href }) => {
+        {stats.map(({ key, value, detail, href }, index) => {
           const { icon: Icon, label, tone } = metrics[key];
           return (
-            <Link className={`panel ${styles.stat}`} href={href} key={key}>
-              <div><span className={`small-icon ${tone}`}><Icon size={17} aria-hidden="true" /></span><span>{label}</span></div>
-              <strong>{rate(value)}</strong>
-              <small>{detail}</small>
-            </Link>
+            <AnimatedCard index={index} key={key}>
+              <Link className={`panel ${styles.stat}`} href={href}>
+                <div><span className={`small-icon ${tone}`}><Icon size={17} aria-hidden="true" /></span><span>{label}</span></div>
+                <strong><AnimatedCounter value={value} suffix="%" /></strong>
+                <small>{detail}</small>
+              </Link>
+            </AnimatedCard>
           );
         })}
       </div>
@@ -229,20 +237,29 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
           <div className={styles.segmented} role="group" aria-label="Weekly trend metric">
             {(["Attendance", "Assessment", "Submissions"] as const).map(option => (
               <button key={option} type="button" aria-pressed={metric === option} onClick={() => setMetric(option)}>
-                {option}
+                {metric === option && (
+                  <motion.span
+                    layoutId="weekly-trend-pill"
+                    className={styles.segmentedPill}
+                    transition={{ duration: reduced ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  />
+                )}
+                <span>{option}</span>
               </button>
             ))}
           </div>
           {buckets.some(week => week[metric] != null) ? (
-            <ResponsiveContainer width="100%" height={218} minWidth={0}>
-              <BarChart data={buckets} margin={{ top: 10, right: 12, bottom: 4, left: 0 }}>
-                <CartesianGrid vertical={false} stroke="#ebe8f2" strokeDasharray="3 4" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={chartTick} tickMargin={9} />
-                <YAxis width={42} domain={[0, 100]} ticks={percentages} tickFormatter={value => `${value}%`} tick={chartTick} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={tooltip} cursor={{ fill: "#f5f2fb" }} labelFormatter={label => `Week ending ${label}`} formatter={value => typeof value === "number" ? rate(value) : "—"} />
-                <Bar name={metrics[metric].label} dataKey={metric} fill={metrics[metric].color} radius={[5, 5, 0, 0]} maxBarSize={42} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
+            <AnimatedChart chartKey={metric}>
+              <ResponsiveContainer width="100%" height={218} minWidth={0}>
+                <BarChart data={buckets} margin={{ top: 10, right: 12, bottom: 4, left: 0 }}>
+                  <CartesianGrid vertical={false} stroke="#ebe8f2" strokeDasharray="3 4" />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={chartTick} tickMargin={9} />
+                  <YAxis width={42} domain={[0, 100]} ticks={percentages} tickFormatter={value => `${value}%`} tick={chartTick} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltip} cursor={{ fill: "#f5f2fb" }} labelFormatter={label => `Week ending ${label}`} formatter={value => typeof value === "number" ? rate(value) : "—"} />
+                  <Bar name={metrics[metric].label} dataKey={metric} fill={metrics[metric].color} radius={[5, 5, 0, 0]} maxBarSize={42} isAnimationActive={!reduced} animationDuration={380} />
+                </BarChart>
+              </ResponsiveContainer>
+            </AnimatedChart>
           ) : <Empty title="No weekly data for these filters" text="Pick another metric or date range." />}
         </ChartCard>
         <ChartCard

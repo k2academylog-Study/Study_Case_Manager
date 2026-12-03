@@ -51,10 +51,20 @@
   gap: 8px;
   padding: 14px 16px;
   border-radius: 16px;
+  transition: transform var(--dur-hover) var(--ease-smooth), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease;
 }
 
-.stat:hover {
-  border-color: #d9cced;
+.stat:active {
+  transform: scale(.99);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stat:hover {
+    border-color: #d4bff6;
+    background: #fdfbff;
+    box-shadow: 0 8px 22px #582ec216;
+    transform: translateY(-2px);
+  }
 }
 
 .stat > div {
@@ -126,17 +136,30 @@
 }
 
 .segmented button {
+  position: relative;
   padding: 6px 10px;
   border-radius: 7px;
   color: #4b546a;
   font-size: .78rem;
   font-weight: 660;
+  transition: color var(--dur-hover) ease;
+}
+
+.segmented button > span {
+  position: relative;
+  z-index: 1;
+}
+
+.segmentedPill {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: white;
+  box-shadow: 0 1px 4px #24134d20;
 }
 
 .segmented button[aria-pressed="true"] {
-  background: white;
   color: var(--purple-dark);
-  box-shadow: 0 1px 4px #24134d20;
 }
 
 .distribution {

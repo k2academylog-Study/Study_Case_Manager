@@ -6,11 +6,12 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { list, rowName, type Data, type Role } from "@/lib/catalog";
 import { academicDate, academicDateTime, attendance, average, byPeriod, dateKey, inRange, marks, relativeDate, scope, subjectBreakdown, support, syllabusProgress, workCompletion, type Filters } from "@/lib/metrics";
 import { AcademicCharts } from "./academic-charts";
+import { AnimatedAccordion, AnimatedCard, AnimatedChart, AnimatedCounter, AnimatedProgressBar, useClientReducedMotion } from "./motion";
 import { Empty, Initials, PageHeading, Status } from "./ui";
 
 const pct=(value:number|null)=>value===null?"—":value+"%";
-function Stat({title,value,note,icon:Icon,tone,link}:{title:string;value:string|number;note:string;icon:LucideIcon;tone:string;link:string}){
- return <Link className="stat-card" href={link}><span className={"feature-icon "+tone}><Icon size={21}/></span><span className="stat-label">{title}</span><strong>{value}</strong><span className="stat-note">{note}</span></Link>;
+function Stat({title,value,suffix="",note,icon:Icon,tone,link,index=0}:{title:string;value:number|null;suffix?:string;note:string;icon:LucideIcon;tone:string;link:string;index?:number}){
+ return <AnimatedCard index={index} interactive><Link className="stat-card" href={link}><span className={"feature-icon "+tone}><Icon size={21}/></span><span className="stat-label">{title}</span><strong><AnimatedCounter value={value} suffix={suffix}/></strong><span className="stat-note">{note}</span></Link></AnimatedCard>;
 }
 export function FilterBar({data,filters,setFilters,dates=true,showStaff=true}:{data:Data;filters:Filters;setFilters:(filter:Filters)=>void;dates?:boolean;showStaff?:boolean}){
   const assignments=list(data,"staff_assignments");
@@ -39,10 +40,11 @@ export function FilterBar({data,filters,setFilters,dates=true,showStaff=true}:{d
   return <div className="filter-bar" aria-label="Academic filters">{select("classId","All classes","classes")}{select("batchId","All batches","batches")}{select("subjectId","All subjects","subjects")}{showStaff&&list(data,"staff").length>1&&select("staffId","All staff","staff")}{dates&&<><label>From <input aria-label="From date" type="date" value={filters.from??""} max={filters.to} onChange={e=>setFilters({...filters,from:e.target.value||undefined})}/></label><label>To <input aria-label="To date" type="date" value={filters.to??""} min={filters.from} onChange={e=>setFilters({...filters,to:e.target.value||undefined})}/></label></>}{Object.values(filters).some(Boolean)&&<button className="button button-ghost" onClick={()=>setFilters({})}>Clear</button>}</div>;
 }
 function Trend({data,filters,today,metric="Attendance"}:{data:Data;filters:Filters;today:string;metric:"Attendance"|"Assessment"|"Submissions"}){
+  const reduced=useClientReducedMotion();
   const values=useMemo(()=>byPeriod(data,filters,today),[data,filters,today]);
-  return <div className="chart-wrap">{values.some(row=>row[metric]!==null)?<ResponsiveContainer width="100%" height={235} minWidth={0}><AreaChart data={values} margin={{left:-19,right:10,top:12,bottom:0}}>
+  return <AnimatedChart chartKey={metric} className="chart-wrap">{values.some(row=>row[metric]!==null)?<ResponsiveContainer width="100%" height={235} minWidth={0}><AreaChart data={values} margin={{left:-19,right:10,top:12,bottom:0}}>
     <defs><linearGradient id={"trend-"+metric} x1="0" x2="0" y1="0" y2="1"><stop offset="5%" stopColor="#8b55f3" stopOpacity={0.27}/><stop offset="98%" stopColor="#8b55f3" stopOpacity={0.02}/></linearGradient></defs>
-    <CartesianGrid stroke="#edf0f5" vertical={false} strokeDasharray="4 4"/><XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill:"#657084",fontSize:12}} tickMargin={11}/><YAxis axisLine={false} tickLine={false} tick={{fill:"#657084",fontSize:12}} tickFormatter={value=>value+"%"} domain={[0,100]} tickCount={5}/><Tooltip formatter={value=>[String(value)+"%",metric]}/><Area type="monotone" dataKey={metric} stroke="#7c3aed" fill={"url(#trend-"+metric+")"} strokeWidth={2.75} dot={{r:3,fill:"#fff",strokeWidth:2}} animationDuration={450}/></AreaChart></ResponsiveContainer>:<Empty title="No trend data" text="Trend points appear as academic records are submitted."/>}</div>;
+    <CartesianGrid stroke="#edf0f5" vertical={false} strokeDasharray="4 4"/><XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill:"#657084",fontSize:12}} tickMargin={11}/><YAxis axisLine={false} tickLine={false} tick={{fill:"#657084",fontSize:12}} tickFormatter={value=>value+"%"} domain={[0,100]} tickCount={5}/><Tooltip formatter={value=>[String(value)+"%",metric]}/><Area type="monotone" dataKey={metric} stroke="#7c3aed" fill={"url(#trend-"+metric+")"} strokeWidth={2.75} dot={{r:3,fill:"#fff",strokeWidth:2}} isAnimationActive={!reduced} animationDuration={420}/></AreaChart></ResponsiveContainer>:<Empty title="No trend data" text="Trend points appear as academic records are submitted."/>}</AnimatedChart>;
 }
 
 function assessmentBadge(type: unknown) {
@@ -244,16 +246,16 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
       renderStaffReport(selectedStaffId)
     ):(
     <>
-    {showFilters&&<FilterBar data={data} filters={filters} setFilters={setFilters}/>}
+    <AnimatedAccordion open={showFilters}><FilterBar data={data} filters={filters} setFilters={setFilters}/></AnimatedAccordion>
     {!analytics&&<section className="dashboard-banner">
       <div className="dashboard-banner-content"><span><CalendarDays size={15}/>{academicDate(new Date(today+"T12:00:00Z"),"UTC",true)}</span><h2>Welcome, {firstName}.</h2><p>{role==="admin"?"Track academic activity and see where your team can offer support.":"Review your classes, teaching progress, and pending academic work."}</p><Link href={base+"/calendar"} className="button">View academic calendar</Link></div>
       <div className="banner-art" aria-hidden="true"><div className="banner-ring ring-one"/><div className="banner-ring ring-two"/><div className="banner-ring ring-three"/><div className="art-tile art-tile-main"><GraduationCap size={57} strokeWidth={1.5}/></div><div className="art-tile art-tile-first"><ChartNoAxesCombined size={25}/></div><div className="art-tile art-tile-second"><BookOpen size={23}/></div><span className="art-spark"><Sparkles size={21}/></span></div>
     </section>}
     {academic?<AcademicCharts base={base} data={data} scoped={scoped} filters={filters} subjects={bySubject} today={today}/>:<div className="stats-grid">
-      <Stat title={role==="admin"?"Total students":"Assigned students"} value={scoped.students.filter(r=>r.active!==false).length} note={new Set(scoped.batches.map(row=>row.class_id)).size+" classes ? "+scoped.batches.length+" batches"} icon={GraduationCap} tone="purple" link={base+(role==="admin"?"/students":"/student-performance")}/>
-      <Stat title={role==="admin"?"Teaching staff":"Scheduled classes"} value={role==="admin"?staffCount:activeSession.length} note={role==="admin"?"Active staff members":latest.sessions.length+" completed today"} icon={UsersRound} tone="blue" link={base+(role==="admin"?"/staff":"/my-classes")}/>
-      <Stat title="Overall attendance" value={pct(totalAttendance)} note={scoped.records.length+" attendance entries"} icon={ClipboardCheck} tone="green" link={base+"/attendance"}/>
-      <Stat title="Syllabus completion" value={pct(syllabusProgress(data,scoped.progress,scoped.assignments))} note={delayed.length+" topics past target"} icon={BookOpen} tone="amber" link={base+"/syllabus"}/>
+      <Stat index={0} title={role==="admin"?"Total students":"Assigned students"} value={scoped.students.filter(r=>r.active!==false).length} note={new Set(scoped.batches.map(row=>row.class_id)).size+" classes · "+scoped.batches.length+" batches"} icon={GraduationCap} tone="purple" link={base+(role==="admin"?"/students":"/student-performance")}/>
+      <Stat index={1} title={role==="admin"?"Teaching staff":"Scheduled classes"} value={role==="admin"?staffCount:activeSession.length} note={role==="admin"?"Active staff members":latest.sessions.length+" completed today"} icon={UsersRound} tone="blue" link={base+(role==="admin"?"/staff":"/my-classes")}/>
+      <Stat index={2} title="Overall attendance" value={totalAttendance} suffix="%" note={scoped.records.length+" attendance entries"} icon={ClipboardCheck} tone="green" link={base+"/attendance"}/>
+      <Stat index={3} title="Syllabus completion" value={syllabusProgress(data,scoped.progress,scoped.assignments)} suffix="%" note={delayed.length+" topics past target"} icon={BookOpen} tone="amber" link={base+"/syllabus"}/>
     </div>}
     {role==="staff"&&<div className="quick-grid">{tabs.map(({name,icon:Icon,href})=><Link href={base+"/"+href} key={href}><Icon size={19}/><span>{name}</span></Link>)}</div>}
     <div className="dashboard-grid">
@@ -270,7 +272,7 @@ export function Dashboard({data,role,base,name,demo,analytics,initialStudentId,r
     {(role !== "admin" || Boolean(analytics)) && (
       <>
         {!academic&&<div className="dashboard-grid">
-          <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{bySubject.length?<div className="subject-rows">{bySubject.slice(0,8).map(row=><div key={row.name}><span>{row.name}</span><span className="progress-track"><i style={{width:(row["Average score"]??0)+"%"}}/></span><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div>:<Empty/>}</section>
+          <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{bySubject.length?<div className="subject-rows">{bySubject.slice(0,8).map(row=><div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"]??0} label={row.name+" average score"}/><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div>:<Empty/>}</section>
           {upcomingEvents}
         </div>}
         <div className={academic?undefined:"dashboard-grid"} style={academic?{marginBottom:14}:undefined}>{!academic&&<section className="panel dashboard-panel">

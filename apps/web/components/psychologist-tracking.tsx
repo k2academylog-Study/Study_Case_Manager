@@ -27,6 +27,7 @@ import {
   YAxis,
 } from "recharts";
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
+import { useClientReducedMotion } from "./motion";
 import { dateKey } from "@/lib/metrics";
 import {
   MONTHLY_RATING_AREAS,
@@ -210,13 +211,15 @@ export function StressLevelTrackingPage({
           {/* Interactive 5-level Stress Selector + Not Assessed */}
           <div style={{ display: "grid", gap: 8 }}>
             <strong style={{ fontSize: ".9rem" }}>Observed / Reported Stress Level (1–5)</strong>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 8 }}>
               {STRESS_LEVEL_SCALE.map(item => {
                 const selected = stressLevel === item.value;
                 return (
                   <button
                     key={item.value}
                     type="button"
+                    className="psych-option-card"
+                    data-selected={selected ? "true" : "false"}
                     onClick={() => setStressLevel(item.value)}
                     style={{
                       display: "flex",
@@ -272,7 +275,7 @@ export function StressLevelTrackingPage({
           {/* Stress Sharing Permissions */}
           <div style={{ padding: 14, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)", display: "grid", gap: 10 }}>
             <strong style={{ fontSize: ".88rem" }}>Stress-Level Sharing Permission (default: Psychologist Only)</strong>
-            <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            <div className="form-grid">
               <label>
                 <span>Visibility Scope</span>
                 <select value={visibility} onChange={e => setVisibility(e.target.value as typeof visibility)}>
@@ -433,6 +436,7 @@ export function AssessmentHistoryPage({
   psychologistId?: string | null;
   initialStudentId?: string;
 }) {
+  const reduced = useClientReducedMotion();
   const students = useMemo(() => resolveAssignedStudents(data, psychologistId), [data, psychologistId]);
   const [studentId, setStudentId] = useState(initialStudentId || students[0]?.id || "");
   const [yearFilter, setYearFilter] = useState("");
@@ -644,7 +648,7 @@ export function AssessmentHistoryPage({
             <p>Each developmental area is charted on its 1–5 positive progress scale; stress history stays strictly separate.</p>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 14 }}>
           <div className="panel" style={{ padding: 14 }}>
             <h3 style={{ fontSize: ".92rem", marginBottom: 6 }}>Monthly Assessment Ratings (Overall)</h3>
             <div className="chart-wrap">
@@ -654,7 +658,7 @@ export function AssessmentHistoryPage({
                   <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="overall" stroke="#7c3aed" strokeWidth={2.5} connectNulls />
+                  <Line type="monotone" dataKey="overall" stroke="#7c3aed" strokeWidth={2.5} connectNulls isAnimationActive={!reduced} animationDuration={360} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -672,7 +676,7 @@ export function AssessmentHistoryPage({
                       <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                       <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                       <Tooltip />
-                      <Line type="monotone" dataKey={area.key} stroke={colors[idx % colors.length]} strokeWidth={2.2} connectNulls />
+                      <Line type="monotone" dataKey={area.key} stroke={colors[idx % colors.length]} strokeWidth={2.2} connectNulls isAnimationActive={!reduced} animationDuration={360} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -691,7 +695,7 @@ export function AssessmentHistoryPage({
                   <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                   <Tooltip />
-                  <Area type="monotone" dataKey="stress" stroke="#ea580c" fill="#ffedd5" strokeWidth={2.2} />
+                  <Area type="monotone" dataKey="stress" stroke="#ea580c" fill="#ffedd5" strokeWidth={2.2} isAnimationActive={!reduced} animationDuration={360} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

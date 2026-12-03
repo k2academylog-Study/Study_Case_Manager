@@ -18,6 +18,7 @@ import {
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
 import { dateKey } from "@/lib/metrics";
 import { stressDescriptor } from "@/lib/psychology";
+import { AnimatedCard, AnimatedCounter } from "./motion";
 import { Empty, Initials, PageHeading } from "./ui";
 
 function PsychStat({
@@ -32,15 +33,17 @@ function PsychStat({
   tone: "purple" | "green" | "amber" | "blue";
 }) {
   return (
-    <div className="stat-card">
-      <span className={`feature-icon ${tone}`}>
-        <Icon size={20} />
-      </span>
-      <div>
-        <strong>{value}</strong>
-        <small>{label}</small>
+    <AnimatedCard>
+      <div className="stat-card">
+        <span className={`feature-icon ${tone}`}>
+          <Icon size={20} />
+        </span>
+        <div>
+          <strong>{typeof value === "number" ? <AnimatedCounter value={value} /> : value}</strong>
+          <small>{label}</small>
+        </div>
       </div>
-    </div>
+    </AnimatedCard>
   );
 }
 
@@ -665,7 +668,7 @@ export function PsychologistStudentsPage({
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 155px), 1fr))",
                   gap: 10,
                 }}
               >

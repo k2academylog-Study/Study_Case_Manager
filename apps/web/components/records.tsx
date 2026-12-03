@@ -3,10 +3,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
-import { Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, X } from "lucide-react";
+import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, X } from "lucide-react";
 import { defaultSubjects, fieldsFor, heading, label, list, modules, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
+import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { StaffSubNav } from "./psychologist-admin";
@@ -16,8 +17,9 @@ import { StudentPromotionModal } from "./student-promotion";
 export type RunCommand=(command:Command)=>Promise<unknown>;
 export function Modal({title,children,close,style}:{title:string;children:ReactNode;close:()=>void;style?:React.CSSProperties}){
   const ref=useRef<HTMLDialogElement>(null);
+  useScrollLock(true);
   useEffect(()=>{ref.current?.showModal();},[]);
-  return <dialog ref={ref} className="modal" style={style} onCancel={close} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={close}><X size={20}/></button></div>{children}</dialog>;
+  return <dialog ref={ref} className="modal" style={style} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===ref.current){const r=ref.current?.getBoundingClientRect();if(r&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();}}}><div className="panel-head modal-head"><h2>{title}</h2><button type="button" className="icon-button modal-close" aria-label="Close dialog" onClick={close}><X size={20}/></button></div><div className="modal-body">{children}</div></dialog>;
 }
 export function StaffInvite({staff,base,run,entry,autoOpen=false,onClose}:{staff:Item[];base:string;run:RunCommand;entry?:Item;autoOpen?:boolean;onClose?:()=>void}){
   const [open,setOpen]=useState(autoOpen);
@@ -541,15 +543,36 @@ export function recordValue(data:Data,row:Item,column:string){
 export function RecordTable({data,items,columns,renderAction,person,filter=true}:{data:Data;items:Item[];columns:string[];renderAction?:(row:Item)=>ReactNode;person?:boolean;filter?:boolean}){
   const [query,setQuery]=useState("");
   const [page,setPage]=useState(0);
-  const matches=items.filter(row=>columns.some(column=>{
+  const [sort,setSort]=useState<{column:string;dir:"asc"|"desc"}|null>(null);
+  function cellText(row:Item,column:string){
     const rawVal=column==="class_id"?(row[column]??list(data,"batches").find(b=>b.id===row.batch_id)?.class_id):column==="stream"?(row.stream??(row.batch_id&&!/\b(11|12)\b/.test(String(list(data,"classes").find(c=>c.id===list(data,"batches").find(b=>b.id===row.batch_id)?.class_id)?.name??""))?"Common":"")):column==="handled_subjects"?(row.handled_subjects??""):row[column];
-    const value=referenceColumns[column]?rowName(data,referenceColumns[column],rawVal):label(rawVal);
-    return value.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  }));
-  const pages=Math.max(1,Math.ceil(matches.length/20));
+    return referenceColumns[column]?rowName(data,referenceColumns[column],rawVal):label(rawVal);
+  }
+  const matches=items.filter(row=>columns.some(column=>cellText(row,column).toLocaleLowerCase().includes(query.toLocaleLowerCase())));
+  const sorted=sort?matches.slice().sort((a,b)=>{
+    const cmp=cellText(a,sort.column).localeCompare(cellText(b,sort.column),undefined,{numeric:true,sensitivity:"base"});
+    return sort.dir==="asc"?cmp:-cmp;
+  }):matches;
+  const pages=Math.max(1,Math.ceil(sorted.length/20));
   const shown=Math.min(page,pages-1);
-  return <div className="panel record-list">{filter&&<div className="table-toolbar"><label className="search-field"><Search size={16}/><input aria-label="Search records" value={query} placeholder="Search records…" onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label></div>}
-    {matches.length?<><div className="table-scroll"><table><thead><tr>{columns.map(key=><th key={key}>{heading(key)}</th>)}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{matches.slice(shown*20,shown*20+20).map(row=><tr key={row.id}>{columns.map(key=><td key={key}>{person&&key==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>)}</tbody></table></div><div className="table-pagination"><span>{shown*20+1}–{Math.min((shown+1)*20,matches.length)} of {matches.length} records</span><div><button className="button button-ghost" onClick={()=>setPage(shown-1)} disabled={shown===0}>Previous</button><button className="button button-ghost" onClick={()=>setPage(shown+1)} disabled={shown+1===pages}>Next</button></div></div></>:<Empty title={query?"No matching records":"No records yet"} text={query?"Try a different search.":"Add records to start tracking this area."}/>}
+  const visibleRows=sorted.slice(shown*20,shown*20+20);
+  const primaryCol=columns[0]??"id";
+  const detailCols=columns.slice(1);
+  function toggleSort(column:string){
+    setPage(0);
+    setSort(prev=>!prev||prev.column!==column?{column,dir:"asc"}:prev.dir==="asc"?{column,dir:"desc"}:null);
+  }
+  return <div className="panel record-list">{filter&&<div className="table-toolbar"><label className="search-field"><Search size={16}/><input aria-label="Search records" value={query} placeholder="Search records…" onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>{query&&<button type="button" className="button button-ghost" onClick={()=>{setQuery("");setPage(0);}}>Clear</button>}</div>}
+    {sorted.length?<><div className="table-scroll"><table><thead><tr>{columns.map(key=>{
+      const active=sort?.column===key;
+      return <th key={key} aria-sort={active?(sort.dir==="asc"?"ascending":"descending"):"none"}><button type="button" className="th-sort" onClick={()=>toggleSort(key)}><span>{heading(key)}</span>{active?<ArrowUp size={13} style={{transform:sort.dir==="desc"?"rotate(180deg)":"rotate(0deg)"}}/>:<ArrowUpDown size={13} style={{opacity:0.45}}/>}</button></th>;
+    })}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{visibleRows.map(row=><tr key={row.id}>{columns.map(key=><td key={key}>{person&&key==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>)}</tbody></table></div>
+    <div className="record-cards">{visibleRows.map(row=><article className="record-card" key={row.id}>
+      <div className="record-card-top">{person&&primaryCol==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:<strong>{recordValue(data,row,primaryCol)}</strong>}</div>
+      {detailCols.length>0&&<dl className="record-card-grid">{detailCols.map(key=><div key={key}><dt>{heading(key)}</dt><dd>{recordValue(data,row,key)}</dd></div>)}</dl>}
+      {renderAction&&<div className="record-card-actions">{renderAction(row)}</div>}
+    </article>)}</div>
+    <div className="table-pagination"><span>{shown*20+1}–{Math.min((shown+1)*20,sorted.length)} of {sorted.length} records</span><div><button type="button" className="button button-ghost" onClick={()=>setPage(shown-1)} disabled={shown===0}>Previous</button><button type="button" className="button button-ghost" onClick={()=>setPage(shown+1)} disabled={shown+1===pages}>Next</button></div></div></>:<Empty title={query?"No matching records":"No records yet"} text={query?"Try a different search.":"Add records to start tracking this area."}/>}
   </div>;
 }
 export function ModulePage({module,data,base,editable,run,create=false,openRoster,openTopics}:{module:string;data:Data;base:string;editable:boolean;run:RunCommand;create?:boolean;openRoster?:(row:Item)=>void;openTopics?:(row:Item)=>void}){

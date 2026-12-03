@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -17,6 +17,20 @@ export function CalendarPage({data,role,base,timetable,run}:{data:Data;role:Role
   const [editing,setEditing]=useState<{module:string;entry?:Item}|null>(null);
   const [selection,setSelection]=useState<{module:string;entry:Item}|null>(null);
   const [notice,setNotice]=useState("");
+  const [compactMobile,setCompactMobile]=useState(false);
+  const calendarRef=useRef<FullCalendar>(null);
+  useEffect(()=>{
+    if(typeof window==="undefined")return;
+    const mq=window.matchMedia("(max-width: 640px)");
+    const sync=(matches:boolean)=>{
+      setCompactMobile(matches);
+      if(matches)calendarRef.current?.getApi().changeView("timeGridDay");
+    };
+    sync(mq.matches);
+    const onChange=(e:MediaQueryListEvent)=>sync(e.matches);
+    mq.addEventListener("change",onChange);
+    return ()=>mq.removeEventListener("change",onChange);
+  },[]);
   const scoped=scope(data,filters);
   const assignmentIds=new Set(scoped.assignments.map(row=>row.id));
   const batchIds=new Set(scoped.batches.map(row=>row.id));
@@ -51,10 +65,17 @@ export function CalendarPage({data,role,base,timetable,run}:{data:Data;role:Role
     <div className="section-tabs"><Link className={!timetable?"selected":""} href={base+"/calendar"}>Calendar</Link><Link className={timetable?"selected":""} href={base+"/timetable"}>Timetable</Link></div>
     <FilterBar data={data} filters={filters} setFilters={setFilters} dates={false}/>
     {notice&&<Notice type="success">{notice}</Notice>}
-    <section className="panel padded-panel"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,interactionPlugin]} initialView={timetable?"timeGridWeek":"dayGridMonth"} initialDate={today} timeZone="UTC" firstDay={1} nowIndicator
-      headerToolbar={{left:"prev,next today",center:"title",right:"dayGridMonth,timeGridWeek,timeGridDay"}} buttonText={{today:"Today",month:"Month",week:"Week",day:"Day"}} height="auto" dayMaxEvents={3}
+    <section className="panel padded-panel"><FullCalendar ref={calendarRef} plugins={[dayGridPlugin,timeGridPlugin,interactionPlugin]} initialView={timetable?"timeGridWeek":"dayGridMonth"} initialDate={today} timeZone="UTC" firstDay={1} nowIndicator
+      headerToolbar={{left:"prev,next today",center:"title",right:"dayGridMonth,timeGridWeek,timeGridDay"}} buttonText={{today:"Today",month:"Month",week:"Week",day:"Day"}} height="auto" dayMaxEvents={compactMobile?2:3}
       events={timetable?schedule:[...schedule,...general,...assessments,...deadlines]} eventClick={event=>{const {module,row}=event.event.extendedProps as {module:string;row:Item};setSelection({module,entry:row});}}
     /></section>
+    {(()=>{
+      const allEvents=(timetable?schedule:[...schedule,...general,...assessments,...deadlines])
+        .slice()
+        .sort((a,b)=>String(a.start).localeCompare(String(b.start)))
+        .slice(0,12);
+      return allEvents.length?<section className="panel padded-panel mobile-agenda-panel"><div className="panel-head"><div><h2>Schedule agenda</h2><p>Tap any event to inspect or edit full details.</p></div></div><div className="mobile-agenda-list">{allEvents.map(item=><button key={item.id} type="button" className="mobile-agenda-item" onClick={()=>setSelection({module:item.extendedProps.module,entry:item.extendedProps.row})}><i style={{background:item.color}} aria-hidden="true"/><div><strong>{item.title}</strong><small>{String(item.start).replace("T"," ").slice(0,16)}</small></div></button>)}</div></section>:null;
+    })()}
     {!!recommendations.length&&<section className="panel padded-panel"><div className="panel-head"><div><h2><Lightbulb size={17} style={{display:"inline",marginRight:5}}/>Timetable recommendations</h2><p>Review additional eligible teaching time for overdue syllabus topics.</p></div></div>{recommendations.map(({id,rows,planned,progress,options})=><div key={String(id)}><strong>{rowName(data,"staff_assignments",id)}</strong><p>{rows.length} overdue {rows.length===1?"item":"items"}. Weighted progress {progress??"—"}%. {planned?"Target "+planned.target_completion+"% as of "+planned.target_on+".":""} Review upcoming periods and confirm any schedule change.</p>{options.map(row=><p key={row.id}><button className="text-link" onClick={()=>setSelection({module:"timetable",entry:row})}>{String(row.title)} · {academicDateTime(row.starts_at,zone)}</button> · Another subject in this batch is ahead of target.</p>)}</div>)}</section>}
     {selection&&(()=>{const entry=selection.entry;return <Modal title={String(entry.title)} close={()=>setSelection(null)}><div className="record-form"><p>{entry.staff_assignment_id?rowName(data,"staff_assignments",entry.staff_assignment_id):String(entry.event_type??"Academic event")}</p><p>{String(entry.starts_at??entry.assessment_on??entry.due_on??"")}</p>{entry.status!=null&&<Status value={entry.status}/>}
     <div className="form-actions"><button className="button button-secondary" onClick={()=>setSelection(null)}>Close</button>{role==="admin"&&["timetable","calendar"].includes(selection.module)&&<button className="button button-primary" onClick={()=>{setEditing({module:selection.module,entry});setSelection(null);}}>Edit event</button>}</div></div></Modal>;})()}

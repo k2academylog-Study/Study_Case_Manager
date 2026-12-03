@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   ClipboardCheck,
   FilePlus2,
   Save,
@@ -27,6 +26,7 @@ import {
   type SectionKey,
 } from "@/lib/psychology";
 import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist-portal";
+import { AnimatedAccordion } from "./motion";
 import { Empty, Notice, PageHeading } from "./ui";
 
 type SectionDraftState = {
@@ -284,8 +284,8 @@ export function PsychologyAssessmentForm({
         targetMode === "draft"
           ? "draft"
           : existingAssessment && existingAssessment.status !== "draft"
-          ? "revised"
-          : "completed";
+            ? "revised"
+            : "completed";
 
       const payload = {
         id: assessmentIdRef.current,
@@ -310,11 +310,11 @@ export function PsychologyAssessmentForm({
         followup:
           followupChecked && followupPurpose.trim()
             ? {
-                scheduled_date: followupDate,
-                scheduled_time: followupTime || null,
-                purpose: followupPurpose.trim(),
-                status: followupStatus,
-              }
+              scheduled_date: followupDate,
+              scheduled_time: followupTime || null,
+              purpose: followupPurpose.trim(),
+              status: followupStatus,
+            }
             : null,
       };
 
@@ -534,16 +534,21 @@ export function PsychologyAssessmentForm({
                   <button
                     type="button"
                     className="icon-button"
+                    aria-expanded={!collapsed}
                     aria-label={collapsed ? `Expand Section ${sec.number}` : `Collapse Section ${sec.number}`}
                     onClick={() => setCollapsedBySection(prev => ({ ...prev, [sec.key]: !collapsed }))}
                   >
-                    {collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+                    <ChevronDown
+                      size={16}
+                      className="psych-accordion-chevron"
+                      style={{ transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }}
+                    />
                   </button>
                 </div>
               </div>
 
-              {!collapsed && (
-                <>
+              <AnimatedAccordion open={!collapsed}>
+                <div style={{ display: "grid", gap: 12 }}>
                   {/* Multi-select Observation Box */}
                   <div
                     style={{
@@ -598,6 +603,8 @@ export function PsychologyAssessmentForm({
                         return (
                           <div
                             key={option}
+                            className="psych-option-card"
+                            data-selected={checked ? "true" : "false"}
                             style={{
                               display: "flex",
                               flexDirection: "column",
@@ -665,19 +672,20 @@ export function PsychologyAssessmentForm({
                     </div>
                   )}
 
-                  {sec.hasFollowupTrigger && followupChecked && (
-                    <div
-                      style={{
-                        padding: 12,
-                        borderRadius: 10,
-                        background: "#faf5ff",
-                        border: "1px solid #e9d5ff",
-                        display: "grid",
-                        gap: 10,
-                      }}
-                    >
+                  {sec.hasFollowupTrigger && (
+                    <AnimatedAccordion open={followupChecked}>
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 10,
+                          background: "#faf5ff",
+                          border: "1px solid #e9d5ff",
+                          display: "grid",
+                          gap: 10,
+                        }}
+                      >
                       <strong style={{ fontSize: ".85rem", color: "#5b21b6" }}>Follow-up Session Details</strong>
-                      <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+                      <div className="form-grid">
                         <label>
                           <span>Follow-up Date *</span>
                           <input
@@ -727,7 +735,8 @@ export function PsychologyAssessmentForm({
                           </select>
                         </label>
                       </div>
-                    </div>
+                      </div>
+                    </AnimatedAccordion>
                   )}
 
                   {/* Section 8 Structured Monthly Rating System */}
@@ -851,8 +860,8 @@ export function PsychologyAssessmentForm({
                       </span>
                     )}
                   </div>
-                </>
-              )}
+                </div>
+              </AnimatedAccordion>
             </section>
           );
         })}

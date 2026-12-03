@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   Activity,
   Bell,
@@ -32,6 +33,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Brand } from "./brand";
+import { AnimatedAccordion } from "./motion";
 import { Initials } from "./ui";
 import { SessionKeeper } from "./session-keeper";
 import { signOut } from "@/app/auth/actions";
@@ -137,9 +139,70 @@ export function Shell({
   const [mobile, setMobile] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [logoFailed, setLogoFailed] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  useScrollLock(mobile);
+
+  const closeDrawer = useCallback((restoreFocus = false) => {
+    setMobile(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => menuButtonRef.current?.focus());
+    }
+  }, []);
+
   useEffect(() => {
     setLogoFailed(false);
   }, [logoUrl]);
+
+  // Close drawer automatically on route change
+  useEffect(() => {
+    setMobile(false);
+  }, [route]);
+
+  // Close mobile drawer when viewport enters desktop breakpoint (> 820px)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 821px)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobile(false);
+    };
+    if (mq.matches) setMobile(false);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Manage Escape close, initial focus, and focus trap inside open mobile drawer
+  useEffect(() => {
+    if (!mobile) return;
+    requestAnimationFrame(() => closeButtonRef.current?.focus());
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDrawer(true);
+        return;
+      }
+      if (event.key !== "Tab" || !sidebarRef.current) return;
+      const focusables = Array.from(
+        sidebarRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(el => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [closeDrawer, mobile]);
 
   const main =
     effectiveRole === "admin"
@@ -172,8 +235,10 @@ export function Shell({
         {links ? (
           <>
             <button
+              type="button"
               className={"side-link " + (isActive ? "active" : "")}
               title={title}
+              data-tooltip={collapsed ? title : undefined}
               onClick={() => {
                 if (collapsed) setCollapsed(false);
                 setExpanded(value => (value.includes(slug) ? value.filter(item => item !== slug) : [...value, slug]));
@@ -184,15 +249,18 @@ export function Shell({
               <span>{title}</span>
               <ChevronDown size={14} className="side-chevron" />
             </button>
-            {open && !collapsed && <div className="side-sub">{links.map(nav)}</div>}
+            <AnimatedAccordion open={open && !collapsed} className="side-sub">
+              {links.map(nav)}
+            </AnimatedAccordion>
           </>
         ) : (
           <Link
             className={"side-link " + (isActive ? "active" : "")}
             aria-current={isActive ? "page" : undefined}
             title={title}
+            data-tooltip={collapsed ? title : undefined}
             href={base + "/" + slug}
-            onClick={() => setMobile(false)}
+            onClick={() => closeDrawer(false)}
           >
             <Icon size={19} />
             <span>{title}</span>
@@ -205,14 +273,41 @@ export function Shell({
     );
   }
 
+  const roleLabel =
+    effectiveRole === "admin"
+      ? "Administrator"
+      : effectiveRole === "psychologist"
+        ? "Psychologist"
+        : "Teaching staff";
+
   return (
     <div className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
       <SessionKeeper demo={demo} portal={role} />
-      {mobile && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobile(false)} />}
-      <aside className={"sidebar " + (mobile ? "sidebar-open" : "")}>
+      {mobile && (
+        <button
+          type="button"
+          className="mobile-scrim"
+          aria-label="Close navigation"
+          tabIndex={-1}
+          onClick={() => closeDrawer(true)}
+        />
+      )}
+      <aside
+        ref={sidebarRef}
+        className={"sidebar " + (mobile ? "sidebar-open" : "")}
+        role={mobile ? "dialog" : undefined}
+        aria-modal={mobile || undefined}
+        aria-label={mobile ? "Workspace navigation drawer" : undefined}
+      >
         <div className="sidebar-brand">
           <Brand dark compact={collapsed} />
-          <button className="sidebar-mobile-close" aria-label="Close navigation" onClick={() => setMobile(false)}>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="sidebar-mobile-close"
+            aria-label="Close navigation"
+            onClick={() => closeDrawer(true)}
+          >
             <X size={20} />
           </button>
         </div>
@@ -247,21 +342,29 @@ export function Shell({
           {manage.map(nav)}
         </nav>
         <div className="sidebar-bottom">
+          <div className="mobile-account-card">
+            <Initials name={name} />
+            <div>
+              <strong>{name}</strong>
+              <small>{roleLabel}</small>
+            </div>
+          </div>
           {demo ? (
-            <Link className="side-link" href="/">
+            <Link className="side-link" href="/" onClick={() => closeDrawer(false)}>
               <LogOut size={18} />
               <span>Exit demo</span>
             </Link>
           ) : (
             <form action={signOut}>
               <input type="hidden" name="role" value={role} />
-              <button className="side-link">
+              <button type="submit" className="side-link">
                 <LogOut size={18} />
                 <span>{effectiveRole === "psychologist" ? "Logout" : "Sign out"}</span>
               </button>
             </form>
           )}
           <button
+            type="button"
             className="side-link collapse-button"
             onClick={() => setCollapsed(!collapsed)}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -271,11 +374,18 @@ export function Shell({
           </button>
         </div>
       </aside>
-      <div className="workspace-right">
+      <div className="workspace-right" inert={mobile ? true : undefined}>
         <header className="topbar">
           <div className="topbar-path">
-            <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobile(true)}>
-              <Menu size={23} />
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="icon-button mobile-menu"
+              aria-label="Open navigation"
+              aria-expanded={mobile}
+              onClick={() => setMobile(true)}
+            >
+              <Menu size={22} />
             </button>
             <span>Workspace</span>
             <span className="breadcrumb-divider">/</span>
@@ -322,17 +432,11 @@ export function Shell({
                 <span className="notification-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
               )}
             </Link>
-            <div className="account">
+            <div className="account" title={`${name} (${roleLabel})`}>
               <Initials name={name} />
               <div>
                 <strong>{name}</strong>
-                <small>
-                  {effectiveRole === "admin"
-                    ? "Administrator"
-                    : effectiveRole === "psychologist"
-                      ? "Psychologist"
-                      : "Teaching staff"}
-                </small>
+                <small>{roleLabel}</small>
               </div>
             </div>
           </div>

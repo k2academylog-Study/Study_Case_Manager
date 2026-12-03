@@ -666,10 +666,10 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
                     placeholder="Filter students by name or ID…"
                     value={studentPickerSearch}
                     onChange={e => setStudentPickerSearch(e.target.value)}
-                    style={{ maxWidth: 260, padding: "6px 10px" }}
+                    style={{ width: "100%", maxWidth: 260, padding: "6px 10px" }}
                   />
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 6, maxHeight: 170, overflowY: "auto" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 210px), 1fr))", gap: 6, maxHeight: 170, overflowY: "auto" }}>
                   {matchingPickerStudents.map(st => {
                     const checked = assignedStudentIds.includes(st.id);
                     return (

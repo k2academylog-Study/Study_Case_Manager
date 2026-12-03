@@ -2017,9 +2017,9 @@ export function AttendanceEditor({
             </div>
 
             {/* Attendance Table (EXACT Match to Image 2) */}
-            <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
+            <div className="attendance-roster-box" style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
               {/* Table Header */}
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 2fr) 95px 95px 95px 95px 130px", alignItems: "center", padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontWeight: 700, fontSize: ".88rem" }}>
+              <div className="attendance-roster-head" style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", fontWeight: 700, fontSize: ".88rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <button
                     type="button"
@@ -2091,38 +2091,36 @@ export function AttendanceEditor({
                   return (
                     <div
                       key={student.id}
+                      className="attendance-roster-row"
                       style={{
-                        display: "grid",
-                        gridTemplateColumns: "minmax(200px, 2fr) 95px 95px 95px 95px 130px",
-                        alignItems: "center",
-                        padding: "10px 14px",
                         borderBottom: "1px solid #f1f5f9",
                         background: idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
                         transition: "background 0.15s ease"
                       }}
                     >
                       {/* Student info */}
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div className="attendance-student-cell">
                         <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "#4f46e5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
                           {currentStatus ? <Check size={14} strokeWidth={3} /> : null}
                         </div>
-                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 70 }}>
+                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 64 }}>
                           {String(rollCode)}
                         </span>
-                        <strong style={{ fontSize: ".92rem", color: "#0f172a" }}>
+                        <strong style={{ fontSize: ".92rem", color: "#0f172a", overflowWrap: "anywhere" }}>
                           {String(student.name)}
                         </strong>
                       </div>
 
                       {/* Present Checkbox Button (Green matching Image 2) */}
-                      <div style={{ display: "flex", justifyContent: "center" }}>
+                      <div className="attendance-control-cell">
+                        <span className="attendance-mobile-label">Present</span>
                         <button
                           type="button"
                           onClick={() => setStudentStatus(student.id, "present")}
                           title={"Mark " + student.name + " Present"}
                           style={{
-                            width: 28,
-                            height: 28,
+                            width: 32,
+                            height: 32,
                             borderRadius: 6,
                             border: isPresent ? "2px solid #16a34a" : "2px solid #cbd5e1",
                             background: isPresent ? "#16a34a" : "#fff",
@@ -2139,14 +2137,15 @@ export function AttendanceEditor({
                       </div>
 
                       {/* Absent Checkbox Button (Red matching Image 2) */}
-                      <div style={{ display: "flex", justifyContent: "center" }}>
+                      <div className="attendance-control-cell">
+                        <span className="attendance-mobile-label">Absent</span>
                         <button
                           type="button"
                           onClick={() => setStudentStatus(student.id, "absent")}
                           title={"Mark " + student.name + " Absent"}
                           style={{
-                            width: 28,
-                            height: 28,
+                            width: 32,
+                            height: 32,
                             borderRadius: 6,
                             border: isAbsent ? "2px solid #dc2626" : "2px solid #cbd5e1",
                             background: isAbsent ? "#dc2626" : "#fff",
@@ -2163,14 +2162,15 @@ export function AttendanceEditor({
                       </div>
 
                       {/* Late Checkbox Button (Amber/Orange) */}
-                      <div style={{ display: "flex", justifyContent: "center" }}>
+                      <div className="attendance-control-cell">
+                        <span className="attendance-mobile-label">Late</span>
                         <button
                           type="button"
                           onClick={() => setStudentStatus(student.id, "late")}
                           title={"Mark " + student.name + " Late"}
                           style={{
-                            width: 28,
-                            height: 28,
+                            width: 32,
+                            height: 32,
                             borderRadius: 6,
                             border: isLate ? "2px solid #d97706" : "2px solid #cbd5e1",
                             background: isLate ? "#d97706" : "#fff",
@@ -2187,14 +2187,15 @@ export function AttendanceEditor({
                       </div>
 
                       {/* Attentive Checkbox Button (Royal Blue matching Image 2) */}
-                      <div style={{ display: "flex", justifyContent: "center" }}>
+                      <div className="attendance-control-cell">
+                        <span className="attendance-mobile-label">Attentive</span>
                         <button
                           type="button"
                           onClick={() => toggleAttentive(student.id)}
                           title={"Toggle Attentive for " + student.name}
                           style={{
-                            width: 28,
-                            height: 28,
+                            width: 32,
+                            height: 32,
                             borderRadius: 6,
                             border: isAttentive ? "2px solid #2563eb" : "2px solid #cbd5e1",
                             background: isAttentive ? "#2563eb" : "#fff",
@@ -2211,7 +2212,8 @@ export function AttendanceEditor({
                       </div>
 
                       {/* Assignment Submitted Column (Disabled if no assignment, marks Late if past due) */}
-                      <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+                      <div className="attendance-control-cell attendance-assignment-cell">
+                        <span className="attendance-mobile-label">Work</span>
                         {!selectedAssignmentId ? (
                           <button
                             type="button"
@@ -3035,7 +3037,7 @@ export function ClassSessionAssignmentEditor({
       </div>
 
       {/* Dates: Assigned Date & Submission Date */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155", display: "inline-flex", alignItems: "center", gap: 5 }}>
             <Calendar size={14} style={{ color: "#64748b" }} /> Assigned Date:
@@ -3200,7 +3202,7 @@ export function ClassSessionAssignmentEditor({
       </div>
 
       {/* Instructions & Max Marks */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 14 }}>
+      <div className="assignment-meta-grid">
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label style={{ fontSize: ".86rem", fontWeight: 700, color: "#334155" }}>
             Instructions / Guidelines (optional):
@@ -3929,7 +3931,7 @@ export function SessionsPage({
               </div>
 
               {/* KPI Summary Cards */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
                   <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Sessions Recorded</span>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
@@ -4440,7 +4442,7 @@ export function SessionsPage({
           </div>
 
           {/* KPI Summary Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
             <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
               <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Class Assignments</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>

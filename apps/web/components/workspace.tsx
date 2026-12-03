@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Server } from "lucide-react";
-import { MotionConfig, motion } from "framer-motion";
+import { MotionConfig } from "framer-motion";
+import { AnimatedToast, PageTransition, SkeletonLoader } from "./motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
 import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
@@ -39,7 +40,7 @@ import { Empty, Notice, PageHeading } from "./ui";
 
 const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.CalendarPage), {
   ssr: false,
-  loading: () => <div className="skeleton" aria-label="Loading calendar" />,
+  loading: () => <SkeletonLoader variant="calendar" label="Loading academic calendar" />,
 });
 
 type Query = { create?: string; student?: string; staff?: string; report?: string; recipient?: string; assessment?: string };
@@ -643,13 +644,19 @@ export function Workspace({
   return (
     <Shell role={role} actorRole={effectiveRole} route={route} demo={demo} institution={institution} logoUrl={logoUrl} unreadNotifications={unreadNotifications} name={name}>
       <MotionConfig reducedMotion="user">
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.17 }}>
+        <PageTransition routeKey={route}>
           {list(data, "dataset_limits").length > 0 && (
             <div style={{ marginBottom: 14 }}>
               <Notice>This preview shows the most recent records within the workspace limit. Use a narrower reporting period for a complete PDF export.</Notice>
             </div>
           )}
-          {feedback && <Notice>{feedback}</Notice>}
+          {feedback && (
+            <div style={{ marginBottom: 14 }}>
+              <AnimatedToast type="normal" onDismiss={() => setFeedback("")}>
+                {feedback}
+              </AnimatedToast>
+            </div>
+          )}
           {pageTabs}
           {page}
           {workTopics && <WorkTopics data={data} kind={workTopics.kind} entry={workTopics.entry} run={run} close={() => setWorkTopics(null)} />}
@@ -661,7 +668,7 @@ export function Workspace({
             ) : (
               <WorkRoster kind={roster.kind} parent={roster.row} data={data} demo={demo} run={run} close={() => setRoster(null)} />
             ))}
-        </motion.div>
+        </PageTransition>
       </MotionConfig>
     </Shell>
   );
