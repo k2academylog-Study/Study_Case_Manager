@@ -11,6 +11,7 @@ function databaseError(error: DbError) {
   console.error("[api/academic databaseError]:", error);
   if (error.code === "P0001") return fail(error.message ?? "The change failed validation.");
   if (error.code === "23505") return fail("A matching record already exists.", 409);
+  if (error.code === "23502") return fail("A required database field is missing. Apply the latest database migration if optional fields were updated.", 400);
   if (error.code === "23514") return fail("A value failed the academic validation rules.");
   if (error.code === "42501" || error.code === "23503") return fail("The selected record is unavailable.", 403);
   return fail(error.message || "The database could not save this change.", 500);

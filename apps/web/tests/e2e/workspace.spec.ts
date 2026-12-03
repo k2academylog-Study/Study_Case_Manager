@@ -155,6 +155,17 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await dialog.getByRole("button",{name:"Save record"}).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText("Calendar updated.")).toBeVisible();
+
+  // Scheduling a class WITHOUT selecting a teaching assignment succeeds (optional field)
+  await page.getByRole("button",{name:"Schedule class"}).click();
+  await dialog.getByLabel("Session title").fill("General study session");
+  await dialog.getByLabel("Teaching assignment").selectOption("");
+  await dialog.getByRole("button",{name:"Evening Slot (6:00 PM – 9:00 PM)"}).click();
+  await dialog.getByLabel(/Starts/).fill("2030-02-05T18:00");
+  await dialog.getByLabel(/Ends/).fill("2030-02-05T21:00");
+  await dialog.getByRole("button",{name:"Save record"}).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByText("Calendar updated.")).toBeVisible();
 });
 
 test("the staff portal keeps retired marks and assessment pages inaccessible", async ({ page }) => {

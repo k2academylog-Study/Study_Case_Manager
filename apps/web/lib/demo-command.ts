@@ -78,18 +78,19 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
         const slotError=validateFixedTimetableSlot(parsed.starts_at,parsed.ends_at,timezone);
         if(slotError)throw new Error(slotError);
       }
-      const teaching=list(next,"staff_assignments").find(a=>a.id===parsed.staff_assignment_id);
+      const teaching=parsed.staff_assignment_id?list(next,"staff_assignments").find(a=>a.id===parsed.staff_assignment_id):undefined;
       const overlaps=(row:Item,s:number,e:number)=>+new Date(String(row.starts_at))<e&&+new Date(String(row.ends_at))>s;
       for(let i=0;i<weeks;i++){
         const offset=i*604800000,s=+start+offset,e=+end+offset;
         if(module==="timetable"&&parsed.status!=="cancelled"){
-          const conflict=rows("timetable_entries").some(row=>{
+          const conflict=teaching?rows("timetable_entries").some(row=>{
+            if(row.id===id||row.status==="cancelled"||!row.staff_assignment_id)return false;
             const a=list(next,"staff_assignments").find(item=>item.id===row.staff_assignment_id);
-            return row.id!==id&&row.status!=="cancelled"&&overlaps(row,s,e)&&(a?.staff_id===teaching?.staff_id||a?.batch_id===teaching?.batch_id);
-          });
-          if(conflict||rows("calendar_events").some(row=>row.event_type==="holiday"&&(!row.batch_id||row.batch_id===teaching?.batch_id)&&overlaps(row,s,e)))throw new Error("The class conflicts with an existing class or holiday.");
+            return Boolean(a)&&overlaps(row,s,e)&&(a!.staff_id===teaching.staff_id||a!.batch_id===teaching.batch_id);
+          }):false;
+          if(conflict||rows("calendar_events").some(row=>row.event_type==="holiday"&&(!row.batch_id||(teaching&&row.batch_id===teaching.batch_id))&&overlaps(row,s,e)))throw new Error("The class conflicts with an existing class or holiday.");
         }
-        upsert(table,{...stamp(),...parsed,id:i?crypto.randomUUID():id,starts_at:new Date(s).toISOString(),ends_at:new Date(e).toISOString()});
+        upsert(table,{...stamp(),...parsed,staff_assignment_id:parsed.staff_assignment_id??null,id:i?crypto.randomUUID():id,starts_at:new Date(s).toISOString(),ends_at:new Date(e).toISOString()});
       }
       return;
     }

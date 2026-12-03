@@ -286,7 +286,8 @@ export function CalendarPage({
                                   >
                                     <strong>{String(item.title)}</strong>
                                     <small>
-                                      {sParts?.timeStr ?? ""}–{eParts?.timeStr ?? ""} · {rowName(data, "staff_assignments", item.staff_assignment_id)}
+                                      {sParts?.timeStr ?? ""}–{eParts?.timeStr ?? ""}
+                                      {item.staff_assignment_id ? ` · ${rowName(data, "staff_assignments", item.staff_assignment_id)}` : " · General / Unassigned"}
                                     </small>
                                   </button>
                                 );
@@ -405,7 +406,13 @@ export function CalendarPage({
           return (
             <Modal title={String(entry.title)} close={() => setSelection(null)}>
               <div className="record-form">
-                <p>{entry.staff_assignment_id ? rowName(data, "staff_assignments", entry.staff_assignment_id) : String(entry.event_type ?? "Academic event")}</p>
+                <p>
+                  {entry.staff_assignment_id
+                    ? rowName(data, "staff_assignments", entry.staff_assignment_id)
+                    : entry.event_type
+                      ? String(entry.event_type)
+                      : "General / Unassigned class"}
+                </p>
                 <p>{String(entry.starts_at ?? entry.assessment_on ?? entry.due_on ?? "")}</p>
                 {entry.status != null && <Status value={entry.status} />}
                 <div className="form-actions">

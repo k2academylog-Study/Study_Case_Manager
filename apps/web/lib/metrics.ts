@@ -101,9 +101,10 @@ export function scope(data:Data, filters:Filters) {
   const assignments = list(data,"staff_assignments").filter(r=>batchIds.has(String(r.batch_id)) && (!filters.subjectId || r.subject_id===filters.subjectId) && (!filters.staffId || r.staff_id===filters.staffId));
   const ids = new Set(assignments.map(r=>r.id));
   const hasTeachingFilter=Boolean(filters.subjectId || filters.staffId);
+  const hasScopeFilter=Boolean(filters.classId || filters.batchId || filters.subjectId || filters.staffId);
   const assignedBatchIds = new Set(assignments.map(r=>r.batch_id));
   const students = list(data,"students").filter(r=>batchIds.has(String(r.batch_id)) && (!hasTeachingFilter || assignedBatchIds.has(r.batch_id)));
-  const scheduled = list(data,"timetable_entries").filter(r=>ids.has(String(r.staff_assignment_id)) && inRange(r.starts_at,filters.from,filters.to));
+  const scheduled = list(data,"timetable_entries").filter(r=>(!r.staff_assignment_id ? !hasScopeFilter : ids.has(String(r.staff_assignment_id))) && inRange(r.starts_at,filters.from,filters.to));
   const sessions = list(data,"class_sessions").filter(r=>r.status==="completed" && ids.has(String(r.staff_assignment_id)) && inRange(r.date,filters.from,filters.to));
   const sessionIds = new Set(sessions.map(r=>r.id));
   const records = list(data,"attendance_records").filter(r=>sessionIds.has(String(r.session_id)));

@@ -282,4 +282,42 @@ describe("workspace integrity",()=>{
     expect(validateFixedTimetableSlot("2030-02-04T10:00:00+05:30","2030-02-04T10:45:00+05:30","Asia/Kolkata")).toContain("fixed slots");
     expect(validateFixedTimetableSlot("2030-02-03T06:00:00+05:30","2030-02-03T08:00:00+05:30","Asia/Kolkata")).toContain("Monday to Saturday");
   });
+  it("allows scheduling timetable entries without a teaching assignment",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const initial=demoData("2026-11-30");
+    const firstId=crypto.randomUUID();
+    const secondId=crypto.randomUUID();
+
+    const afterOne=applyDemo(initial,{
+      operation:"save",
+      module:"timetable",
+      id:firstId,
+      create:true,
+      values:{
+        title:"Open study hour",
+        staff_assignment_id:null,
+        starts_at:"2030-02-04T06:00:00+05:30",
+        ends_at:"2030-02-04T08:00:00+05:30",
+        status:"scheduled",
+      },
+    },"Admin");
+
+    const afterTwo=applyDemo(afterOne,{
+      operation:"save",
+      module:"timetable",
+      id:secondId,
+      create:true,
+      values:{
+        title:"General revision batch",
+        staff_assignment_id:null,
+        starts_at:"2030-02-04T06:00:00+05:30",
+        ends_at:"2030-02-04T08:00:00+05:30",
+        status:"scheduled",
+      },
+    },"Admin");
+
+    expect(afterTwo.timetable_entries.some(t=>t.id===firstId&&t.staff_assignment_id===null)).toBe(true);
+    expect(afterTwo.timetable_entries.some(t=>t.id===secondId&&t.staff_assignment_id===null)).toBe(true);
+    expect(scope(afterTwo,{}).scheduled.some(t=>t.id===firstId)).toBe(true);
+  });
 });
