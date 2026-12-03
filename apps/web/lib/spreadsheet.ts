@@ -46,3 +46,17 @@ export function downloadCsv(title:string, columns:string[], rows:unknown[][]){
   const url=URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=url;a.download=title+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+export function parseChapterImportRows(rows:Record<string,string>[], startingPosition=1){
+  if(!rows.length)throw new Error("No chapter rows found in the file.");
+  if(rows.length>300)throw new Error("Import between 1 and 300 chapters at a time.");
+  return rows.map((row,index)=>{
+    const rawName=row.name??row["chapter name"]??row.chapter_name??row.chapter??row.title??"";
+    const name=String(rawName).trim();
+    if(!name)throw new Error(`Row ${index+2}: Chapter name is required.`);
+    const rawPos=row.position??row.order??row["chapter position"]??row.chapter_position??row.number??row.no??row["#"]??"";
+    const posText=String(rawPos).trim();
+    const position=posText?Number(posText):startingPosition+index;
+    if(!Number.isInteger(position)||position<1)throw new Error(`Row ${index+2}: Chapter position must be a whole number starting from 1.`);
+    return {name,position};
+  });
+}

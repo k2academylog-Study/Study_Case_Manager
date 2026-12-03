@@ -227,4 +227,23 @@ describe("workspace integrity",()=>{
       queryPortal:"staff",
     })).toBe("staff");
   });
+  it("parses and validates chapter rows for CSV/Excel import",async()=>{
+    const {parseChapterImportRows}=await import("../../lib/spreadsheet");
+    const {parseCommand}=await import("../../lib/command");
+    const parsed=parseChapterImportRows([
+      {name:"Linear Equations",position:""},
+      {"chapter name":"Quadratic Formula",order:"4"},
+    ],2);
+    expect(parsed).toEqual([
+      {name:"Linear Equations",position:2},
+      {name:"Quadratic Formula",position:4},
+    ]);
+    expect(()=>parseChapterImportRows([{name:""}])).toThrow("Chapter name is required");
+    expect(()=>parseChapterImportRows([{name:"Intro",position:"0"}])).toThrow("starting from 1");
+    expect(parseCommand({
+      operation:"import",
+      module:"chapters",
+      rows:[{name:"Linear Equations",syllabus_id:"00000000-0000-4000-8000-000000000111",position:1}],
+    }).success).toBe(true);
+  });
 });

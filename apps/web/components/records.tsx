@@ -567,7 +567,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const states=statusColumn?[...new Set(allItems.map(row=>String(row[statusColumn]??"")).filter(Boolean))].sort():[];
   const items=allItems.filter(row=>(!batch||row.batch_id===batch)&&(!state||row[statusColumn??""]===state));
   const profile=["students","staff"].includes(module);
-  const importable=["students","staff","topics","subtopics"].includes(module);
+  const importable=["students","staff","chapters","topics","subtopics"].includes(module);
   async function importRows(file?:File){
     if(!file)return;
     setBusy(true);setNotice({});

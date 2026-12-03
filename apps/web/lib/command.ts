@@ -25,7 +25,7 @@ export const staffMessage = z.object({
 const schema=z.discriminatedUnion("operation",[
   z.object({ operation: z.literal("send-staff-message"), message: staffMessage }),
   z.object({operation:z.literal("save"),module:z.string().max(60),id,values:z.record(z.string(),z.unknown()),create:z.boolean(),weeks:z.number().int().min(1).max(52).optional()}),
-  z.object({operation:z.literal("import"),module:z.enum(["students","staff","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1).max(300)}),
+  z.object({operation:z.literal("import"),module:z.enum(["students","staff","chapters","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1).max(300)}),
   z.object({
     operation:z.literal("session"),
     session:z.object({

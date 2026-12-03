@@ -2,24 +2,27 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { 
-  BookOpen, 
-  ChevronDown, 
-  ChevronRight, 
-  Clock, 
-  Edit2, 
-  FolderPlus, 
-  GraduationCap, 
-  Layers, 
-  Plus, 
-  PlusCircle, 
-  Trash2, 
-  UserRound, 
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Download,
+  Edit2,
+  FolderPlus,
+  GraduationCap,
+  Layers,
+  Plus,
+  PlusCircle,
+  Trash2,
+  Upload,
+  UserRound,
   UsersRound,
   Sparkles,
   FileText
 } from "lucide-react";
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
+import { downloadCsv, parseChapterImportRows, readSpreadsheet } from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
 import { Modal, type RunCommand } from "./records";
 
@@ -93,11 +96,16 @@ export function SubjectsSyllabus({
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
 
   // Modals state
-  const [modalType, setModalType] = useState<"chapter" | "topic" | "subtopic" | "subject" | "delete" | null>(null);
+  const [modalType, setModalType] = useState<"chapter" | "import-chapters" | "topic" | "subtopic" | "subject" | "delete" | null>(null);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [parentContext, setParentContext] = useState<{ chapterId?: string; topicId?: string; subjectId?: string }>({});
   const [notice, setNotice] = useState<{ error?: string; success?: string }>({});
   const [busy, setBusy] = useState(false);
+
+  // Import modal states
+  const [importRows, setImportRows] = useState<{ name: string; position: number }[]>([]);
+  const [importFileName, setImportFileName] = useState("");
+  const [importError, setImportError] = useState("");
 
   // Form states for modals
   const [formName, setFormName] = useState("");
@@ -111,6 +119,58 @@ export function SubjectsSyllabus({
     setEditingItem(null);
     setFormName("");
     setFormPosition(currentChapters.length + 1);
+  }
+
+  function openImportChapters() {
+    setModalType("import-chapters");
+    setImportRows([]);
+    setImportFileName("");
+    setImportError("");
+  }
+
+  async function handleChapterSpreadsheet(file?: File) {
+    if (!file) return;
+    setImportError("");
+    try {
+      const sheet = await readSpreadsheet(file);
+      const nextPosition = currentChapters.reduce((max, row) => Math.max(max, Number(row.position ?? 0)), 0) + 1;
+      const parsed = parseChapterImportRows(sheet, nextPosition);
+      setImportRows(parsed);
+      setImportFileName(file.name);
+    } catch (err) {
+      setImportRows([]);
+      setImportFileName(file.name);
+      setImportError((err as Error).message);
+    }
+  }
+
+  async function handleImportChapters() {
+    if (!importRows.length || busy) return;
+    setBusy(true);
+    setImportError("");
+    setNotice({});
+    try {
+      const syllabusId = await ensureCurriculum();
+      await run({
+        operation: "import",
+        module: "chapters",
+        rows: importRows.map(row => ({
+          name: row.name,
+          syllabus_id: syllabusId,
+          position: row.position
+        }))
+      });
+      setModalType(null);
+      setNotice({
+        success: `Imported ${importRows.length} ${importRows.length === 1 ? "chapter" : "chapters"} into ${String(currentSubject?.name ?? "subject")}.`
+      });
+      setImportRows([]);
+      setImportFileName("");
+    } catch (err) {
+      setImportError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function openEditChapter(chap: Item) {
@@ -552,9 +612,14 @@ export function SubjectsSyllabus({
                 </div>
                 <div className="syllabus-head-actions">
                   {admin && (
-                    <button className="button button-primary" onClick={openAddChapter}>
-                      <Plus size={16} /> Add chapter
-                    </button>
+                    <div className="row-field">
+                      <button type="button" className="button button-secondary" onClick={openImportChapters}>
+                        <Upload size={16} /> Import CSV / Excel
+                      </button>
+                      <button type="button" className="button button-primary" onClick={openAddChapter}>
+                        <Plus size={16} /> Add chapter
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -565,11 +630,16 @@ export function SubjectsSyllabus({
                   <div className="empty-chapter-state">
                     <FolderPlus size={36} className="empty-state-icon" />
                     <h3>No chapters defined yet</h3>
-                    <p>Start organizing the syllabus for {String(currentSubject.name)} by creating Chapter 1.</p>
+                    <p>Start organizing the syllabus for {String(currentSubject.name)} by creating Chapter 1 or importing a spreadsheet.</p>
                     {admin && (
-                      <button className="button button-primary" onClick={openAddChapter}>
-                        <Plus size={16} /> Create Chapter 1
-                      </button>
+                      <div className="row-field" style={{ justifyContent: "center" }}>
+                        <button type="button" className="button button-secondary" onClick={openImportChapters}>
+                          <Upload size={16} /> Import CSV / Excel
+                        </button>
+                        <button type="button" className="button button-primary" onClick={openAddChapter}>
+                          <Plus size={16} /> Create Chapter 1
+                        </button>
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -760,6 +830,86 @@ export function SubjectsSyllabus({
       </div>
 
       {/* ===================== MODALS ===================== */}
+
+      {/* Import Chapters Modal */}
+      {modalType === "import-chapters" && (
+        <Modal
+          title={`Import chapters · ${String(currentSubject?.name ?? "Subject")}`}
+          close={() => setModalType(null)}
+        >
+          <div className="record-form">
+            <Notice>
+              Upload a CSV or Excel (<code>.xlsx</code>) file with a <strong>name</strong> column (and optional <strong>position</strong> column). Up to 300 chapters per upload.
+            </Notice>
+            <div className="row-field">
+              <button
+                type="button"
+                className="button button-ghost"
+                onClick={() =>
+                  downloadCsv(
+                    `${String(currentSubject?.name ?? "subject").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-chapters-template`,
+                    ["name", "position"],
+                    [
+                      ["Chapter 1: Foundations", 1],
+                      ["Chapter 2: Core Concepts", 2]
+                    ]
+                  )
+                }
+              >
+                <Download size={15} /> Download CSV template
+              </button>
+              <label className="button button-secondary upload-label">
+                <Upload size={15} /> {importFileName ? "Choose another file" : "Select CSV / Excel file"}
+                <input
+                  type="file"
+                  accept=".csv,.xlsx"
+                  aria-label="Import chapters spreadsheet"
+                  disabled={busy}
+                  onChange={e => {
+                    void handleChapterSpreadsheet(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            {importFileName && <small style={{ color: "var(--muted)" }}>Selected file: {importFileName}</small>}
+            {importError && <Notice type="error">{importError}</Notice>}
+            {importRows.length > 0 && (
+              <div className="table-scroll" style={{ maxHeight: 240 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Order</th>
+                      <th>Chapter name</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importRows.map((row, idx) => (
+                      <tr key={idx}>
+                        <td>Chapter {row.position}</td>
+                        <td>{row.name}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="form-actions">
+              <button className="button button-secondary" type="button" onClick={() => setModalType(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button
+                className="button button-primary"
+                type="button"
+                disabled={busy || importRows.length === 0}
+                onClick={() => void handleImportChapters()}
+              >
+                {busy ? "Importing…" : `Import ${importRows.length || ""} ${importRows.length === 1 ? "chapter" : "chapters"}`}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Chapter Modal */}
       {modalType === "chapter" && (
