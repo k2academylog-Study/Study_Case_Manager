@@ -7,7 +7,7 @@ import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Tr
 import { defaultSubjects, fieldsFor, heading, label, list, modules, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
-import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, validateFixedTimetableSlot } from "@/lib/timetable-slots";
+import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
@@ -144,8 +144,13 @@ function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?
       return [field.key, generateAdmissionNumber(data)];
     }
     if(field.key==="class_id" && data){
-      const batchClass = entry?.class_id ?? (entry?.batch_id ? list(data,"batches").find(b=>b.id===entry.batch_id)?.class_id : null);
+      const batchIdFromAssignment = module==="timetable" && entry?.staff_assignment_id
+        ? list(data,"staff_assignments").find(a=>a.id===entry.staff_assignment_id)?.batch_id
+        : null;
+      const targetBatchId = entry?.batch_id ?? batchIdFromAssignment;
+      const batchClass = entry?.class_id ?? (targetBatchId ? list(data,"batches").find(b=>b.id===targetBatchId)?.class_id : null);
       if(batchClass) return [field.key, batchClass];
+      if(module==="timetable") return [field.key, value ?? null];
       return [field.key, value ?? list(data,"classes")[0]?.id ?? null];
     }
     if(field.key==="stream"){
@@ -266,7 +271,16 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
   function choices(field:Field){
     let rows=list(data,field.source??"");
     const assignmentId=watch("staff_assignment_id");
-    if(field.source==="staff_assignments")rows=rows.filter(row=>row.active!==false||row.id===entry?.staff_assignment_id);
+    if(field.source==="staff_assignments"){
+      rows=rows.filter(row=>row.active!==false||row.id===entry?.staff_assignment_id);
+      if(module==="timetable"){
+        const classId=watch("class_id");
+        if(typeof classId==="string"&&classId){
+          const classBatchIds=new Set(list(data,"batches").filter(b=>b.class_id===classId).map(b=>b.id));
+          rows=rows.filter(row=>classBatchIds.has(String(row.batch_id))||row.id===entry?.staff_assignment_id);
+        }
+      }
+    }
     if(field.source==="batches"&&module==="students"){
       const classId=watch("class_id");
       if(classId)rows=rows.filter(row=>row.class_id===classId);
@@ -448,12 +462,34 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
       if(field.kind==="datetime"&&typeof value==="string"&&!value.endsWith("Z"))return localTime(value,timezone);
       return value;
     }});
+    const isTimetableClass = module==="timetable" && field.key==="class_id";
+    const classChoices = isTimetableClass ? timetableClassOptions(list(data,"classes")) : [];
+    const defaultSelectVal = field.key==="class_id" && defaults?.class_id != null
+      ? String(defaults.class_id)
+      : String(entry?.[field.key]??(field.source==="academic_years"?(list(data,"academic_years").find(r=>String(r.starts_on)<=dateKey(new Date(),timezone)&&String(r.ends_on)>=dateKey(new Date(),timezone))?.id??list(data,"academic_years")[0]?.id):undefined)??(field.options?.includes(defaultChoice[field.key])?defaultChoice[field.key]:field.options?.[0])??"");
     return <label key={field.key} className={field.kind==="checkbox"?"checkbox-field":""}>{field.kind==="checkbox"&&<input type="checkbox" {...props}/>}<span>{field.label}{field.required&&<span aria-hidden="true"> *</span>}{field.kind==="datetime"&&<small> ({timezone})</small>}</span>
-      {field.source&&list(data,field.source).length>=20&&<input aria-label={"Filter "+field.label.toLowerCase()+" options"} placeholder={"Search "+field.label.toLowerCase()+"?"} value={optionFilters[field.key]??""} onChange={e=>setOptionFilters(previous=>({...previous,[field.key]:e.target.value}))}/>}
-      {field.kind==="checkbox"?null:field.options||field.source?<select {...props} defaultValue={String(entry?.[field.key]??(field.source==="academic_years"?(list(data,"academic_years").find(r=>String(r.starts_on)<=dateKey(new Date(),timezone)&&String(r.ends_on)>=dateKey(new Date(),timezone))?.id??list(data,"academic_years")[0]?.id):undefined)??(field.options?.includes(defaultChoice[field.key])?defaultChoice[field.key]:field.options?.[0])??"")} onChange={event=>{
+      {field.source&&!isTimetableClass&&list(data,field.source).length>=20&&<input aria-label={"Filter "+field.label.toLowerCase()+" options"} placeholder={"Search "+field.label.toLowerCase()+"?"} value={optionFilters[field.key]??""} onChange={e=>setOptionFilters(previous=>({...previous,[field.key]:e.target.value}))}/>}
+      {field.kind==="checkbox"?null:field.options||field.source?<select {...props} defaultValue={defaultSelectVal} onChange={event=>{
         props.onChange(event);
         if(field.key==="staff_assignment_id"&&module==="syllabus"){setValue("topic_id",null);setValue("subtopic_id",null);}
         if(field.key==="topic_id"&&module==="syllabus")setValue("subtopic_id",null);
+        if(field.key==="class_id"&&module==="timetable"){
+          const nextClassId=event.target.value;
+          const currentAsgn=watch("staff_assignment_id");
+          if(currentAsgn){
+            const asgn=list(data,"staff_assignments").find(a=>a.id===currentAsgn);
+            const asgnBatch=list(data,"batches").find(b=>b.id===asgn?.batch_id);
+            if(!nextClassId || (asgnBatch&&asgnBatch.class_id!==nextClassId))setValue("staff_assignment_id",null);
+          }
+        }
+        if(field.key==="staff_assignment_id"&&module==="timetable"){
+          const nextAsgnId=event.target.value;
+          if(nextAsgnId && !watch("class_id")){
+            const asgn=list(data,"staff_assignments").find(a=>a.id===nextAsgnId);
+            const asgnBatch=list(data,"batches").find(b=>b.id===asgn?.batch_id);
+            if(asgnBatch?.class_id)setValue("class_id",asgnBatch.class_id);
+          }
+        }
         if(field.key==="class_id"&&module==="students"){
           setValue("batch_id",null);
           const targetClass=list(data,"classes").find(c=>c.id===event.target.value);
@@ -464,10 +500,13 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             setValue("stream","");
           }
         }
-      }}><option value="">{field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}{field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}</select>:
+      }}><option value="">{isTimetableClass?"All classes / General":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
+        {field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}
+        {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
+      </>}</select>:
       field.kind==="textarea"?<textarea {...props}/>:<input type={field.kind==="datetime"?"datetime-local":field.kind==="phone"?"tel":field.kind??"text"} {...props} min={field.min} step="any"/>}
       {field.key==="admission_number"&&!entry&&<small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>✨ Auto-generated admission number</small>}
-      {field.source&&choices(field).length===0&&<small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. <Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
+      {!isTimetableClass&&field.source&&choices(field).length===0&&<small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
     </label>;
   })}
@@ -481,7 +520,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
     return <div className="timetable-slot-picker" style={{gridColumn:"1 / -1"}}>
       <div className="timetable-slot-picker-head">
         <strong>Fixed Schedule Slots (Monday – Saturday)</strong>
-        <small>Select a fixed coaching window or adjust times within 6:00–8:00 AM or 6:00–9:00 PM.</small>
+        <small>Select a fixed coaching window: Morning (6:00–8:00 AM), Evening 1 (6:00–8:00 PM), or Evening 2 (7:00–9:00 PM).</small>
       </div>
       <div className="timetable-slot-buttons">
         {TIMETABLE_FIXED_SLOTS.map(slot=>{

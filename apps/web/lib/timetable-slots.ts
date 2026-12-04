@@ -1,4 +1,4 @@
-export type FixedTimetableSlotKey = "morning" | "evening";
+export type FixedTimetableSlotKey = "morning" | "evening_1" | "evening_2";
 
 export type FixedTimetableSlot = {
   key: FixedTimetableSlotKey;
@@ -21,15 +21,26 @@ export const TIMETABLE_FIXED_SLOTS: readonly FixedTimetableSlot[] = [
     endMinutes: 8 * 60,
   },
   {
-    key: "evening",
-    label: "Evening Slot (6:00 PM – 9:00 PM)",
-    shortLabel: "Evening · 6:00–9:00 PM",
+    key: "evening_1",
+    label: "Evening Slot 1 (6:00 PM – 8:00 PM)",
+    shortLabel: "Evening · 6:00–8:00 PM",
     startTime: "18:00",
-    endTime: "21:00",
+    endTime: "20:00",
     startMinutes: 18 * 60,
+    endMinutes: 20 * 60,
+  },
+  {
+    key: "evening_2",
+    label: "Evening Slot 2 (7:00 PM – 9:00 PM)",
+    shortLabel: "Evening · 7:00–9:00 PM",
+    startTime: "19:00",
+    endTime: "21:00",
+    startMinutes: 19 * 60,
     endMinutes: 21 * 60,
   },
 ] as const;
+
+export const TIMETABLE_STANDARD_CLASS_NUMBERS = [6, 7, 8, 9, 10, 11, 12] as const;
 
 export const TIMETABLE_WORKING_DAYS = [
   { isoDay: 1, name: "Monday", short: "Mon" },
@@ -65,20 +76,23 @@ export function wallParts(value: unknown, timezone: string) {
   return { dateStr, timeStr, hour, minute, minutes, isoDay };
 }
 
-/** Identify which fixed slot a session falls inside based on its start hour in local timezone. */
-export function slotForWallMinutes(minutes: number): FixedTimetableSlotKey | null {
-  if (minutes >= 6 * 60 && minutes < 12 * 60) {
-    return minutes <= 8 * 60 ? "morning" : null;
+/** Identify which fixed slot a session falls inside based on its local start/end minutes. */
+export function slotForWallMinutes(minutes: number, endMinutes?: number): FixedTimetableSlotKey | null {
+  if (minutes >= 6 * 60 && minutes <= 8 * 60 && (endMinutes == null || endMinutes <= 8 * 60)) {
+    return "morning";
   }
-  if (minutes >= 18 * 60 && minutes <= 21 * 60) {
-    return "evening";
+  if (minutes >= 19 * 60 && minutes <= 21 * 60 && (endMinutes == null || endMinutes <= 21 * 60)) {
+    return "evening_2";
+  }
+  if (minutes >= 18 * 60 && minutes < 19 * 60 && (endMinutes == null || endMinutes <= 21 * 60)) {
+    return "evening_1";
   }
   return null;
 }
 
 /**
  * Validate that a timetable session falls on Monday–Saturday and strictly within
- * either Morning (6:00 AM – 8:00 AM) or Evening (6:00 PM – 9:00 PM).
+ * Morning (6:00 AM – 8:00 AM), Evening Slot 1 (6:00 PM – 8:00 PM), or Evening Slot 2 (7:00 PM – 9:00 PM).
  * Returns an error message string, or null if valid.
  */
 export function validateFixedTimetableSlot(
@@ -96,11 +110,61 @@ export function validateFixedTimetableSlot(
     return "Timetable classes can only be scheduled Monday to Saturday (no Sunday classes).";
   }
   const inMorning = s.minutes >= 6 * 60 && e.minutes <= 8 * 60;
-  const inEvening = s.minutes >= 18 * 60 && e.minutes <= 21 * 60;
-  if (!inMorning && !inEvening) {
-    return "Timetable classes must be within Monday–Saturday fixed slots: Morning (6:00 AM – 8:00 AM) or Evening (6:00 PM – 9:00 PM).";
+  const inEveningOne = s.minutes >= 18 * 60 && e.minutes <= 20 * 60;
+  const inEveningTwo = s.minutes >= 19 * 60 && e.minutes <= 21 * 60;
+  if (!inMorning && !inEveningOne && !inEveningTwo) {
+    return "Timetable classes must be within Monday–Saturday fixed slots: Morning (6:00 AM – 8:00 AM), Evening (6:00 PM – 8:00 PM), or Evening (7:00 PM – 9:00 PM).";
   }
   return null;
+}
+
+export type TimetableClassOption = {
+  value: string;
+  label: string;
+  existingId: string | null;
+  gradeNumber: number | null;
+};
+
+/** Build ordered class options covering Class 6–12 (creating virtual tokens for missing grades) plus extra classes. */
+export function timetableClassOptions(classes: readonly { id: string; name?: unknown }[]): TimetableClassOption[] {
+  const usedIds = new Set<string>();
+  const options: TimetableClassOption[] = [];
+
+  for (const grade of TIMETABLE_STANDARD_CLASS_NUMBERS) {
+    const pattern = new RegExp(`(^|\\D)${grade}(\\D|$)`);
+    const match = classes.find(row => pattern.test(String(row.name ?? "")));
+    if (match) {
+      usedIds.add(match.id);
+      options.push({
+        value: match.id,
+        label: String(match.name ?? `Class ${grade}`),
+        existingId: match.id,
+        gradeNumber: grade,
+      });
+    } else {
+      options.push({
+        value: `class:Class ${grade}`,
+        label: `Class ${grade}`,
+        existingId: null,
+        gradeNumber: grade,
+      });
+    }
+  }
+
+  const extras = classes
+    .filter(row => !usedIds.has(row.id))
+    .slice()
+    .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { numeric: true }));
+  for (const row of extras) {
+    options.push({
+      value: row.id,
+      label: String(row.name ?? row.id),
+      existingId: row.id,
+      gradeNumber: null,
+    });
+  }
+
+  return options;
 }
 
 /** Return the Monday (YYYY-MM-DD) of the week containing `dateStr` (shifting Sunday forward to Monday). */

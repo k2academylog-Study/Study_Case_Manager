@@ -49,15 +49,16 @@ export function demoData(today = dateKey()): Data {
   const todayObj = new Date(today + "T12:00:00Z");
   const scheduleDay = todayObj.getUTCDay() === 0 ? relativeDate(today, 1) : today;
   const slotTimes = [
-    ["06:00", "07:00"],
-    ["07:00", "08:00"],
-    ["18:00", "19:00"],
-    ["19:00", "20:00"],
-    ["20:00", "21:00"],
+    ["06:00", "08:00"],
+    ["18:00", "20:00"],
+    ["19:00", "21:00"],
+    ["06:00", "08:00"],
+    ["18:00", "20:00"],
   ];
   const timetable_entries = staff_assignments.slice(0, 5).map((a, i) => ({
     id: id(800 + i),
     title: subjects[i].name,
+    class_id: batches[i].class_id,
     staff_assignment_id: a.id,
     starts_at: scheduleDay + "T" + slotTimes[i][0] + ":00+05:30",
     ends_at: scheduleDay + "T" + slotTimes[i][1] + ":00+05:30",

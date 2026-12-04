@@ -269,22 +269,40 @@ describe("workspace integrity",()=>{
     expect(afterBatch.class_sessions.some(s=>s.staff_assignment_id===secondId||s.staff_assignment_id===thirdId)).toBe(false);
     expect(afterBatch.assessments.some(a=>a.staff_assignment_id===secondId||a.staff_assignment_id===thirdId)).toBe(false);
   });
-  it("enforces Monday-Saturday fixed morning (6-8 AM) and evening (6-9 PM) timetable slots",async()=>{
-    const {TIMETABLE_WORKING_DAYS,TIMETABLE_FIXED_SLOTS,validateFixedTimetableSlot}=await import("../../lib/timetable-slots");
+  it("enforces Monday-Saturday fixed morning (6-8 AM) and evening (6-8 PM, 7-9 PM) timetable slots",async()=>{
+    const {TIMETABLE_WORKING_DAYS,TIMETABLE_FIXED_SLOTS,slotForWallMinutes,timetableClassOptions,validateFixedTimetableSlot}=await import("../../lib/timetable-slots");
     expect(TIMETABLE_WORKING_DAYS.map(d=>d.short)).toEqual(["Mon","Tue","Wed","Thu","Fri","Sat"]);
-    expect(TIMETABLE_FIXED_SLOTS.map(s=>[s.startTime,s.endTime])).toEqual([["06:00","08:00"],["18:00","21:00"]]);
+    expect(TIMETABLE_FIXED_SLOTS.map(s=>[s.startTime,s.endTime])).toEqual([
+      ["06:00","08:00"],
+      ["18:00","20:00"],
+      ["19:00","21:00"],
+    ]);
 
-    // Valid Monday Morning and Saturday Evening slots in Asia/Kolkata
+    expect(slotForWallMinutes(6*60,8*60)).toBe("morning");
+    expect(slotForWallMinutes(18*60,20*60)).toBe("evening_1");
+    expect(slotForWallMinutes(19*60,21*60)).toBe("evening_2");
+
+    // Valid Monday Morning and Saturday Evening 6-8 PM / 7-9 PM slots in Asia/Kolkata
     expect(validateFixedTimetableSlot("2030-02-04T06:00:00+05:30","2030-02-04T08:00:00+05:30","Asia/Kolkata")).toBeNull();
-    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toBeNull();
+    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T20:00:00+05:30","Asia/Kolkata")).toBeNull();
+    expect(validateFixedTimetableSlot("2030-02-09T19:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toBeNull();
 
-    // Off-hours & Sunday must be rejected
+    // Spanning 6-9 PM directly across both evening slots, off-hours, and Sunday must be rejected
+    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toContain("fixed slots");
     expect(validateFixedTimetableSlot("2030-02-04T10:00:00+05:30","2030-02-04T10:45:00+05:30","Asia/Kolkata")).toContain("fixed slots");
     expect(validateFixedTimetableSlot("2030-02-03T06:00:00+05:30","2030-02-03T08:00:00+05:30","Asia/Kolkata")).toContain("Monday to Saturday");
+
+    // Class 6-12 options include missing grades cleanly
+    const partial=timetableClassOptions([{id:"c6",name:"Class 6"},{id:"c10",name:"Class 10"}]);
+    expect(partial.map(o=>o.label)).toEqual(["Class 6","Class 7","Class 8","Class 9","Class 10","Class 11","Class 12"]);
+    expect(partial[0].value).toBe("c6");
+    expect(partial[1].value).toBe("class:Class 7");
   });
-  it("allows scheduling timetable entries without a teaching assignment",async()=>{
+  it("allows scheduling timetable entries per class (6-12) without a teaching assignment",async()=>{
     const {applyDemo}=await import("../../lib/demo-command");
     const initial=demoData("2026-11-30");
+    const class8=initial.classes.find(c=>c.name==="Class 8")!;
+    const class10=initial.classes.find(c=>c.name==="Class 10")!;
     const firstId=crypto.randomUUID();
     const secondId=crypto.randomUUID();
 
@@ -294,10 +312,11 @@ describe("workspace integrity",()=>{
       id:firstId,
       create:true,
       values:{
-        title:"Open study hour",
+        title:"Class 8 Evening Batch",
+        class_id:class8.id,
         staff_assignment_id:null,
-        starts_at:"2030-02-04T06:00:00+05:30",
-        ends_at:"2030-02-04T08:00:00+05:30",
+        starts_at:"2030-02-04T18:00:00+05:30",
+        ends_at:"2030-02-04T20:00:00+05:30",
         status:"scheduled",
       },
     },"Admin");
@@ -308,16 +327,19 @@ describe("workspace integrity",()=>{
       id:secondId,
       create:true,
       values:{
-        title:"General revision batch",
+        title:"Class 10 Late Evening Batch",
+        class_id:class10.id,
         staff_assignment_id:null,
-        starts_at:"2030-02-04T06:00:00+05:30",
-        ends_at:"2030-02-04T08:00:00+05:30",
+        starts_at:"2030-02-04T19:00:00+05:30",
+        ends_at:"2030-02-04T21:00:00+05:30",
         status:"scheduled",
       },
     },"Admin");
 
-    expect(afterTwo.timetable_entries.some(t=>t.id===firstId&&t.staff_assignment_id===null)).toBe(true);
-    expect(afterTwo.timetable_entries.some(t=>t.id===secondId&&t.staff_assignment_id===null)).toBe(true);
-    expect(scope(afterTwo,{}).scheduled.some(t=>t.id===firstId)).toBe(true);
+    expect(afterTwo.timetable_entries.some(t=>t.id===firstId&&t.class_id===class8.id&&t.staff_assignment_id===null)).toBe(true);
+    expect(afterTwo.timetable_entries.some(t=>t.id===secondId&&t.class_id===class10.id&&t.staff_assignment_id===null)).toBe(true);
+    expect(scope(afterTwo,{classId:class8.id}).scheduled.some(t=>t.id===firstId)).toBe(true);
+    expect(scope(afterTwo,{classId:class8.id}).scheduled.some(t=>t.id===secondId)).toBe(false);
+    expect(scope(afterTwo,{classId:class10.id}).scheduled.some(t=>t.id===secondId)).toBe(true);
   });
 });

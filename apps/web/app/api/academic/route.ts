@@ -148,11 +148,60 @@ export async function POST(request: Request) {
         cmd.values.admission_number = `${prefix}${maxNum + 1}`;
       }
       const values = validateValues(cmd.module, cmd.values);
-      if (cmd.module === "timetable" && values.status !== "cancelled") {
-        const { data: settings } = await client.from("institution_settings").select("timezone").eq("institution_id", institution_id).maybeSingle();
-        const slotError = validateFixedTimetableSlot(values.starts_at, values.ends_at, String(settings?.timezone ?? "Asia/Kolkata"));
-        if (slotError) return fail(slotError, 400);
+      if (cmd.module === "timetable") {
+        if (typeof values.class_id === "string" && values.class_id.startsWith("class:")) {
+          const className = values.class_id.slice("class:".length).trim();
+          const service = serviceDb();
+          const { data: matchedClass } = await service
+            .from("classes")
+            .select("id")
+            .eq("institution_id", institution_id)
+            .ilike("name", className)
+            .maybeSingle();
+          if (matchedClass?.id) {
+            values.class_id = matchedClass.id;
+          } else {
+            const { data: createdClass, error: createClassError } = await service
+              .from("classes")
+              .insert({ institution_id, name: className, description: "Academic year group" })
+              .select("id")
+              .single();
+            if (createClassError) return databaseError(createClassError);
+            values.class_id = createdClass.id;
+          }
+        }
+        if (!values.class_id && typeof values.staff_assignment_id === "string") {
+          const { data: asgn } = await client
+            .from("staff_assignments")
+            .select("batch_id")
+            .eq("id", values.staff_assignment_id)
+            .maybeSingle();
+          if (asgn?.batch_id) {
+            const { data: batchRow } = await client
+              .from("batches")
+              .select("class_id")
+              .eq("id", asgn.batch_id)
+              .maybeSingle();
+            if (batchRow?.class_id) values.class_id = batchRow.class_id;
+          }
+        }
+        if (values.status !== "cancelled") {
+          const { data: settings } = await client.from("institution_settings").select("timezone").eq("institution_id", institution_id).maybeSingle();
+          const slotError = validateFixedTimetableSlot(values.starts_at, values.ends_at, String(settings?.timezone ?? "Asia/Kolkata"));
+          if (slotError) return fail(slotError, 400);
+        }
       }
+      const timetableMigrationMsg =
+        "Database migration required: run supabase/migrations/202612040001_timetable_class_and_evening_slots.sql in Supabase SQL Editor to enable Class 6–12 timetable selection, optional teaching assignments, and 6–8 / 7–9 PM evening slots.";
+      const isTimetableMigrationError = (err: { message?: string; code?: string } | null | undefined) => {
+        if (!err || cmd.module !== "timetable") return false;
+        const msg = err.message ?? "";
+        return (
+          (!values.staff_assignment_id && msg.includes("Select an active teaching assignment")) ||
+          msg.includes("class_id") ||
+          msg.includes("Morning (6:00 AM - 8:00 AM) or Evening (6:00 PM - 9:00 PM)")
+        );
+      };
       if (cmd.module === "students") {
         const { data, error } = await client.rpc("save_student_profile", { p_id: cmd.id, p_value: values, p_create: cmd.create });
         return error ? databaseError(error) : NextResponse.json({ id: data });
@@ -160,9 +209,7 @@ export async function POST(request: Request) {
       if (cmd.weeks && cmd.weeks > 1) {
         if (!admin || cmd.module !== "timetable" || !cmd.create || values.status !== "scheduled") return fail("Select a new scheduled class for recurrence.");
         const { data, error } = await client.rpc("schedule_recurrence", { p_value: values, p_weeks: cmd.weeks });
-        if (error?.message?.includes("Select an active teaching assignment") && !values.staff_assignment_id) {
-          return fail("Database migration required: run supabase/migrations/202612030001_optional_timetable_assignment.sql in Supabase SQL Editor to save unassigned timetable classes.", 400);
-        }
+        if (isTimetableMigrationError(error)) return fail(timetableMigrationMsg, 400);
         return error ? databaseError(error) : NextResponse.json({ data });
       }
       const payload = { ...values, institution_id, id: cmd.id };
@@ -170,9 +217,7 @@ export async function POST(request: Request) {
         ? await client.from(module.table).upsert(payload, { onConflict: "id", ignoreDuplicates: true }).select("id")
         : await client.from(module.table).update(values).eq("id", cmd.id).eq("institution_id", institution_id).select("id");
       if (result.error) {
-        if (cmd.module === "timetable" && !values.staff_assignment_id && result.error.message?.includes("Select an active teaching assignment")) {
-          return fail("Database migration required: run supabase/migrations/202612030001_optional_timetable_assignment.sql in Supabase SQL Editor to save unassigned timetable classes.", 400);
-        }
+        if (isTimetableMigrationError(result.error)) return fail(timetableMigrationMsg, 400);
         return databaseError(result.error);
       }
       if (!result.data?.length) {

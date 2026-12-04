@@ -79,6 +79,20 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
         if(slotError)throw new Error(slotError);
       }
       const teaching=parsed.staff_assignment_id?list(next,"staff_assignments").find(a=>a.id===parsed.staff_assignment_id):undefined;
+      let resolvedClassId=parsed.class_id?String(parsed.class_id):null;
+      if(module==="timetable"&&resolvedClassId?.startsWith("class:")){
+        const className=resolvedClassId.slice("class:".length).trim();
+        let existingClass=rows("classes").find(c=>String(c.name??"").toLowerCase()===className.toLowerCase());
+        if(!existingClass){
+          existingClass={id:crypto.randomUUID(),name:className,description:"Academic year group"};
+          rows("classes").push(existingClass);
+        }
+        resolvedClassId=String(existingClass.id);
+      }
+      if(module==="timetable"&&!resolvedClassId&&teaching?.batch_id){
+        const batch=list(next,"batches").find(b=>b.id===teaching.batch_id);
+        if(batch?.class_id)resolvedClassId=String(batch.class_id);
+      }
       const overlaps=(row:Item,s:number,e:number)=>+new Date(String(row.starts_at))<e&&+new Date(String(row.ends_at))>s;
       for(let i=0;i<weeks;i++){
         const offset=i*604800000,s=+start+offset,e=+end+offset;
@@ -90,7 +104,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
           }):false;
           if(conflict||rows("calendar_events").some(row=>row.event_type==="holiday"&&(!row.batch_id||(teaching&&row.batch_id===teaching.batch_id))&&overlaps(row,s,e)))throw new Error("The class conflicts with an existing class or holiday.");
         }
-        upsert(table,{...stamp(),...parsed,staff_assignment_id:parsed.staff_assignment_id??null,id:i?crypto.randomUUID():id,starts_at:new Date(s).toISOString(),ends_at:new Date(e).toISOString()});
+        upsert(table,{...stamp(),...parsed,...(module==="timetable"?{class_id:resolvedClassId,staff_assignment_id:parsed.staff_assignment_id??null}:{}),id:i?crypto.randomUUID():id,starts_at:new Date(s).toISOString(),ends_at:new Date(e).toISOString()});
       }
       return;
     }

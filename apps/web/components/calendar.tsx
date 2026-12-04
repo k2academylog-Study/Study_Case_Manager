@@ -14,7 +14,9 @@ import {
   addDaysYmd,
   mondayOfWeek,
   slotForWallMinutes,
+  timetableClassOptions,
   wallParts,
+  type FixedTimetableSlotKey,
 } from "@/lib/timetable-slots";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordForm, type RunCommand } from "./records";
@@ -42,6 +44,7 @@ export function CalendarPage({
   const zone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
   const today = dateKey(new Date(), zone);
   const [filters, setFilters] = useState<Filters>({});
+  const [virtualClass, setVirtualClass] = useState("");
   const [editing, setEditing] = useState<{ module: string; entry?: Item; defaults?: Record<string, unknown> } | null>(null);
   const [selection, setSelection] = useState<{ module: string; entry: Item } | null>(null);
   const [notice, setNotice] = useState("");
@@ -62,7 +65,19 @@ export function CalendarPage({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const scoped = scope(data, filters);
+  const classOptions = timetableClassOptions(list(data, "classes"));
+  const selectedClassOption = filters.classId
+    ? classOptions.find(opt => opt.existingId === filters.classId || opt.value === filters.classId)
+    : virtualClass
+      ? classOptions.find(opt => opt.value === virtualClass || `class:${opt.label}` === virtualClass)
+      : undefined;
+  const effectiveFilters: Filters =
+    selectedClassOption?.existingId && !filters.classId
+      ? { ...filters, classId: selectedClassOption.existingId }
+      : filters;
+  const scoped = scope(data, effectiveFilters);
+  const displayedScheduled =
+    virtualClass && selectedClassOption && !selectedClassOption.existingId ? [] : scoped.scheduled;
   const assignmentIds = new Set(scoped.assignments.map(row => row.id));
   const batchIds = new Set(scoped.batches.map(row => row.id));
   const toWall = (input: unknown) => {
@@ -79,14 +94,33 @@ export function CalendarPage({
     );
   };
 
-  const schedule = scoped.scheduled.map(row => ({
-    id: row.id,
-    title: String(row.title),
-    start: toWall(row.starts_at),
-    end: toWall(row.ends_at),
-    color: row.status === "cancelled" ? "#94a3b8" : "#7c3aed",
-    extendedProps: { module: "timetable", row },
-  }));
+  function entryClassName(item: Item) {
+    if (item.class_id) {
+      const label = rowName(data, "classes", item.class_id);
+      if (label !== "—") return label;
+    }
+    if (item.staff_assignment_id) {
+      const asgn = list(data, "staff_assignments").find(a => a.id === item.staff_assignment_id);
+      const batch = list(data, "batches").find(b => b.id === asgn?.batch_id);
+      if (batch?.class_id) {
+        const label = rowName(data, "classes", batch.class_id);
+        if (label !== "—") return label;
+      }
+    }
+    return null;
+  }
+
+  const schedule = displayedScheduled.map(row => {
+    const cls = entryClassName(row);
+    return {
+      id: row.id,
+      title: cls ? `${cls}: ${String(row.title)}` : String(row.title),
+      start: toWall(row.starts_at),
+      end: toWall(row.ends_at),
+      color: row.status === "cancelled" ? "#94a3b8" : "#7c3aed",
+      extendedProps: { module: "timetable", row },
+    };
+  });
   const general = list(data, "calendar_events")
     .filter(row => !row.batch_id || batchIds.has(String(row.batch_id)))
     .map(row => ({
@@ -155,12 +189,13 @@ export function CalendarPage({
     dateStr: addDaysYmd(weekMonday, idx),
   }));
 
-  function slotEntries(dateStr: string, slotKey: "morning" | "evening") {
-    return scoped.scheduled
+  function slotEntries(dateStr: string, slotKey: FixedTimetableSlotKey) {
+    return displayedScheduled
       .filter(row => {
         const s = wallParts(row.starts_at, zone);
+        const e = wallParts(row.ends_at, zone);
         if (!s || s.dateStr !== dateStr) return false;
-        const resolved = slotForWallMinutes(s.minutes);
+        const resolved = slotForWallMinutes(s.minutes, e?.minutes);
         return resolved === slotKey;
       })
       .sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
@@ -172,7 +207,7 @@ export function CalendarPage({
         title={timetable ? "Timetable" : "Academic calendar"}
         detail={
           timetable
-            ? `Fixed coaching schedule: Monday – Saturday · Morning 6:00 AM – 8:00 AM & Evening 6:00 PM – 9:00 PM (${zone}).`
+            ? `Fixed coaching schedule: Monday – Saturday · Morning 6:00–8:00 AM · Evening 6:00–8:00 PM & 7:00–9:00 PM (${zone}).`
             : `Schedule and review academic activities in ${zone}.`
         }
       >
@@ -181,8 +216,17 @@ export function CalendarPage({
             <button type="button" className="button button-secondary" onClick={() => setEditing({ module: "calendar" })}>
               Add calendar event
             </button>
-            <button type="button" className="button button-primary" onClick={() => setEditing({ module: "timetable" })}>
-              <CalendarPlus size={17} /> Schedule class
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() =>
+                setEditing({
+                  module: "timetable",
+                  defaults: selectedClassOption ? { class_id: selectedClassOption.value } : undefined,
+                })
+              }
+            >
+              <CalendarPlus size={17} /> {selectedClassOption ? `Schedule ${selectedClassOption.label}` : "Schedule class"}
             </button>
           </>
         )}
@@ -197,17 +241,29 @@ export function CalendarPage({
         </Link>
       </div>
 
-      <FilterBar data={data} filters={filters} setFilters={setFilters} dates={false} />
+      <FilterBar
+        data={data}
+        filters={effectiveFilters}
+        setFilters={next => {
+          setVirtualClass("");
+          setFilters(next);
+        }}
+        dates={false}
+      />
       {notice && <Notice type="success">{notice}</Notice>}
 
       {timetable && (
         <section className="panel padded-panel timetable-fixed-section" aria-label="Monday to Saturday fixed timetable">
           <div className="panel-head timetable-fixed-head">
             <div>
-              <h2>Weekly Fixed Schedule (Monday – Saturday)</h2>
+              <h2>
+                Weekly Fixed Schedule (Monday – Saturday)
+                {selectedClassOption ? ` · ${selectedClassOption.label}` : ""}
+              </h2>
               <p>
                 <Clock size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
-                Morning: <strong>6:00 AM – 8:00 AM</strong> · Evening: <strong>6:00 PM – 9:00 PM</strong>
+                Morning: <strong>6:00–8:00 AM</strong> · Evening Slots: <strong>6:00–8:00 PM</strong> &amp;{" "}
+                <strong>7:00–9:00 PM</strong>
               </p>
             </div>
             <div className="timetable-week-nav">
@@ -237,6 +293,44 @@ export function CalendarPage({
             </div>
           </div>
 
+          <div className="timetable-class-tabs" role="tablist" aria-label="Class timetable tabs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!selectedClassOption}
+              className={"timetable-class-tab " + (!selectedClassOption ? "active" : "")}
+              onClick={() => {
+                setVirtualClass("");
+                setFilters(prev => ({ ...prev, classId: undefined, batchId: undefined }));
+              }}
+            >
+              All Classes
+            </button>
+            {classOptions.map(opt => {
+              const isSelected = selectedClassOption?.value === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  className={"timetable-class-tab " + (isSelected ? "active" : "")}
+                  onClick={() => {
+                    if (opt.existingId) {
+                      setVirtualClass("");
+                      setFilters(prev => ({ ...prev, classId: opt.existingId!, batchId: undefined }));
+                    } else {
+                      setFilters(prev => ({ ...prev, classId: undefined, batchId: undefined }));
+                      setVirtualClass(opt.value);
+                    }
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="timetable-fixed-grid">
             {weekDays.map(day => {
               const isToday = day.dateStr === today;
@@ -257,11 +351,12 @@ export function CalendarPage({
                               <button
                                 type="button"
                                 className="text-link timetable-slot-add"
-                                aria-label={`Schedule ${day.name} ${slot.key}`}
+                                aria-label={`Schedule ${day.name} ${slot.shortLabel}${selectedClassOption ? ` for ${selectedClassOption.label}` : ""}`}
                                 onClick={() =>
                                   setEditing({
                                     module: "timetable",
                                     defaults: {
+                                      ...(selectedClassOption ? { class_id: selectedClassOption.value } : {}),
                                       starts_at: `${day.dateStr}T${slot.startTime}`,
                                       ends_at: `${day.dateStr}T${slot.endTime}`,
                                     },
@@ -277,6 +372,7 @@ export function CalendarPage({
                               {items.map(item => {
                                 const sParts = wallParts(item.starts_at, zone);
                                 const eParts = wallParts(item.ends_at, zone);
+                                const clsLabel = entryClassName(item);
                                 return (
                                   <button
                                     key={item.id}
@@ -287,6 +383,7 @@ export function CalendarPage({
                                     <strong>{String(item.title)}</strong>
                                     <small>
                                       {sParts?.timeStr ?? ""}–{eParts?.timeStr ?? ""}
+                                      {clsLabel ? ` · ${clsLabel}` : ""}
                                       {item.staff_assignment_id ? ` · ${rowName(data, "staff_assignments", item.staff_assignment_id)}` : " · General / Unassigned"}
                                     </small>
                                   </button>
@@ -403,9 +500,15 @@ export function CalendarPage({
       {selection &&
         (() => {
           const entry = selection.entry;
+          const clsLabel = entryClassName(entry);
           return (
             <Modal title={String(entry.title)} close={() => setSelection(null)}>
               <div className="record-form">
+                {clsLabel && (
+                  <p>
+                    <strong>{clsLabel}</strong>
+                  </p>
+                )}
                 <p>
                   {entry.staff_assignment_id
                     ? rowName(data, "staff_assignments", entry.staff_assignment_id)

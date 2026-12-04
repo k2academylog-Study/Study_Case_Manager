@@ -471,6 +471,10 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 .fc td,.fc th { white-space:normal; font-size:.8rem; }
 .timetable-fixed-head { flex-wrap:wrap; align-items:center; }
 .timetable-week-nav { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.timetable-class-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.timetable-class-tab { padding:7px 13px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:.82rem; font-weight:650; transition:background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.timetable-class-tab:hover { border-color:#c4b5fd; background:#faf7ff; }
+.timetable-class-tab.active { background:var(--purple); border-color:var(--purple); color:#fff; box-shadow:0 3px 10px #7c3aed2a; }
 .timetable-fixed-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
 @media (max-width:1050px) { .timetable-fixed-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:640px) { .timetable-fixed-grid { grid-template-columns:minmax(0,1fr); } }

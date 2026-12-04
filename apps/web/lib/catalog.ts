@@ -6,7 +6,7 @@ export type Item = { id: string } & Record<string, unknown>;
 export type Data = Record<string, Item[]>;
 export type Field = {
   key: string; label: string; kind?: "email" | "phone" | "date" | "datetime" | "time" | "weekdays" | "number" | "textarea" | "checkbox" | "select";
-  required?: boolean; options?: string[]; source?: string; labelKey?: string; min?: number;
+  required?: boolean; options?: string[]; source?: string; labelKey?: string; min?: number; allowCustomRef?: boolean;
 };
 type Module = {
   title: string; detail: string; table: string; columns: string[]; fields?: Field[];
@@ -74,7 +74,7 @@ export const modules: Record<string, Module> = {
   chapters: { title:"Chapters",detail:"Group related topics in the syllabus.",table:"chapters",columns:["name","syllabus_id","position"],fields:[f("name","Chapter name",required),ref("syllabus_id","Curriculum","syllabi"),f("position","Order",{kind:"number",min:1})],adminOnly:true },
   topics: { title:"Topics",detail:"Set teaching weights and estimated time for each topic.",table:"topics",columns:["name","chapter_id","estimated_minutes","weight"],fields:[f("name","Topic name",required),ref("chapter_id","Chapter","chapters"),f("description","Description",{kind:"textarea"}),f("estimated_minutes","Estimated minutes",{kind:"number",min:1,required:true}),f("weight","Weight",{kind:"number",min:1,required:true})],adminOnly:true },
   subtopics: { title:"Subtopics",detail:"Break topics into individually trackable skills.",table:"subtopics",columns:["name","topic_id","estimated_minutes"],fields:[f("name","Subtopic name",required),ref("topic_id","Topic","topics"),f("description","Description",{kind:"textarea"}),f("estimated_minutes","Estimated minutes",{kind:"number",min:1,required:true})],adminOnly:true },
-  timetable: { title:"Timetable",detail:"Schedule classes with optional staff assignment conflict checks.",table:"timetable_entries",columns:["title","staff_assignment_id","starts_at","ends_at","status"],fields:[f("title","Session title",required),ref("staff_assignment_id","Teaching assignment","staff_assignments","name",false),f("starts_at","Starts",{kind:"datetime",required:true}),f("ends_at","Ends",{kind:"datetime",required:true}),choice("status","Status",["scheduled","rescheduled","cancelled"])] },
+  timetable: { title:"Timetable",detail:"Schedule classes for Class 6–12 across Morning (6–8 AM) and Evening (6–8 PM & 7–9 PM) slots.",table:"timetable_entries",columns:["title","class_id","staff_assignment_id","starts_at","ends_at","status"],fields:[f("title","Session title",required),f("class_id","Class",{kind:"select",source:"classes",labelKey:"name",required:false,allowCustomRef:true}),ref("staff_assignment_id","Teaching assignment","staff_assignments","name",false),f("starts_at","Starts",{kind:"datetime",required:true}),f("ends_at","Ends",{kind:"datetime",required:true}),choice("status","Status",["scheduled","rescheduled","cancelled"])] },
   calendar: { title:"Academic Calendar",detail:"Review scheduled classes, assessments, deadlines, holidays, and meetings.",table:"calendar_events",columns:["title","event_type","starts_at","ends_at","batch_id"],fields:[f("title","Event title",required),choice("event_type","Event type",["meeting","holiday","assessment","deadline","other"]),f("starts_at","Starts",{kind:"datetime",required:true}),f("ends_at","Ends",{kind:"datetime",required:true}),ref("batch_id","Batch","batches","name",false)] },
   "class-sessions": { title:"Class Sessions",detail:"Record teaching activity, covered topics, and attendance in a single submission.", table:"class_sessions",columns:["date","staff_assignment_id","duration_minutes","status","notes"],staffWrite:true,order:"date" },
   attendance: { title:"Attendance",detail:"Review attendance by teaching session and student.",table:"attendance_records",columns:["student_id","session_id","status","attentive","assignment_submitted","remarks"] },
@@ -104,7 +104,7 @@ export const fieldsFor = (fields: Field[]) => z.object(Object.fromEntries(fields
   if(field.kind==="weekdays") rule = z.array(z.number().int().min(1).max(7)).min(1).max(7);
   if(field.kind==="datetime") rule = z.iso.datetime({offset:true});
   if(field.options) rule = z.enum(field.options);
-  if(field.source) rule = z.uuid();
+  if(field.source) rule = field.allowCustomRef ? z.union([z.uuid(), z.string().regex(/^class:Class (?:[6-9]|1[0-2])$/)]) : z.uuid();
   if(!field.required && field.kind!=="checkbox") rule = rule.nullish();
   else if(!field.kind || field.kind==="textarea") rule = z.string().trim().min(1).max(field.kind==="textarea"?8000:250);
   return [field.key,rule];
