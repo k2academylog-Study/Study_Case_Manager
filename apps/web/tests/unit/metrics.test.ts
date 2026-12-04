@@ -342,4 +342,38 @@ describe("workspace integrity",()=>{
     expect(scope(afterTwo,{classId:class8.id}).scheduled.some(t=>t.id===secondId)).toBe(false);
     expect(scope(afterTwo,{classId:class10.id}).scheduled.some(t=>t.id===secondId)).toBe(true);
   });
+  it("scopes teacher timetable visibility to their selected handled subjects and assignments",async()=>{
+    const {filterTimetableEntriesForStaff}=await import("../../lib/timetable-slots");
+    const base=demoData("2026-11-30");
+    const demoTeacherId=base.staff[0].id;
+    const physicsTeacherId=base.staff[1].id;
+    const otherTeacherAssignment=base.staff_assignments.find(a=>a.staff_id!==physicsTeacherId&&a.staff_id!==demoTeacherId)!;
+    const ownAssignment={id:"00000000-0000-4000-8000-000000099701",staff_id:physicsTeacherId,batch_id:base.batches[0].id,subject_id:base.subjects[6].id,active:true};
+    const testData={
+      ...base,
+      staff:base.staff.map((s,idx)=>idx===0?{...s,handled_subjects:"Physics"}:idx===1?{...s,handled_subjects:"Physics"}:idx===2?{...s,handled_subjects:"Science"}:s),
+      staff_assignments:[...base.staff_assignments.filter(a=>a.staff_id!==physicsTeacherId&&a.staff_id!==demoTeacherId),ownAssignment],
+      timetable_entries:[
+        {id:"tt-phys-own",title:"Optics Class 12",class_id:base.classes[6].id,staff_assignment_id:ownAssignment.id,starts_at:"2030-02-04T06:00:00+05:30",ends_at:"2030-02-04T08:00:00+05:30",status:"scheduled"},
+        {id:"tt-phys-unassigned",title:"Class 10 Physics",class_id:base.classes[4].id,staff_assignment_id:null,starts_at:"2030-02-04T18:00:00+05:30",ends_at:"2030-02-04T20:00:00+05:30",status:"scheduled"},
+        {id:"tt-math-unassigned",title:"Class 10 Mathematics",class_id:base.classes[4].id,staff_assignment_id:null,starts_at:"2030-02-04T19:00:00+05:30",ends_at:"2030-02-04T21:00:00+05:30",status:"scheduled"},
+        {id:"tt-other-teacher",title:"Physics Revision",class_id:base.classes[5].id,staff_assignment_id:otherTeacherAssignment.id,starts_at:"2030-02-05T06:00:00+05:30",ends_at:"2030-02-05T08:00:00+05:30",status:"scheduled"},
+        {id:"tt-sci",title:"Science Class 7",class_id:base.classes[1].id,staff_assignment_id:null,starts_at:"2030-02-05T18:00:00+05:30",ends_at:"2030-02-05T20:00:00+05:30",status:"scheduled"},
+        {id:"tt-social",title:"Social Science Class 7",class_id:base.classes[1].id,staff_assignment_id:null,starts_at:"2030-02-05T19:00:00+05:30",ends_at:"2030-02-05T21:00:00+05:30",status:"scheduled"},
+      ],
+    };
+
+    const physicsVisible=filterTimetableEntriesForStaff(testData,physicsTeacherId).map(t=>t.id);
+    expect(physicsVisible).toEqual(["tt-phys-own","tt-phys-unassigned"]);
+
+    const scienceVisible=filterTimetableEntriesForStaff(testData,base.staff[2].id).map(t=>t.id);
+    expect(scienceVisible).toContain("tt-sci");
+    expect(scienceVisible).not.toContain("tt-social");
+    expect(scienceVisible).not.toContain("tt-phys-unassigned");
+
+    const demoScoped=staffDemo(testData).timetable_entries.map(t=>t.id);
+    expect(demoScoped).toContain("tt-phys-unassigned");
+    expect(demoScoped).not.toContain("tt-math-unassigned");
+    expect(demoScoped).not.toContain("tt-phys-own");
+  });
 });

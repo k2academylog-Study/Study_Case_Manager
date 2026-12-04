@@ -1,6 +1,7 @@
 import "server-only";
 import { actor, type Portal } from "./supabase";
 import { modules, list, type Data, type Item } from "./catalog";
+import { filterTimetableEntriesForStaff } from "./timetable-slots";
 
 type DataOptions = { limit?: number; from?: string; to?: string; studentId?: string; portal?: Portal };
 
@@ -297,6 +298,9 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (user.role === "staff") {
     data.staff = list(data, "staff").filter(row => row.id === user.staff_id);
+    if ("timetable_entries" in data) {
+      data.timetable_entries = filterTimetableEntriesForStaff(data, user.staff_id);
+    }
   }
 
   const isCommunication = route === "ai/communication";

@@ -1,6 +1,7 @@
 import { type Data, type Item, list, rowName } from "./catalog";
 import { dateKey, relativeDate } from "./metrics";
 import { guidanceNarrativeFields, matchesGuidanceAudience, PSYCHOLOGY_SECTIONS, sectionPermissionsSchema } from "./psychology";
+import { filterTimetableEntriesForStaff } from "./timetable-slots";
 
 const id = (value: number) => "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
 
@@ -600,6 +601,11 @@ export function staffDemo(data: Data): Data {
   const sessionRecords = (key: string) => matched(list(data, key), "session_id", class_sessions.map(r => r.id));
   const allowedStudents = matched(list(data, "students"), "batch_id", batchIds);
   const allowedStudentIds = new Set(allowedStudents.map(s => s.id));
+  const teacherTimetable = filterTimetableEntriesForStaff(data, staff[0]?.id ? String(staff[0].id) : null);
+  const visibleClassIds = new Set([
+    ...batches.map(r => r.class_id),
+    ...teacherTimetable.map(t => t.class_id).filter(Boolean),
+  ]);
   return {
     institutions: list(data, "institutions"),
     institution_settings: list(data, "institution_settings"),
@@ -607,12 +613,12 @@ export function staffDemo(data: Data): Data {
     staff,
     staff_assignments,
     batches,
-    classes: matched(list(data, "classes"), "id", batches.map(r => r.class_id)),
+    classes: list(data, "classes").filter(c => visibleClassIds.has(c.id)),
     subjects,
     students: allowedStudents,
     student_enrollments: matched(list(data, "student_enrollments"), "batch_id", batchIds),
     class_sessions,
-    timetable_entries: pick("timetable_entries"),
+    timetable_entries: teacherTimetable,
     assessments,
     assignments,
     syllabi,

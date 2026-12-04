@@ -12,8 +12,10 @@ import {
   TIMETABLE_FIXED_SLOTS,
   TIMETABLE_WORKING_DAYS,
   addDaysYmd,
+  filterTimetableEntriesForStaff,
   mondayOfWeek,
   slotForWallMinutes,
+  teacherSubjectScope,
   timetableClassOptions,
   wallParts,
   type FixedTimetableSlotKey,
@@ -76,8 +78,15 @@ export function CalendarPage({
       ? { ...filters, classId: selectedClassOption.existingId }
       : filters;
   const scoped = scope(data, effectiveFilters);
+  const currentStaffId = role === "staff" ? (list(data, "staff")[0]?.id ?? null) : null;
+  const teacherSubjects =
+    role === "staff" && currentStaffId ? teacherSubjectScope(data, currentStaffId).displayNames : [];
+  const roleScopedScheduled =
+    role === "staff" && currentStaffId
+      ? filterTimetableEntriesForStaff(data, currentStaffId, scoped.scheduled)
+      : scoped.scheduled;
   const displayedScheduled =
-    virtualClass && selectedClassOption && !selectedClassOption.existingId ? [] : scoped.scheduled;
+    virtualClass && selectedClassOption && !selectedClassOption.existingId ? [] : roleScopedScheduled;
   const assignmentIds = new Set(scoped.assignments.map(row => row.id));
   const batchIds = new Set(scoped.batches.map(row => row.id));
   const toWall = (input: unknown) => {
@@ -207,7 +216,9 @@ export function CalendarPage({
         title={timetable ? "Timetable" : "Academic calendar"}
         detail={
           timetable
-            ? `Fixed coaching schedule: Monday – Saturday · Morning 6:00–8:00 AM · Evening 6:00–8:00 PM & 7:00–9:00 PM (${zone}).`
+            ? role === "staff" && teacherSubjects.length > 0
+              ? `Your ${teacherSubjects.join(", ")} timetable: Monday – Saturday · Morning 6:00–8:00 AM · Evening 6:00–8:00 PM & 7:00–9:00 PM (${zone}).`
+              : `Fixed coaching schedule: Monday – Saturday · Morning 6:00–8:00 AM · Evening 6:00–8:00 PM & 7:00–9:00 PM (${zone}).`
             : `Schedule and review academic activities in ${zone}.`
         }
       >
@@ -249,6 +260,7 @@ export function CalendarPage({
           setFilters(next);
         }}
         dates={false}
+        showStaff={role === "admin"}
       />
       {notice && <Notice type="success">{notice}</Notice>}
 
@@ -264,6 +276,7 @@ export function CalendarPage({
                 <Clock size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
                 Morning: <strong>6:00–8:00 AM</strong> · Evening Slots: <strong>6:00–8:00 PM</strong> &amp;{" "}
                 <strong>7:00–9:00 PM</strong>
+                {role === "staff" && teacherSubjects.length > 0 ? ` · ${teacherSubjects.join(", ")} classes only` : ""}
               </p>
             </div>
             <div className="timetable-week-nav">

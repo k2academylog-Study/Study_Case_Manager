@@ -1,3 +1,5 @@
+import { defaultSubjects, list, type Data, type Item } from "./catalog";
+
 export type FixedTimetableSlotKey = "morning" | "evening_1" | "evening_2";
 
 export type FixedTimetableSlot = {
@@ -187,4 +189,105 @@ export function addDaysYmd(dateStr: string, days: number): string {
 export function nextWorkingYmd(dateStr: string): string {
   const d = new Date(dateStr + "T12:00:00Z");
   return d.getUTCDay() === 0 ? addDaysYmd(dateStr, 1) : dateStr;
+}
+
+const SUBJECT_ALIASES: Record<string, readonly string[]> = {
+  mathematics: ["math", "maths"],
+  "computer science": ["cs"],
+  "information practices (ip)": ["information practices", "ip"],
+  "physical education": ["pe", "p.e."],
+  "environmental science": ["evs"],
+  "general knowledge": ["gk"],
+};
+
+function matchesSubjectPhrase(titleLower: string, phrase: string): boolean {
+  if (!phrase) return false;
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(titleLower);
+}
+
+/** Resolve the distinct handled and assigned subject names for a staff member. */
+export function teacherSubjectScope(data: Data, staffId: string | null | undefined) {
+  if (!staffId) {
+    return {
+      displayNames: [] as string[],
+      subjectSet: new Set<string>(),
+      assignmentIds: new Set<string>(),
+    };
+  }
+  const staffRow = list(data, "staff").find(row => row.id === staffId);
+  const myAssignments = list(data, "staff_assignments").filter(
+    a => a.staff_id === staffId && a.active !== false
+  );
+  const assignmentIds = new Set(myAssignments.map(a => String(a.id)));
+  const subjectById = new Map(
+    list(data, "subjects").map(s => [String(s.id), String(s.name ?? "").trim()])
+  );
+
+  const displayNames: string[] = [];
+  const subjectSet = new Set<string>();
+  const addSubject = (raw: unknown) => {
+    const clean = String(raw ?? "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (subjectSet.has(key)) return;
+    subjectSet.add(key);
+    displayNames.push(clean);
+  };
+
+  for (const part of String(staffRow?.handled_subjects ?? "").split(",")) {
+    addSubject(part);
+  }
+  for (const asgn of myAssignments) {
+    addSubject(subjectById.get(String(asgn.subject_id)));
+  }
+
+  return { displayNames, subjectSet, assignmentIds };
+}
+
+/**
+ * Filter timetable entries so a staff teacher with selected subject(s) or assignments
+ * sees only their own assigned classes and unassigned sessions matching their subject(s).
+ */
+export function filterTimetableEntriesForStaff(
+  data: Data,
+  staffId: string | null | undefined,
+  entries: Item[] = list(data, "timetable_entries")
+): Item[] {
+  if (!staffId) return [];
+  const { subjectSet, assignmentIds } = teacherSubjectScope(data, staffId);
+
+  const allKnownSubjects = new Set<string>(
+    defaultSubjects.map(s => s.toLowerCase())
+  );
+  for (const row of list(data, "subjects")) {
+    const clean = String(row.name ?? "").trim().toLowerCase();
+    if (clean) allKnownSubjects.add(clean);
+  }
+
+  return entries.filter(entry => {
+    if (entry.staff_assignment_id) {
+      return assignmentIds.has(String(entry.staff_assignment_id));
+    }
+    if (subjectSet.size === 0) return true;
+
+    const titleLower = String(entry.title ?? "").trim().toLowerCase();
+    if (!titleLower) return false;
+
+    for (const sub of subjectSet) {
+      const candidates = [sub, ...(SUBJECT_ALIASES[sub] ?? [])];
+      if (!candidates.some(phrase => matchesSubjectPhrase(titleLower, phrase))) continue;
+
+      const blockedByMoreSpecificSubject = [...allKnownSubjects].some(
+        other =>
+          !subjectSet.has(other) &&
+          other.length > sub.length &&
+          other.includes(sub) &&
+          matchesSubjectPhrase(titleLower, other)
+      );
+      if (!blockedByMoreSpecificSubject) return true;
+    }
+
+    return false;
+  });
 }
