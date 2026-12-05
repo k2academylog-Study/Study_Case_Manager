@@ -1,5 +1,5 @@
 -- Neon PostgreSQL compatibility schema for Study Case Manager.
--- Run this before applying the migrations in supabase/migrations/ (automated via `npm run db:migrate`).
+-- Run this before applying the migrations in neon/migrations/ (automated via `npm run db:migrate`).
 
 do $$
 declare

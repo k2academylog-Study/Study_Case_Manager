@@ -3,7 +3,7 @@
 ## Neon PostgreSQL
 
 - Create a project in [Neon Console](https://console.neon.tech) and copy the connection string (`DATABASE_URL`, TLS `sslmode=require`). Use a separate Neon branch or project for staging.
-- Apply `neon/01_compat.sql` and all migrations in `supabase/migrations/` cleanly using `npm run db:migrate` (this reads `DATABASE_URL` from `apps/web/.env.local` or your environment and records applied files in `public.schema_migrations`).
+- Apply `neon/01_compat.sql` and all migrations in `neon/migrations/` cleanly using `npm run db:migrate` (this reads `DATABASE_URL` from `apps/web/.env.local` or your environment and records applied files in `public.schema_migrations`).
 - Create the initial institution and administrator user using `npm run db:bootstrap-admin`. For staff or psychologist access, open **Staff** -> **Invite staff account** or **Psychologists** -> **Add psychologist**.
 - Uploaded attachments (`academic-files`) and generated PDF reports (`academic-reports`) are stored privately in `storage.objects` inside Neon PostgreSQL with RLS enforcement and streamed exclusively through authenticated server endpoints (`/api/files` and `/api/reports`).
 - Configure `RESEND_API_KEY` and `EMAIL_FROM` if you want forgot-password recovery and email invites delivered automatically.

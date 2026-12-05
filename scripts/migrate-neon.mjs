@@ -47,7 +47,7 @@ try {
   const compatSql = fs.readFileSync(path.join(rootDir, "neon", "01_compat.sql"), "utf8");
   await client.query(compatSql);
 
-  const migrationsDir = path.join(rootDir, "supabase", "migrations");
+  const migrationsDir = path.join(rootDir, "neon", "migrations");
   const files = fs
     .readdirSync(migrationsDir)
     .filter(name => name.endsWith(".sql"))

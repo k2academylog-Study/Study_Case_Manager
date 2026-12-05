@@ -2,34 +2,32 @@
 
 ## 1. Migration Execution Order
 
-Apply additive SQL migrations in timestamp order (never run destructive `supabase db reset` on staging/production):
+Apply additive SQL migrations in timestamp order using `npm run db:migrate`:
 
-1. Existing migrations through `supabase/migrations/202611290004_fix_assignment_integrity_trigger.sql`
+1. Existing migrations through `neon/migrations/202611290004_fix_assignment_integrity_trigger.sql`
 2. Psychologist portal migrations in order:
-   - `supabase/migrations/202611300001_psychologist_portal.sql`
-   - `supabase/migrations/202612010001_section_level_permissions.sql`
-   - `supabase/migrations/202612010002_guidance_share_integrity.sql`
+   - `neon/migrations/202611300001_psychologist_portal.sql`
+   - `neon/migrations/202612010001_section_level_permissions.sql`
+   - `neon/migrations/202612010002_guidance_share_integrity.sql`
 3. Security verification scripts (against a staging/disposable database inside a rolled-back transaction):
-   - `supabase/tests/academic.sql`
-   - `supabase/tests/psychology.sql`
+   - `neon/tests/academic.sql`
+   - `neon/tests/psychology.sql`
 
 ## 2. Environment Variables Required
 
-No new mandatory secrets or environment variables are required beyond the existing SCM configuration:
+- Web (`apps/web`): `NEXT_PUBLIC_APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `INTERNAL_API_SECRET`
+- AI Service (`apps/ai-service`): `DATABASE_URL`, `AUTH_SECRET`, `INTERNAL_API_SECRET`, `OPENAI_API_KEY`
 
-- Web (`apps/web`): `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `INTERNAL_API_SECRET`
-- AI Service (`apps/ai-service`): `DATABASE_URL` (`scm_service` role), `INTERNAL_API_SECRET`, `OPENAI_API_KEY`
-
-## 3. Supabase & AI Isolation Checks
+## 3. Neon & AI Isolation Checks
 
 - Verify `user_roles.role` accepts `'admin'`, `'staff'`, `'psychologist'`.
-- Verify `scm_service` (database role used by FastAPI AI agents) has **no** permissions on any `psychologist_*`, `psychology_*`, or `student_stress_assessments` tables (`REVOKE ALL` is included in `202611300001_psychologist_portal.sql`).
-- Verify Supabase Auth site URL includes your deployment origin and `/auth/confirm` redirect for password recovery emails.
+- Verify `scm_service` (if using the optional restricted AI database role) has **no** permissions on any `psychologist_*`, `psychology_*`, or `student_stress_assessments` tables (`REVOKE ALL` is included in `202611300001_psychologist_portal.sql`).
+- Verify `NEXT_PUBLIC_APP_URL` and `RESEND_API_KEY` / `EMAIL_FROM` are configured if sending password recovery emails via `/auth/confirm`.
 
 ## 4. Vercel Deployment Procedure
 
-1. Merge `feat/psychologist-portal` only after completing staging database tests, typecheck, unit tests, Python tests, Playwright E2E tests, and Next.js production build.
-2. Apply the pending psychologist portal migrations to the target Supabase project before deploying the web app.
+1. Run staging database tests, typecheck, unit tests, Python tests, Playwright E2E tests, and Next.js production build.
+2. Apply migrations to the target Neon database with `npm run db:migrate` before deploying the web app.
 3. Deploy the monorepo via existing root `vercel.json` (Next.js web service + FastAPI AI service).
 
 ## 5. Rollback Procedure

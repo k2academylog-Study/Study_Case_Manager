@@ -3831,7 +3831,7 @@ export function SessionsPage({
                     onChange={e => handleClassFilterChange(e.target.value)}
                     style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
                   >
-                    <option value="">All Classes ({allClasses.length})</option>
+                    <option value="">All Classes</option>
                     {allClasses.map(c => (
                       <option key={c.id} value={c.id}>{String(c.name)}</option>
                     ))}
@@ -4341,7 +4341,7 @@ export function SessionsPage({
                 onChange={e => handleClassFilterChange(e.target.value)}
                 style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".85rem", fontWeight: 600, color: "#0f172a", cursor: "pointer" }}
               >
-                <option value="">All Classes ({allClasses.length})</option>
+                <option value="">All Classes</option>
                 {allClasses.map(c => (
                   <option key={c.id} value={c.id}>{String(c.name)}</option>
                 ))}
