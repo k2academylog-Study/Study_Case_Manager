@@ -1,15 +1,19 @@
+import base64
+import hashlib
+import hmac
+import json
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from hmac import compare_digest
 from uuid import UUID
 
-import httpx
 import psycopg
 from fastapi import Header, HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .config import config
-from hmac import compare_digest
 
 
 @dataclass(frozen=True)
@@ -29,29 +33,51 @@ def database():
         yield connection
 
 
-def supabase_headers(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "apikey": config().next_public_supabase_anon_key}
+def _b64url_decode(segment: str) -> bytes:
+    padding = "=" * ((4 - len(segment) % 4) % 4)
+    return base64.urlsafe_b64decode(segment + padding)
+
+
+def _verify_hs256_jwt(token: str, secret: str) -> dict:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise HTTPException(401, "Invalid authentication token.")
+    header_part, payload_part, sig_part = parts
+    try:
+        header = json.loads(_b64url_decode(header_part).decode("utf-8"))
+        if header.get("alg") != "HS256":
+            raise HTTPException(401, "Unsupported token algorithm.")
+        signing_input = f"{header_part}.{payload_part}".encode("utf-8")
+        expected_sig = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        actual_sig = _b64url_decode(sig_part)
+        if not compare_digest(expected_sig, actual_sig):
+            raise HTTPException(401, "Invalid session signature.")
+        claims = json.loads(_b64url_decode(payload_part).decode("utf-8"))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(401, "The institutional session token is invalid.") from exc
+
+    exp = claims.get("exp")
+    if not isinstance(exp, (int, float)) or exp <= time.time():
+        raise HTTPException(401, "The institutional session has expired.")
+    return claims
 
 
 async def authorize(authorization: str = Header(default=""), x_internal_secret: str = Header(default="")):
     settings = config()
-    if not settings.internal_api_secret or not settings.next_public_supabase_url or not settings.next_public_supabase_anon_key:
+    if not settings.internal_api_secret or not settings.auth_secret:
         raise HTTPException(503, "Service authentication is awaiting configuration.")
     if not compare_digest(settings.internal_api_secret, x_internal_secret):
         raise HTTPException(403, "Service authentication failed.")
     prefix, _, token = authorization.partition(" ")
     if prefix.lower() != "bearer" or not token:
-        raise HTTPException(401, "A Supabase access token is required.")
-    base = settings.next_public_supabase_url.rstrip("/")
+        raise HTTPException(401, "A valid session access token is required.")
+    claims = _verify_hs256_jwt(token, settings.auth_secret)
     try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            response = await client.get(f"{base}/auth/v1/user", headers=supabase_headers(token))
-            if response.status_code in (401, 403):
-                raise HTTPException(401, "The institutional session has expired.")
-            response.raise_for_status()
-            user_id = UUID(response.json()["id"])
-    except (httpx.HTTPError, KeyError, ValueError):
-        raise HTTPException(502, "The identity service could not verify this session.")
+        user_id = UUID(str(claims["sub"]))
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(401, "Invalid session subject.") from exc
     return lookup_actor(user_id, token)
 
 

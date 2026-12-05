@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
-import { actor, configured } from "@/lib/supabase";
+import { actor, configured } from "@/lib/db";
 
 export default async function Page({ params }: { params: Promise<{ role: string }> }) {
   const { role } = await params;

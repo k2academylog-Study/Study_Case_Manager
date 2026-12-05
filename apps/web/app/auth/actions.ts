@@ -3,12 +3,12 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { appUrl, configured, db, serviceDb } from "@/lib/supabase";
+import { appUrl, configured, db, serviceDb } from "@/lib/db";
 
 export type Result = { error?: string; notice?: string };
 
 export async function signIn(role: "admin" | "staff", _state: Result, data: FormData): Promise<Result> {
-  if (!configured()) return { error: "Institutional access is awaiting Supabase configuration. You can explore the demo." };
+  if (!configured()) return { error: "Institutional access is awaiting Neon database configuration. You can explore the demo." };
   const parsed = z.object({ email: z.email(), password: z.string().min(1).max(256) }).safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: "Enter a valid email address and password." };
   const client = await db(role);
@@ -76,7 +76,7 @@ export async function signIn(role: "admin" | "staff", _state: Result, data: Form
 }
 
 export async function setFirstTimePassword(_state: Result, data: FormData): Promise<Result> {
-  if (!configured()) return { error: "Institutional access is awaiting Supabase configuration." };
+  if (!configured()) return { error: "Institutional access is awaiting Neon database configuration." };
   const password = z.string().min(8).max(128).safeParse(data.get("password"));
   const confirm = data.get("confirm");
   if (!password.success || password.data !== confirm) {
@@ -125,7 +125,6 @@ export async function setFirstTimePassword(_state: Result, data: FormData): Prom
         email,
         password: password.data,
       });
-      await client.auth.signOut({ scope: "others" });
     } catch {
       await client.auth.refreshSession();
     }
@@ -144,14 +143,14 @@ export async function setFirstTimePassword(_state: Result, data: FormData): Prom
 export async function requestReset(_state: Result, data: FormData): Promise<Result> {
   const email = z.email().safeParse(data.get("email"));
   if (!email.success) return { error: "Enter a valid email address." };
-  if (!configured()) return { error: "Institutional access is awaiting Supabase configuration." };
+  if (!configured()) return { error: "Institutional access is awaiting Neon database configuration." };
   const client = await db();
   await client.auth.resetPasswordForEmail(email.data, { redirectTo: appUrl() + "/auth/confirm" });
   return { notice: "If this address belongs to an active account, a password reset email will arrive shortly." };
 }
 
 export async function setPassword(_state: Result, data: FormData): Promise<Result> {
-  if (!configured()) return { error: "Institutional access is awaiting Supabase configuration." };
+  if (!configured()) return { error: "Institutional access is awaiting Neon database configuration." };
   const jar = await cookies();
   if (jar.get("scm-recovery")?.value !== "approved") return { error: "Open a valid password setup or recovery link first." };
   const password = z.string().min(12).max(128).safeParse(data.get("password"));

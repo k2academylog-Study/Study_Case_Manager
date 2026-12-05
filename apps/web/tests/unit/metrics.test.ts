@@ -376,4 +376,19 @@ describe("workspace integrity",()=>{
     expect(demoScoped).not.toContain("tt-math-unassigned");
     expect(demoScoped).not.toContain("tt-phys-own");
   });
+  it("signs and verifies HS256 session JWTs cleanly for Neon auth",async()=>{
+    const {signJwt,verifyJwt}=await import("../../lib/auth-jwt");
+    const secret="test-neon-auth-secret-32-bytes-minimum";
+    const userId="00000000-0000-4000-8000-000000000301";
+    const token=await signJwt({sub:userId,email:"teacher@example.test",role:"authenticated"},secret,300);
+
+    const verified=await verifyJwt(token,secret);
+    expect(verified?.sub).toBe(userId);
+    expect(verified?.email).toBe("teacher@example.test");
+    expect(await verifyJwt(token,"wrong-secret")).toBeNull();
+
+    const expired=await signJwt({sub:userId,email:"teacher@example.test"},secret,-10);
+    expect(await verifyJwt(expired,secret)).toBeNull();
+    expect((await verifyJwt(expired,secret,{allowExpired:true}))?.sub).toBe(userId);
+  });
 });

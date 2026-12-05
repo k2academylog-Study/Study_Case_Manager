@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { aiServiceBaseUrl } from "@/lib/ai-service";
-import { actor, apiAllowed, appUrl } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl } from "@/lib/db";
 export const maxDuration=120;
 const getRoutes=/^(assistant\/conversations(?:\/[\w-]+)?|performance\/results\/[\w-]+|runs\/[\w-]+|integrations|usage)$/;
 const postRoutes=/^(assistant\/chat|performance\/analyze|interventions)$/;

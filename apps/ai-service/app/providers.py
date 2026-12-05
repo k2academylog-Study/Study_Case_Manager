@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from .config import config
+from .db import database
 
 
 class DeliveryError(Exception):
@@ -44,17 +45,18 @@ def approved_template(name: str, language: str) -> str:
 
 
 def _attachment(path: str) -> dict:
-    settings=config()
     try:
-        response=httpx.get(f"{settings.next_public_supabase_url.rstrip('/')}/storage/v1/object/authenticated/academic-reports/{path}",
-                          headers={"Authorization":"Bearer "+settings.supabase_service_role_key,"apikey":settings.supabase_service_role_key},
-                          timeout=15)
-        response.raise_for_status()
-    except httpx.HTTPError:
-        raise DeliveryError("The authorized report attachment is unavailable.")
-    if len(response.content)>15_728_640 or not response.content.startswith(b"%PDF"):
+        with database() as db:
+            row = db.execute(
+                "SELECT content FROM storage.objects WHERE bucket_id = 'academic-reports' AND name = %s LIMIT 1",
+                (path,),
+            ).fetchone()
+    except Exception as exc:
+        raise DeliveryError("The authorized report attachment is unavailable.") from exc
+    content = bytes(row["content"]) if row and row.get("content") is not None else b""
+    if not content or len(content) > 15_728_640 or not content.startswith(b"%PDF"):
         raise DeliveryError("The report attachment is invalid.")
-    return {"filename":"academic-report.pdf","content":base64.b64encode(response.content).decode("ascii")}
+    return {"filename": "academic-report.pdf", "content": base64.b64encode(content).decode("ascii")}
 
 
 def deliver(row: dict) -> str:

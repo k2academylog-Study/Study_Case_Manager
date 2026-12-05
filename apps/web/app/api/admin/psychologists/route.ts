@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { actor, apiAllowed, appUrl, db, serviceDb, staffAuthAccount } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl, db, serviceDb, staffAuthAccount } from "@/lib/db";
 
 function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -263,7 +263,7 @@ export async function POST(request: Request) {
         if (stErr) return fail(stErr.message || "Could not create staff record.", 500);
       }
 
-      // 3. Create or update Supabase Auth user (only safe non-conflicting or brand-new accounts)
+      // 3. Create or update Neon Auth user (only safe non-conflicting or brand-new accounts)
       let targetUserId: string;
       if (existingAuth) {
         targetUserId = existingAuth.id;

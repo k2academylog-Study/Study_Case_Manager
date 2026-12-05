@@ -292,7 +292,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
   async function sendRecoveryLink(psych: Item) {
     const stf = staffFor(psych);
     if (demo) {
-      setNotice({ success: `In live Supabase mode, a secure recovery email is sent to ${String(stf?.email ?? "")}.` });
+      setNotice({ success: `In live Neon mode, a secure recovery email is sent to ${String(stf?.email ?? "")}.` });
       return;
     }
     setBusy(true);

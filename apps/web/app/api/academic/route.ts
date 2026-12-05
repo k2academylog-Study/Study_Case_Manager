@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib/command";
 import { validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
-import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 
 type DbError = { code?: string; message?: string; details?: string; hint?: string };
@@ -192,7 +192,7 @@ export async function POST(request: Request) {
         }
       }
       const timetableMigrationMsg =
-        "Database migration required: run supabase/migrations/202612040001_timetable_class_and_evening_slots.sql in Supabase SQL Editor to enable Class 6–12 timetable selection, optional teaching assignments, and 6–8 / 7–9 PM evening slots.";
+        "Database migration required: run `npm run db:migrate` (or apply supabase/migrations/202612040001_timetable_class_and_evening_slots.sql in Neon SQL Editor) to enable Class 6–12 timetable selection, optional teaching assignments, and 6–8 / 7–9 PM evening slots.";
       const isTimetableMigrationError = (err: { message?: string; code?: string } | null | undefined) => {
         if (!err || cmd.module !== "timetable") return false;
         const msg = err.message ?? "";

@@ -1,5 +1,5 @@
 import "server-only";
-import { actor, type Portal } from "./supabase";
+import { actor, type Portal } from "./db";
 import { modules, list, type Data, type Item } from "./catalog";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
 

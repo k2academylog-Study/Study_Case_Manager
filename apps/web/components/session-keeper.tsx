@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 /**
  * SessionKeeper runs silently in the background to keep the user's
- * Supabase authentication session alive and refresh tokens before they expire.
+ * Neon authentication session alive and refresh tokens before they expire.
  * This prevents users from unexpectedly getting logged out when working on a page,
  * switching tabs, or leaving their workstation idle.
  */

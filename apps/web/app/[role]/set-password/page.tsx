@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
-import { actor, configured } from "@/lib/supabase";
+import { actor, configured } from "@/lib/db";
 
 export const metadata = { title: "Set your permanent password" };
 

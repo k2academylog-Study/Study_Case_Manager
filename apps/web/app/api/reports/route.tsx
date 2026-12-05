@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { z } from "zod";
-import { actor, apiAllowed, appUrl } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl } from "@/lib/db";
 import { loadData } from "@/lib/data";
 import { AcademicPdf, ScopedGuidancePdf, type ScopedGuidancePdfData } from "@/lib/pdf";
 import { makeReport, reportTypes } from "@/lib/report";
@@ -292,10 +292,8 @@ export async function POST(request: Request) {
       await bucket.remove([path]);
       return error("The report history could not be saved.", 502);
     }
-    const signed = await bucket.createSignedUrl(path, 60, { download: "academic-report.pdf" });
-    if (signed.error || !signed.data) return error("The report was saved. Open it again from report history.", 502);
     await user.client.from("report_access_logs").insert({ institution_id: user.institution_id, report_id: id, user_id: user.userId });
-    return NextResponse.json({ url: signed.data.signedUrl }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ url: `/api/reports?id=${encodeURIComponent(id)}` }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return error("The report could not be generated.", 502);
   }
@@ -313,8 +311,15 @@ export async function GET(request: Request) {
     .eq("institution_id", user.institution_id)
     .maybeSingle();
   if (!data) return error("Report not found.", 404);
-  const { data: signed } = await user.client.storage.from("academic-reports").createSignedUrl(data.storage_path, 60, { download: "academic-report.pdf" });
-  if (!signed) return error("The report file is unavailable.", 502);
+  const { data: file } = await user.client.storage.from("academic-reports").download(data.storage_path);
+  if (!file) return error("The report file is unavailable.", 502);
   await user.client.from("report_access_logs").insert({ institution_id: user.institution_id, report_id: id.data, user_id: user.userId });
-  return NextResponse.redirect(signed.signedUrl, 303);
+  return new NextResponse(new Uint8Array(file.buffer), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": 'attachment; filename="academic-report.pdf"',
+      "Cache-Control": "private, no-store",
+    },
+  });
 }

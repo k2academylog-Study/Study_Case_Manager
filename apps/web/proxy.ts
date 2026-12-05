@@ -1,12 +1,11 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { signJwt, verifyJwt } from "@/lib/auth-jwt";
 import { portalCookieName, resolvePortalFromRequestParts } from "@/lib/portal";
 
-const inFlightRefresh = new Map<string, Promise<unknown>>();
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 export async function proxy(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const secret = process.env.AUTH_SECRET;
   const portal = resolvePortalFromRequestParts({
     pathname: request.nextUrl.pathname,
     queryPortal: request.nextUrl.searchParams.get("portal"),
@@ -14,68 +13,49 @@ export async function proxy(request: NextRequest) {
     referer: request.headers.get("referer"),
     origin: request.nextUrl.origin,
   });
+
   const requestHeaders = new Headers(request.headers);
   if (portal) {
     requestHeaders.set("x-scm-portal", portal);
   }
-  let response = NextResponse.next({
+
+  const response = NextResponse.next({
     request: {
       headers: requestHeaders,
     },
   });
-  if (!url || !key) return response;
 
-  const isSecure = process.env.NODE_ENV === "production" || request.nextUrl.protocol === "https:";
+  if (!process.env.DATABASE_URL || !secret) return response;
+
   const cookieName = portalCookieName(portal);
-
-  const client = createServerClient(url, key, {
-    cookieOptions: {
-      ...(cookieName ? { name: cookieName } : {}),
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isSecure,
-    },
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll(items) {
-        items.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({
-          request: {
-            headers: requestHeaders,
+  if (cookieName) {
+    const token = request.cookies.get(cookieName)?.value;
+    if (token) {
+      const claims = await verifyJwt(token, secret);
+      const now = Math.floor(Date.now() / 1000);
+      // Sliding renewal when less than 24 hours remain on the 7-day session cookie
+      if (claims && claims.exp - now < 60 * 60 * 24) {
+        const refreshed = await signJwt(
+          {
+            sub: claims.sub,
+            email: claims.email,
+            role: claims.role,
+            user_metadata: claims.user_metadata,
           },
-        });
-        items.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, {
-            ...options,
-            path: "/",
-            sameSite: "lax",
-            httpOnly: true,
-            secure: isSecure,
-          })
+          secret,
+          SESSION_TTL_SECONDS
         );
-      },
-    },
-  });
-
-  // Check token status and refresh when missing, expired, or expiring within 5 minutes (300s).
-  // Deduplicate in-flight refreshes per portal to prevent concurrent refresh token revocation.
-  try {
-    const { data: claims } = await client.auth.getClaims();
-    const exp = claims?.claims?.exp;
-    const now = Math.floor(Date.now() / 1000);
-    if (!exp || exp - now < 300) {
-      const refreshKey = cookieName ?? "default";
-      let pending = inFlightRefresh.get(refreshKey);
-      if (!pending) {
-        pending = client.auth.getUser().finally(() => {
-          inFlightRefresh.delete(refreshKey);
+        const isSecure = process.env.NODE_ENV === "production" || request.nextUrl.protocol === "https:";
+        response.cookies.set(cookieName, refreshed, {
+          path: "/",
+          httpOnly: true,
+          sameSite: "lax",
+          secure: isSecure,
+          maxAge: SESSION_TTL_SECONDS,
         });
-        inFlightRefresh.set(refreshKey, pending);
       }
-      await pending;
     }
-  } catch {}
+  }
 
   response.headers.set("Cache-Control", "private, no-store");
   return response;

@@ -508,7 +508,7 @@ export function PsychologistGuidancePage({
 
   async function downloadScopedPdf(pdfType: "psych_assessment" | "guidance_private", targetId: string, targetStudentId = studentId) {
     if (demo) {
-      setNotice({ success: "In live Supabase mode, this downloads a server-authorized confidential PDF filtered specifically to the chosen recipient." });
+      setNotice({ success: "In live database mode, this downloads a server-authorized confidential PDF filtered specifically to the chosen recipient." });
       return;
     }
     try {
@@ -1122,7 +1122,7 @@ export function SharedGuidancePortal({
   async function downloadPdf(report: Item) {
     setNotice("");
     if (demo) {
-      setNotice("In live Supabase mode, this downloads the recipient-scoped Guidance PDF containing only authorised sections.");
+      setNotice("In live database mode, this downloads the recipient-scoped Guidance PDF containing only authorised sections.");
       return;
     }
     try {
@@ -1466,7 +1466,7 @@ export function StudentGuidanceReportTab({
   async function downloadScoped(type: "guidance_admin" | "guidance_staff" | "guidance_student", repId: string) {
     setNotice("");
     if (demo) {
-      setNotice("In live Supabase mode, this exports the recipient-authorised Guidance PDF.");
+      setNotice("In live database mode, this exports the recipient-authorised Guidance PDF.");
       return;
     }
     try {

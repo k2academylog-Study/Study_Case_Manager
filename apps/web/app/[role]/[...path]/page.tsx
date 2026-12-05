@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Workspace } from "@/components/workspace";
 import { loadData } from "@/lib/data";
 import { list } from "@/lib/catalog";
-import { actor } from "@/lib/supabase";
+import { actor } from "@/lib/db";
 import { validRoute } from "@/lib/routing";
 import { aiServiceBaseUrl } from "@/lib/ai-service";
 

@@ -8,7 +8,7 @@ import {
   saveGuidanceSchema,
   saveStressSchema,
 } from "@/lib/psychology";
-import { actor, apiAllowed, appUrl } from "@/lib/supabase";
+import { actor, apiAllowed, appUrl } from "@/lib/db";
 
 function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });

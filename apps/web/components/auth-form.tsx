@@ -23,7 +23,7 @@ export function AuthForm({mode,configured,invalid=false}:{mode:Role|"forgot"|"re
       {portal&&<Link className="forgot-link" href="/forgot-password">Forgot password?</Link>}
       {(result.error||invalid)&&<div className="notice error" role="alert">{result.error??"That link has expired or was already used. Request a new link below."}</div>}
       {result.notice&&<div className="notice success" role="status">{result.notice}</div>}
-      {!configured&&<div className="notice">Institutional sign-in requires Supabase configuration.</div>}
+      {!configured&&<div className="notice">Institutional sign-in requires Neon database configuration.</div>}
       <Button type="submit" size="large" disabled={pending||!configured}>{pending?"Please wait…":mode==="forgot"?"Send reset link":mode==="set-password"?"Save password & continue":mode==="reset"?"Update password":"Sign in"}</Button>
     </form>
     {portal&&<div className="auth-links"><Link href={mode==="admin"?"/staff/login":"/admin/login"}>{mode==="admin"?"Go to staff login":"Go to administrator login"}</Link></div>}

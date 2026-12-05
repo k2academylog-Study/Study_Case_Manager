@@ -60,7 +60,7 @@ export function resolveAssignedStudents(data: Data, psychologistId?: string | nu
     s => s.is_active !== false && (!psychologistId || s.psychologist_id === psychologistId)
   );
   if (!scopes.length && !direct.length) {
-    // In live Supabase mode, RLS already filters `students` to assigned caseload; fallback safely
+    // In live database mode, RLS already filters `students` to assigned caseload; fallback safely
     return allStudents;
   }
   const directIds = new Set(direct.map(d => d.student_id));
