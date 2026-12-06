@@ -17,6 +17,44 @@ function databaseError(error: DbError) {
   if (error.code === "42501" || error.code === "23503") return fail("The selected record is unavailable.", 403);
   return fail(error.message || "The database could not save this change.", 500);
 }
+async function isStaffAuthorizedForSubject(
+  service: ReturnType<typeof serviceDb>,
+  institution_id: string,
+  staffId: string | null,
+  subjectIdOrName: string | null,
+  assignmentId?: string | null
+): Promise<boolean> {
+  if (!staffId) return true;
+  const [{ data: staffRow }, { data: staffAsgns }, { data: catalogSubs }] = await Promise.all([
+    service.from("staff").select("handled_subjects").eq("institution_id", institution_id).eq("id", staffId).maybeSingle(),
+    service.from("staff_assignments").select("id, subject_id, staff_id").eq("institution_id", institution_id).eq("staff_id", staffId).eq("active", true),
+    service.from("subjects").select("id, name").eq("institution_id", institution_id),
+  ]);
+  const handledNames = new Set(parseHandledSubjects(staffRow?.handled_subjects).map(s => s.toLowerCase()));
+  const assignedSubIds = new Set((staffAsgns ?? []).map((a: { subject_id: string }) => a.subject_id));
+  if (handledNames.size === 0 && assignedSubIds.size === 0) return true;
+
+  if (assignmentId && (staffAsgns ?? []).some((a: { id: string }) => a.id === assignmentId)) return true;
+
+  let targetSubjectId = subjectIdOrName;
+  let targetSubjectName = "";
+  if (targetSubjectId && targetSubjectId.startsWith("name:")) {
+    targetSubjectName = targetSubjectId.slice("name:".length).trim().toLowerCase();
+  } else if (targetSubjectId) {
+    const foundSub = (catalogSubs ?? []).find((s: { id: string; name: string }) => s.id === targetSubjectId);
+    targetSubjectName = String(foundSub?.name ?? "").trim().toLowerCase();
+  } else if (assignmentId) {
+    const { data: targetAsgn } = await service.from("staff_assignments").select("subject_id, staff_id").eq("id", assignmentId).maybeSingle();
+    if (targetAsgn?.staff_id === staffId) return true;
+    targetSubjectId = targetAsgn?.subject_id ?? null;
+    const foundSub = (catalogSubs ?? []).find((s: { id: string; name: string }) => s.id === targetSubjectId);
+    targetSubjectName = String(foundSub?.name ?? "").trim().toLowerCase();
+  }
+
+  if (targetSubjectId && assignedSubIds.has(targetSubjectId)) return true;
+  if (targetSubjectName && handledNames.has(targetSubjectName)) return true;
+  return false;
+}
 async function ensureSubjectsForHandledNames(service: ReturnType<typeof serviceDb>, institution_id: string, rawHandled: unknown) {
   const names = parseHandledSubjects(rawHandled);
   if (!names.length) return;
@@ -324,8 +362,8 @@ export async function POST(request: Request) {
     const permission =
       cmd.operation === "work-topics" ? (cmd.kind === "assessments" ? "assessments" : null) :
       cmd.operation === "session" ? "record_sessions" :
-      cmd.operation === "roster" ? (cmd.kind === "marks" ? "assessments" : null) :
-      cmd.operation === "save" && ["syllabus", "assessments"].includes(cmd.module) ? cmd.module : null;
+      cmd.operation === "roster" ? null :
+      cmd.operation === "save" && cmd.module === "syllabus" ? cmd.module : null;
     if (!admin && permission) {
       const { data, error } = await client.rpc("actor_permission", { capability: permission });
       if (error || data !== true) return fail("This capability is unavailable to staff.", 403);
@@ -349,6 +387,21 @@ export async function POST(request: Request) {
           }
         }
         cmd.values.admission_number = `${prefix}${maxNum + 1}`;
+      }
+      if ((cmd.module === "assignments" || cmd.module === "assessments") && !admin) {
+        const userStaffId = (user as { staff_id?: string | null }).staff_id ?? null;
+        let metaSubject: unknown = cmd.values.subject_id;
+        if (!metaSubject && typeof cmd.values.instructions === "string" && cmd.values.instructions.startsWith("{")) {
+          try { metaSubject = (JSON.parse(cmd.values.instructions) as { subject_id?: unknown }).subject_id; } catch { /* ignore */ }
+        }
+        const allowed = await isStaffAuthorizedForSubject(
+          serviceDb(),
+          institution_id,
+          userStaffId,
+          metaSubject ? String(metaSubject) : null,
+          cmd.values.staff_assignment_id ? String(cmd.values.staff_assignment_id) : null
+        );
+        if (!allowed) return fail("You can only create or manage tests and assignments for your assigned subjects.", 403);
       }
       if ((cmd.module === "assignments" || cmd.module === "assessments") && !cmd.values.staff_assignment_id) {
         let meta: { batch_id?: unknown; subject_id?: unknown } = {};
@@ -518,6 +571,25 @@ export async function POST(request: Request) {
       const marks = cmd.kind === "marks";
       const selected = marks ? scoreStatuses : workStatuses;
       if (cmd.rows.some(row => !(selected as readonly string[]).includes(row.status) || (marks && (row.status === "evaluated") !== (row.marks !== null)))) return fail("Check the status and marks for each student.");
+      if (!admin) {
+        const service = serviceDb();
+        const userStaffId = (user as { staff_id?: string | null }).staff_id ?? null;
+        const { data: parentRow } = await service
+          .from(marks ? "assessments" : "assignments")
+          .select("staff_assignment_id")
+          .eq("id", cmd.parent)
+          .eq("institution_id", institution_id)
+          .maybeSingle();
+        if (!parentRow) return fail("Target record not found.", 404);
+        const allowed = await isStaffAuthorizedForSubject(
+          service,
+          institution_id,
+          userStaffId,
+          null,
+          parentRow.staff_assignment_id ? String(parentRow.staff_assignment_id) : null
+        );
+        if (!allowed) return fail("You can only upload marks for your assigned subjects.", 403);
+      }
       const { error } = marks
         ? await client.rpc("save_assessment_roster", { p_parent: cmd.parent, p_rows: cmd.rows, p_draft: cmd.draft })
         : await client.from("assignment_submissions").upsert(cmd.rows.map(({ student_id, status, marks, feedback }) => ({ student_id, status, marks, feedback, assignment_id: cmd.parent, institution_id })), { onConflict: "assignment_id,student_id" });

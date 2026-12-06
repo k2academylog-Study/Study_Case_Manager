@@ -5,6 +5,7 @@ import { fieldsFor, modules } from "../../lib/catalog";
 import { validRoute } from "../../lib/routing";
 import { applyDemo } from "../../lib/demo-command";
 import { makeReport } from "../../lib/report";
+import { resolveStaffSubjectScope } from "../../lib/staff-subjects";
 
 describe("academic metrics",()=>{
   it("respects eligible attendance rules and returns null for missing information",()=>{
@@ -708,5 +709,134 @@ describe("workspace integrity",()=>{
     const obsSection=report.sections.find(s=>s.title==="Teacher observations");
     expect(obsSection?.rows.some(r=>r.some(cell=>cell.includes(noteText)))).toBe(true);
     expect(obsSection?.rows.some(r=>r.some(cell=>cell.includes("Follow-up")))).toBe(true);
+  });
+
+  it("scopes staff mark uploads by subject and reflects all subjects in admin student reports",()=>{
+    expect(validRoute("staff","upload-marks")).toBe(true);
+
+    const base=demoData("2026-12-06");
+    const physicsSub=base.subjects.find(s=>String(s.name).toLowerCase()==="physics")!;
+    const mathSub=base.subjects.find(s=>String(s.name).toLowerCase()==="mathematics")!;
+    expect(physicsSub).toBeTruthy();
+    expect(mathSub).toBeTruthy();
+
+    const batch=base.batches[0];
+    const student=base.students.find(s=>s.batch_id===batch.id)!;
+
+    // Create two distinct subject teachers: Physics-only and Maths-only
+    const physicsStaffId=crypto.randomUUID();
+    const mathStaffId=crypto.randomUUID();
+    const physicsAsgnId=crypto.randomUUID();
+    const mathAsgnId=crypto.randomUUID();
+
+    const setup={
+      ...base,
+      staff:[
+        ...base.staff,
+        {id:physicsStaffId,name:"Dr. Physics Mentor",handled_subjects:"Physics",active:true},
+        {id:mathStaffId,name:"Prof. Maths Mentor",handled_subjects:"Mathematics",active:true},
+      ],
+      staff_assignments:[
+        ...base.staff_assignments,
+        {id:physicsAsgnId,staff_id:physicsStaffId,batch_id:batch.id,subject_id:physicsSub.id,active:true},
+        {id:mathAsgnId,staff_id:mathStaffId,batch_id:batch.id,subject_id:mathSub.id,active:true},
+      ],
+    };
+
+    const physicsScope=resolveStaffSubjectScope(setup,physicsStaffId);
+    const mathScope=resolveStaffSubjectScope(setup,mathStaffId);
+    expect(physicsScope.handledSubjects.map(s=>s.id)).toEqual([physicsSub.id]);
+    expect(mathScope.handledSubjects.map(s=>s.id)).toEqual([mathSub.id]);
+
+    // Physics teacher creates a Physics test and uploads student marks
+    const physicsTestId=crypto.randomUUID();
+    let state=applyDemo(setup,{
+      operation:"save",
+      module:"assessments",
+      id:physicsTestId,
+      create:true,
+      values:{
+        title:"Optics Unit Test",
+        staff_assignment_id:physicsAsgnId,
+        batch_id:batch.id,
+        subject_id:physicsSub.id,
+        staff_id:physicsStaffId,
+        assessment_type:"unit_test",
+        assessment_on:"2026-12-05",
+        max_marks:50,
+        pass_marks:18,
+      },
+    },"Dr. Physics Mentor");
+
+    state=applyDemo(state,{
+      operation:"roster",
+      kind:"marks",
+      parent:physicsTestId,
+      draft:false,
+      rows:[{student_id:student.id,status:"evaluated",marks:46,feedback:"Strong numericals",question_marks:{}}],
+    },"Dr. Physics Mentor");
+
+    // Physics teacher grades a class session assignment
+    const physicsAssignId=crypto.randomUUID();
+    state=applyDemo(state,{
+      operation:"save",
+      module:"assignments",
+      id:physicsAssignId,
+      create:true,
+      values:{
+        title:"Ray Diagram Practice",
+        staff_assignment_id:physicsAsgnId,
+        assigned_on:"2026-12-04",
+        due_on:"2026-12-06",
+        max_marks:20,
+      },
+    },"Dr. Physics Mentor");
+
+    state=applyDemo(state,{
+      operation:"roster",
+      kind:"assignments",
+      parent:physicsAssignId,
+      draft:false,
+      rows:[{student_id:student.id,status:"evaluated",marks:18,feedback:"Clean diagrams"}],
+    },"Dr. Physics Mentor");
+
+    // Maths teacher creates a Mathematics test and uploads student marks for the same student
+    const mathTestId=crypto.randomUUID();
+    state=applyDemo(state,{
+      operation:"save",
+      module:"assessments",
+      id:mathTestId,
+      create:true,
+      values:{
+        title:"Calculus Quiz",
+        staff_assignment_id:mathAsgnId,
+        batch_id:batch.id,
+        subject_id:mathSub.id,
+        staff_id:mathStaffId,
+        assessment_type:"quiz",
+        assessment_on:"2026-12-05",
+        max_marks:40,
+        pass_marks:14,
+      },
+    },"Prof. Maths Mentor");
+
+    state=applyDemo(state,{
+      operation:"roster",
+      kind:"marks",
+      parent:mathTestId,
+      draft:false,
+      rows:[{student_id:student.id,status:"evaluated",marks:36,feedback:"Accurate steps",question_marks:{}}],
+    },"Prof. Maths Mentor");
+
+    // Admin views the student's consolidated report across every attended subject
+    const adminReport=makeReport(state,{type:"student",personId:student.id,from:"2026-12-01",to:"2026-12-31"});
+    const assessmentRows=adminReport.sections.find(s=>s.title==="Assessment results")?.rows??[];
+    const assignmentRows=adminReport.sections.find(s=>s.title==="Assignment tracking")?.rows??[];
+
+    expect(assessmentRows.some(r=>r.includes("Optics Unit Test")&&r.some(c=>c.includes("46 / 50")))).toBe(true);
+    expect(assessmentRows.some(r=>r.includes("Calculus Quiz")&&r.some(c=>c.includes("36 / 40")))).toBe(true);
+    expect(assignmentRows.some(r=>r.includes("Ray Diagram Practice")&&r.some(c=>c.includes("18 / 20")))).toBe(true);
+    expect(adminReport.subjectScores?.some(s=>s.subject==="Physics"&&s.score>0)).toBe(true);
+    expect(adminReport.subjectScores?.some(s=>s.subject==="Mathematics"&&s.score>0)).toBe(true);
   });
 });

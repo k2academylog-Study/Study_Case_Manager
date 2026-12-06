@@ -7,6 +7,7 @@ const staffRoutes = new Set([
   "class-sessions",
   "attendance",
   "syllabus",
+  "upload-marks",
   "student-observations",
   "student-performance",
   "guidance-reports",

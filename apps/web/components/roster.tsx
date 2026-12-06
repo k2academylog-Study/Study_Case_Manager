@@ -5480,14 +5480,36 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   function change(id: string, field: "status" | "marks" | "feedback", value: string) {
-    setRows(prev => ({ ...prev, [id]: { ...prev[id], [field]: value, ...(marks && field === "status" && value !== "evaluated" ? { marks: "" } : {}), ...(marks && field === "marks" && value ? { status: "evaluated" } : {}) } }));
+    setRows(prev => {
+      const current = prev[id];
+      const nextStatus =
+        field === "marks" && value !== ""
+          ? marks || current.status === "not_submitted" || current.status === "submitted"
+            ? "evaluated"
+            : current.status
+          : current.status;
+      const clearMarks =
+        field === "status" &&
+        (marks ? value !== "evaluated" : value === "not_submitted" || value === "excused");
+      return {
+        ...prev,
+        [id]: {
+          ...current,
+          [field]: value,
+          ...(field === "marks" ? { status: nextStatus } : {}),
+          ...(clearMarks ? { marks: "" } : {}),
+        },
+      };
+    });
   }
   async function save(draft: boolean) {
     setBusy(true); setNotice("");
     try {
+      const hasMax = parent.max_marks != null && Number(parent.max_marks) > 0;
+      const maxCap = hasMax ? Number(parent.max_marks) : Infinity;
       const parsed = students.map(student => {
         const row = rows[student.id], value = row.marks === "" ? null : Number(row.marks);
-        if ((marks && row.status === "evaluated" && value === null) || (value !== null && (!Number.isFinite(value) || value < 0 || value > Number(parent.max_marks)))) throw new Error("Check the marks for " + student.name + ".");
+        if ((marks && row.status === "evaluated" && value === null) || (value !== null && (!Number.isFinite(value) || value < 0 || value > maxCap))) throw new Error("Check the marks for " + student.name + ".");
         const question_marks: Record<string, number | null> = {};
         let mapped = 0;
         if (marks && row.status === "evaluated") for (const question of questions) {
@@ -5513,7 +5535,8 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
         const student = students.find(s => s.id === line.student_id || s.admission_number === line.admission_number);
         if (!student) throw new Error("A spreadsheet row does not match an eligible admission number.");
         const raw = line.marks?.trim() ?? "";
-        if (raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0 || Number(raw) > Number(parent.max_marks))) throw new Error("Invalid marks for " + student.name + ".");
+        const hasMax = parent.max_marks != null && Number(parent.max_marks) > 0;
+        if (raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0 || (hasMax && Number(raw) > Number(parent.max_marks)))) throw new Error("Invalid marks for " + student.name + ".");
         const status = line.status || (raw !== "" ? "evaluated" : "not_evaluated");
         if (!(statuses as readonly string[]).includes(status)) throw new Error("Invalid status for " + student.name + ".");
         updates[student.id] = { status, marks: raw, feedback: line.feedback ?? "" };
@@ -5521,15 +5544,15 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
       setRows(value => ({ ...value, ...updates }));
     } catch (error) { setNotice((error as Error).message); }
   }
-  return <Modal title={(marks ? "Marks · " : "Submissions · ") + parent.title} close={close}>
+  return <Modal title={(marks ? "Marks · " : "Assignment Marks & Submissions · ") + parent.title} close={close}>
     <div className="record-form">
       {!marks && !demo && <RecordFile type="assignment" id={parent.id} exists={Boolean(list(data, "assignments").find(row => row.id === parent.id)?.attachment_path)} />}
       <p>{parent.max_marks != null ? "Maximum score " + parent.max_marks + ". " : ""}{students.length} eligible students.</p>
       <div className="row-field">{marks ? <label className="button button-secondary upload-label"><Upload size={15} /> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e => void importMarks(e.target.files?.[0])} /></label> : <KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value => { if (value) setRows(old => Object.fromEntries(Object.entries(old).map(([id, row]) => [id, { ...row, status: value }]))); }} />}</div>
       {questions.length > 0 && <label className="checkbox-field"><input type="checkbox" checked={showQuestions} onChange={e => setShowQuestions(e.target.checked)} /> Enter question marks</label>}
-      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td>{String(s.name)}</td><td><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td><input type="number" aria-label={"Marks for " + s.name} min="0" max={Number(parent.max_marks)} step="any" disabled={!parent.max_marks || rows[s.id].status === "absent"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
+      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td>{String(s.name)}</td><td><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td><input type="number" aria-label={"Marks for " + s.name} min="0" max={parent.max_marks != null ? Number(parent.max_marks) : undefined} step="any" disabled={marks ? rows[s.id].status === "absent" : rows[s.id].status === "excused"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
       {notice && <Notice type="error">{notice}</Notice>}
-      <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks && !previous.some(row => row.draft === false) && <button className="button button-secondary" disabled={busy || !students.length} onClick={() => save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy || !students.length} onClick={() => save(false)}>{marks ? "Submit final marks" : "Save submissions"}</button></div>
+      <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks && !previous.some(row => row.draft === false) && <button className="button button-secondary" disabled={busy || !students.length} onClick={() => save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy || !students.length} onClick={() => save(false)}>{marks ? "Submit final marks" : "Save marks & submissions"}</button></div>
     </div>
   </Modal>;
 }

@@ -21,6 +21,7 @@ import { SyllabusTree } from "./syllabus-tree";
 import { SubjectsSyllabus } from "./subjects-syllabus";
 import { SyllabusTracker } from "./syllabus-tracker";
 import { StudentObservationsPage } from "./student-observations";
+import { UploadMarksPage } from "./upload-marks";
 import { IntegrationCheck } from "./integration-check";
 import { WorkTopics } from "./work-topics";
 import { Shell, type ShellNotification } from "./shell";
@@ -626,6 +627,7 @@ export function Workspace({
   else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={role === "admin" ? false : first === "class-sessions" ? true : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
   else if (role === "admin" && first === "syllabus-tracker") page = <SyllabusTracker data={data} />;
   else if (role === "staff" && route === "student-observations") page = <StudentObservationsPage data={data} base={base} staffId={staffId} userName={name} run={run} create={create} />;
+  else if (role === "staff" && route === "upload-marks") page = <UploadMarksPage data={data} demo={demo} staffId={staffId} userName={name} run={run} />;
   else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} staffId={staffId} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (role === "admin" && first === "assignments") page = <div className="panel"><Empty title="Page not found" /></div>;

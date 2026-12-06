@@ -179,11 +179,26 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     const scoreValues=marks(data,finalizedScores);
     const passedCount=finalizedScores.filter(row=>Number(row.marks)>=Number(lookupAssessment.get(String(row.assessment_id))?.pass_marks)).length;
 
-    // Subject-wise scores chart data for this student
-    const bySubScores=Map.groupBy(finalizedScores,r=>subject(lookupAssessment.get(String(r.assessment_id))));
-    subjectScores=[...bySubScores].flatMap(([subName,rows])=>{
-      const avg=average(marks(data,rows));
-      return avg!==null?[{subject:subName,score:avg}]:[];
+    // Subject-wise scores chart data for this student (includes both test scores and graded assignment marks)
+    const subjectPctMap = new Map<string, number[]>();
+    for (const r of finalizedScores) {
+      const a = lookupAssessment.get(String(r.assessment_id));
+      const max = Number(a?.max_marks);
+      if (r.marks != null && max > 0) {
+        const subName = subject(a);
+        (subjectPctMap.get(subName) ?? subjectPctMap.set(subName, []).get(subName)!).push((Number(r.marks) * 100) / max);
+      }
+    }
+    for (const item of studentWorkItems) {
+      const max = Number(item.work.max_marks);
+      if (item.sub?.marks != null && max > 0) {
+        const subName = item.subjectName || "General";
+        (subjectPctMap.get(subName) ?? subjectPctMap.set(subName, []).get(subName)!).push((Number(item.sub.marks) * 100) / max);
+      }
+    }
+    subjectScores = [...subjectPctMap].flatMap(([subName, vals]) => {
+      const avg = average(vals);
+      return avg !== null ? [{ subject: subName, score: avg }] : [];
     });
 
     attendanceBreakdown=[
