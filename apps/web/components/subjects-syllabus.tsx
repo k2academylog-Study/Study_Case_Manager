@@ -651,7 +651,7 @@ export function SubjectsSyllabus({
                     tabIndex={0}
                     style={{
                       background: isSelected
-                        ? "linear-gradient(135deg, #f8f5ff 0%, #f1ebff 100%)"
+                        ? "linear-gradient(135deg, var(--surface) 0%, var(--cobalt-tint) 100%)"
                         : "#ffffff",
                     }}
                   >
@@ -665,7 +665,7 @@ export function SubjectsSyllabus({
                           style={
                             isUnassigned
                               ? { background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }
-                              : { background: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" }
+                              : { background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", border: "1px solid var(--cobalt-line)" }
                           }
                         >
                           <UserRound size={12} />
@@ -676,7 +676,7 @@ export function SubjectsSyllabus({
                         <ChevronRight
                           size={16}
                           style={{
-                            color: isSelected ? "#7c3aed" : "#94a3b8",
+                            color: isSelected ? "var(--cobalt)" : "#94a3b8",
                             transform: isSelected ? "translateX(2px)" : "none",
                             transition: "transform 150ms ease, color 150ms ease",
                             flexShrink: 0,
@@ -698,8 +698,8 @@ export function SubjectsSyllabus({
                           gap: "4px",
                           padding: "3px 9px",
                           borderRadius: "999px",
-                          background: chaps.length > 0 ? "#ede9fe" : "#f1f5f9",
-                          color: chaps.length > 0 ? "#5b21b6" : "#64748b",
+                          background: chaps.length > 0 ? "var(--cobalt-tint)" : "#f1f5f9",
+                          color: chaps.length > 0 ? "var(--cobalt-dark)" : "#64748b",
                         }}
                       >
                         {chaps.length} {chaps.length === 1 ? "Chapter" : "Chapters"}

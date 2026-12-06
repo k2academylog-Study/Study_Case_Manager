@@ -461,8 +461,8 @@ export function ReportPage({
                 gap: 12,
                 padding: "14px 18px",
                 borderRadius: 12,
-                background: "linear-gradient(120deg, #f5f3ff 0%, #eff6ff 100%)",
-                border: "1px solid #e0e7ff",
+                background: "linear-gradient(120deg, var(--white), var(--cobalt-soft))",
+                border: "1px solid var(--cobalt-tint)",
                 marginBottom: 16,
               }}
             >
@@ -493,8 +493,8 @@ export function ReportPage({
                 gap: 12,
                 padding: "14px 18px",
                 borderRadius: 12,
-                background: "linear-gradient(120deg, #f5f3ff 0%, #ecfdf5 100%)",
-                border: "1px solid #ddd6fe",
+                background: "linear-gradient(120deg, var(--cobalt-soft) 0%, #ecfdf5 100%)",
+                border: "1px solid var(--cobalt-line)",
                 marginBottom: 16,
               }}
             >
@@ -522,7 +522,7 @@ export function ReportPage({
                 <h2>{report.person ?? report.title}</h2>
                 <p>{report.institution} · {report.academicYear} · {report.period}</p>
               </div>
-              <span className="feature-icon purple"><FileText size={21} /></span>
+              <span className="feature-icon cobalt"><FileText size={21} /></span>
             </div>
           )}
 
@@ -598,7 +598,7 @@ export function ReportPage({
                 </div>
 
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#eef2ff", color: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
                     <FileCheck2 size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
@@ -611,7 +611,7 @@ export function ReportPage({
                 </div>
 
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#f5f3ff", color: "#7c3aed", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
                     <Award size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
@@ -693,7 +693,7 @@ export function ReportPage({
                 </div>
 
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#f5f3ff", color: "#7c3aed", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
                     <BookOpen size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
@@ -723,7 +723,7 @@ export function ReportPage({
                 </div>
 
                 <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#eef2ff", color: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
                     <UsersRound size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
@@ -802,13 +802,13 @@ export function ReportPage({
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={215} minWidth={0}>
                       <BarChart data={report.staffSyllabusCompare} margin={{ left: -18, right: 12, top: 10 }}>
-                        <CartesianGrid vertical={false} stroke="#edeaf5" />
+                        <CartesianGrid vertical={false} stroke="var(--line)" />
                         <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
                         <Tooltip formatter={value => [String(value) + "%"]} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
                         <Bar dataKey="target" name="Target %" fill="#94a3b8" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="actual" name="Actual Covered %" fill="#7c3aed" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="actual" name="Actual Covered %" fill="var(--cobalt)" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -820,12 +820,12 @@ export function ReportPage({
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
                       <AreaChart data={report.trend} margin={{ left: -18, right: 12, top: 10 }}>
-                        <CartesianGrid vertical={false} stroke="#edeaf5" />
+                        <CartesianGrid vertical={false} stroke="var(--line)" />
                         <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                         <Tooltip />
-                        <Area dataKey="Attendance" stroke="#7c3aed" fill="#eadcff" type="monotone" />
-                        <Area dataKey="Assessment" stroke="#2563b1" fill="#d5e7fd" type="monotone" />
+                        <Area dataKey="Attendance" stroke="var(--cobalt)" fill="var(--cobalt-tint)" type="monotone" />
+                        <Area dataKey="Assessment" stroke="var(--crimson-dark)" fill="var(--crimson-soft)" strokeDasharray="5 3" type="monotone" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -838,11 +838,11 @@ export function ReportPage({
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
                       <BarChart data={report.subjectScores} margin={{ left: -18, right: 12, top: 10 }}>
-                        <CartesianGrid vertical={false} stroke="#edeaf5" />
+                        <CartesianGrid vertical={false} stroke="var(--line)" />
                         <XAxis dataKey="subject" tick={{ fontSize: 11 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
                         <Tooltip formatter={value => [String(value) + "%", "Average score"]} />
-                        <Bar dataKey="score" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="score" fill="var(--cobalt-bright)" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -855,7 +855,7 @@ export function ReportPage({
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
                       <BarChart data={report.subjectAttendanceChart} margin={{ left: -18, right: 12, top: 10 }}>
-                        <CartesianGrid vertical={false} stroke="#edeaf5" />
+                        <CartesianGrid vertical={false} stroke="var(--line)" />
                         <XAxis dataKey="subject" tick={{ fontSize: 11 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
                         <Tooltip formatter={value => [String(value) + "%", "Attendance"]} />

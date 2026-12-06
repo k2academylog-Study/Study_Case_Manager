@@ -457,7 +457,7 @@ export function PsychologyAssessmentForm({
               {selectedBatch ? `${rowName(data, "classes", selectedBatch.class_id)} · ${String(selectedBatch.name)}` : "—"}
             </span>
             <span>
-              Combined notes capacity: <strong style={{ color: totalCombinedWords > 2000 ? "#dc2626" : "#5b21b6" }}>{totalCombinedWords} / 2,000 words</strong> · Sections completed:{" "}
+              Combined notes capacity: <strong style={{ color: totalCombinedWords > 2000 ? "#dc2626" : "var(--cobalt-dark)" }}>{totalCombinedWords} / 2,000 words</strong> · Sections completed:{" "}
               <strong>{PSYCHOLOGY_SECTIONS.filter(sec => sectionComplete(sec.key)).length} / 8</strong>
             </span>
           </div>
@@ -489,7 +489,7 @@ export function PsychologyAssessmentForm({
               key={sec.key}
               className="panel padded-panel"
               style={{
-                border: overLimit ? "2px solid #dc2626" : isComplete ? "1px solid #ddd6fe" : "1px solid var(--line)",
+                border: overLimit ? "2px solid #dc2626" : isComplete ? "1px solid var(--cobalt-line)" : "1px solid var(--line)",
                 display: "flex",
                 flexDirection: "column",
                 gap: 12,
@@ -504,7 +504,7 @@ export function PsychologyAssessmentForm({
                       fontWeight: 800,
                       letterSpacing: ".06em",
                       textTransform: "uppercase",
-                      color: "#6d28d9",
+                      color: "var(--cobalt-dark)",
                       marginBottom: 4,
                     }}
                   >
@@ -611,8 +611,8 @@ export function PsychologyAssessmentForm({
                               gap: 6,
                               padding: "7px 10px",
                               borderRadius: 8,
-                              background: checked ? "#f5f3ff" : "#fff",
-                              border: `1px solid ${checked ? "#c4b5fd" : "var(--line)"}`,
+                              background: checked ? "var(--cobalt-soft)" : "#fff",
+                              border: `1px solid ${checked ? "#93c5fd" : "var(--line)"}`,
                             }}
                           >
                             <label
@@ -678,13 +678,13 @@ export function PsychologyAssessmentForm({
                         style={{
                           padding: 12,
                           borderRadius: 10,
-                          background: "#faf5ff",
-                          border: "1px solid #e9d5ff",
+                          background: "var(--surface)",
+                          border: "1px solid var(--cobalt-tint)",
                           display: "grid",
                           gap: 10,
                         }}
                       >
-                      <strong style={{ fontSize: ".85rem", color: "#5b21b6" }}>Follow-up Session Details</strong>
+                      <strong style={{ fontSize: ".85rem", color: "var(--cobalt-dark)" }}>Follow-up Session Details</strong>
                       <div className="form-grid">
                         <label>
                           <span>Follow-up Date *</span>
@@ -820,7 +820,7 @@ export function PsychologyAssessmentForm({
 
                       {sec.disclaimer && (
                         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: ".78rem", color: "#475569" }}>
-                          <ShieldAlert size={15} style={{ flexShrink: 0, color: "#6d28d9" }} />
+                          <ShieldAlert size={15} style={{ flexShrink: 0, color: "var(--cobalt-dark)" }} />
                           <span>{sec.disclaimer}</span>
                         </div>
                       )}
@@ -913,7 +913,7 @@ export function PsychologyAssessmentForm({
           <button
             type="button"
             className="button button-primary"
-            style={{ background: "#4338ca" }}
+            style={{ background: "var(--cobalt-dark)" }}
             disabled={busy}
             onClick={() => submitAssessment("guidance")}
           >

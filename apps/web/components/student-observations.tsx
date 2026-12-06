@@ -309,20 +309,20 @@ export function StudentObservationsPage({
       {notice.success && <Notice type="success">{notice.success}</Notice>}
 
       <div className="stats-grid-3" style={{ marginBottom: 0 }}>
-        <div className="stat-card animated-card tone-purple">
-          <span className="feature-icon purple"><BookOpen size={19} /></span>
+        <div className="stat-card animated-card tone-cobalt">
+          <span className="feature-icon cobalt"><BookOpen size={19} /></span>
           <span className="stat-label">Observations Recorded</span>
           <strong>{observationRows.length}</strong>
           <span className="stat-note">Matching active filters</span>
         </div>
-        <div className="stat-card animated-card tone-green" style={{ animationDelay: "50ms" }}>
-          <span className="feature-icon green"><UsersRound size={19} /></span>
+        <div className="stat-card animated-card tone-navy" style={{ animationDelay: "50ms" }}>
+          <span className="feature-icon navy"><UsersRound size={19} /></span>
           <span className="stat-label">Completed Classwork</span>
           <strong>{observationRows.filter(item => item.row.completed_classwork === true).length}</strong>
           <span className="stat-note">Students marked complete</span>
         </div>
-        <div className="stat-card animated-card tone-amber" style={{ animationDelay: "100ms" }}>
-          <span className="feature-icon amber"><CalendarDays size={19} /></span>
+        <div className="stat-card animated-card tone-crimson" style={{ animationDelay: "100ms" }}>
+          <span className="feature-icon crimson"><CalendarDays size={19} /></span>
           <span className="stat-label">Follow-up / Support</span>
           <strong>{observationRows.filter(item => item.row.needs_support === true || item.row.follow_up === true).length}</strong>
           <span className="stat-note">Flagged for attention</span>
@@ -408,7 +408,7 @@ export function StudentObservationsPage({
                       </td>
                       <td>{item.className} · {item.batchName}</td>
                       <td>
-                        <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                        <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".78rem" }}>
                           {item.subjectName}
                         </span>
                       </td>

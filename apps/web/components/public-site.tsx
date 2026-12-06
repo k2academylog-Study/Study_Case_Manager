@@ -4,11 +4,11 @@ import { Brand } from "./brand";
 import { Button } from "./ui/button";
 
 const features=[
-  {icon:UsersRound,title:"Students & staff",copy:"Keep enrollment histories, staff assignments, and student records connected across classes and batches.",color:"purple"},
+  {icon:UsersRound,title:"Students & staff",copy:"Keep enrollment histories, staff assignments, and student records connected across classes and batches.",color:"cobalt"},
   {icon:BookOpen,title:"Syllabus & teaching",copy:"Plan teaching by chapter and topic. See actual progress against the targets your institution sets.",color:"blue"},
-  {icon:ClipboardList,title:"Attendance & assessment",copy:"Record attendance, capture teacher observations, and enter scores against the right class roster.",color:"green"},
-  {icon:CalendarDays,title:"Calendar & timetable",copy:"Plan classes, assessments, and holidays with a calendar that checks for scheduling conflicts.",color:"amber"},
-  {icon:ChartNoAxesCombined,title:"Academic reporting",copy:"Review attendance, results, and teaching activity in one place. Export reports for authorized sharing.",color:"purple"},
+  {icon:ClipboardList,title:"Attendance & assessment",copy:"Record attendance, capture teacher observations, and enter scores against the right class roster.",color:"navy"},
+  {icon:CalendarDays,title:"Calendar & timetable",copy:"Plan classes, assessments, and holidays with a calendar that checks for scheduling conflicts.",color:"crimson"},
+  {icon:ChartNoAxesCombined,title:"Academic reporting",copy:"Review attendance, results, and teaching activity in one place. Export reports for authorized sharing.",color:"cobalt"},
   {icon:ShieldCheck,title:"Role-based access",copy:"Give administrators institutional visibility and teaching staff access to the classes they are assigned.",color:"blue"},
 ];
 const agents=[
@@ -59,7 +59,7 @@ export function Landing({passwordUpdated=false}:{passwordUpdated?:boolean}){
         <div className="hero-product"><div className="product-halo"/><ProductPreview/><div className="preview-note"><span><Activity size={20}/></span><div><strong>Weekly attendance</strong><small>Live in your workspace</small></div></div></div>
       </div></section>
       <section className="landing-section public-container" id="platform"><div className="section-intro"><span className="section-label">THE PLATFORM</span><h2>Run your academic day in one place</h2><p>From the first roll call to end-of-term reporting, each update is available wherever the team needs it.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,copy,color})=><article className="feature-card" key={title}><span className={"feature-icon "+color}><Icon size={22}/></span><h3>{title}</h3><p>{copy}</p></article>)}</div></section>
-      <section className="agent-section" id="ai-agents"><div className="public-container landing-section"><div className="section-intro"><span className="section-label">THE AI WORKSPACE</span><h2>Academic answers you can review</h2><p>Three dedicated agents help your team interpret records, find answers, and prepare communications.</p></div><div className="agent-grid">{agents.map(({title,copy,icon:Icon})=><article className="agent-card" key={title}><span className="feature-icon purple"><Icon size={22}/></span><h3>{title}</h3><p>{copy}</p></article>)}</div></div></section>
+      <section className="agent-section" id="ai-agents"><div className="public-container landing-section"><div className="section-intro"><span className="section-label">THE AI WORKSPACE</span><h2>Academic answers you can review</h2><p>Three dedicated agents help your team interpret records, find answers, and prepare communications.</p></div><div className="agent-grid">{agents.map(({title,copy,icon:Icon})=><article className="agent-card" key={title}><span className="feature-icon cobalt"><Icon size={22}/></span><h3>{title}</h3><p>{copy}</p></article>)}</div></div></section>
       <section className="public-container public-contact"><div><h2>Explore Study Case Manager</h2><p>Take a look around the administrator workspace or learn how to reach your institution’s support team.</p></div><div className="hero-actions"><Link className="button button-primary button-large" href="/demo/admin/dashboard">Open demo</Link><Link className="button button-secondary button-large" href="/contact"><Mail size={17}/> Contact</Link></div></section>
     </main><Footer/></>;
 }
@@ -67,7 +67,7 @@ export function PublicInfo({contact=false,email}:{contact?:boolean;email?:string
   return <><Header/><main className="public-container info-page"><span className="section-label">{contact?"CONTACT":"ABOUT THE PLATFORM"}</span>
     <h1>{contact?"Contact and support":"Study Case Manager"}</h1>
     <p>{contact?"For access, password setup, or questions about your school’s records, contact the administrator at your institution.":"Study Case Manager connects academic administration and classroom operations for schools and tuition centres."}</p>
-    <div className="feature-grid">{(contact?[{title:"Account access",copy:"Staff access is set up by your institution. If you already have an account, use the password reset link on the sign-in page.",icon:ShieldCheck,color:"purple"},{title:"Academic records",copy:"Ask your institution’s administrator to review or correct attendance, scores, and enrollment records.",icon:ClipboardList,color:"blue"}]:features.slice(0,3)).map(({title,copy,icon:Icon,color})=><article className="feature-card" key={title}><span className={"feature-icon "+color}><Icon size={22}/></span><h3>{title}</h3><p>{copy}</p></article>)}</div>
+    <div className="feature-grid">{(contact?[{title:"Account access",copy:"Staff access is set up by your institution. If you already have an account, use the password reset link on the sign-in page.",icon:ShieldCheck,color:"cobalt"},{title:"Academic records",copy:"Ask your institution’s administrator to review or correct attendance, scores, and enrollment records.",icon:ClipboardList,color:"blue"}]:features.slice(0,3)).map(({title,copy,icon:Icon,color})=><article className="feature-card" key={title}><span className={"feature-icon "+color}><Icon size={22}/></span><h3>{title}</h3><p>{copy}</p></article>)}</div>
     <div className="hero-actions">{email&&contact?<a className="button button-primary" href={"mailto:"+email}>Email support</a>:<Link className="button button-primary" href={contact?"/forgot-password":"/demo/admin/dashboard"}>{contact?"Reset your password":"Explore the demo"}</Link>}<Link className="button button-secondary" href="/">Back to home</Link></div>
   </main><Footer/></>;
 }

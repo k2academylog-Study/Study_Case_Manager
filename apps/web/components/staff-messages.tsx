@@ -83,7 +83,7 @@ export function InAppStaffMessages({ data, base, run, initialStaffIds = [] }: {
             <h2>Send a staff message</h2>
             <p>Your message appears in the recipients’ Notifications inbox.</p>
           </div>
-          <span className="feature-icon purple"><MessageSquareText size={20} aria-hidden="true" /></span>
+          <span className="feature-icon cobalt"><MessageSquareText size={20} aria-hidden="true" /></span>
         </div>
         <form className="record-form" onSubmit={send}>
           <fieldset className={`stack-field ${styles.audience}`} disabled={busy || !ready}>
@@ -184,7 +184,7 @@ export function NotificationsInbox({ data }: { data: Data }) {
         <div className={styles.inbox}>
           {notifications.map(message => (
             <article className={`panel ${styles.notification}`} key={message.id}>
-              <span className="feature-icon purple"><Bell size={19} aria-hidden="true" /></span>
+              <span className="feature-icon cobalt"><Bell size={19} aria-hidden="true" /></span>
               <div>
                 <div className={styles.notificationHeader}>
                   <h2>{String(message.title)}</h2>

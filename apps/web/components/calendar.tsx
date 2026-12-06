@@ -126,7 +126,7 @@ export function CalendarPage({
       title: cls ? `${cls}: ${String(row.title)}` : String(row.title),
       start: toWall(row.starts_at),
       end: toWall(row.ends_at),
-      color: row.status === "cancelled" ? "#94a3b8" : "#7c3aed",
+      color: row.status === "cancelled" ? "#94a3b8" : "var(--cobalt)",
       extendedProps: { module: "timetable", row },
     };
   });

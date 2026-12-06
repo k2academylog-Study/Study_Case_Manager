@@ -1177,7 +1177,7 @@ export function AttendanceEditor({
         {/* If Admin: Staff selector */}
         {isAdmin && allStaff.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <User size={15} style={{ color: "#4f46e5" }} />
+            <User size={15} style={{ color: "var(--cobalt)" }} />
             <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Teacher:</span>
             <select
               value={selectedStaffId}
@@ -1195,7 +1195,7 @@ export function AttendanceEditor({
 
         {/* Allocated Subject Display / Selector */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <BookOpen size={16} style={{ color: "#7c3aed" }} />
+          <BookOpen size={16} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
           {handledSubjects.length > 1 ? (
             <select
@@ -1205,11 +1205,11 @@ export function AttendanceEditor({
                 height: 38,
                 padding: "0 14px",
                 borderRadius: 8,
-                border: "2px solid #7c3aed",
-                background: "#f5f3ff",
+                border: "2px solid var(--cobalt)",
+                background: "var(--cobalt-soft)",
                 fontWeight: 700,
                 fontSize: ".9rem",
-                color: "#5b21b6",
+                color: "var(--cobalt-dark)",
                 minWidth: 160,
                 cursor: "pointer"
               }}
@@ -1227,9 +1227,9 @@ export function AttendanceEditor({
               )}
             </select>
           ) : handledSubjects.length === 1 ? (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".9rem", color: "#5b21b6" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid var(--cobalt)", background: "var(--cobalt-soft)", fontWeight: 700, fontSize: ".9rem", color: "var(--cobalt-dark)" }}>
               <span>{handledSubjects[0].name}</span>
-              <span style={{ fontSize: ".75rem", padding: "2px 7px", background: "#ede9fe", borderRadius: 4, color: "#6d28d9", fontWeight: 600 }}>Allocated</span>
+              <span style={{ fontSize: ".75rem", padding: "2px 7px", background: "var(--cobalt-tint)", borderRadius: 4, color: "var(--cobalt-dark)", fontWeight: 600 }}>Allocated</span>
             </div>
           ) : (
             <select
@@ -1301,7 +1301,7 @@ export function AttendanceEditor({
       {/* Teaching Duration & Time Row (Conducted Minutes) */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Clock size={15} style={{ color: "#4f46e5" }} />
+          <Clock size={15} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#334155" }}>Conducted Class:</span>
           <div style={{ display: "flex", gap: 4 }}>
             {durationOptions.map(m => (
@@ -1315,8 +1315,8 @@ export function AttendanceEditor({
                   fontSize: ".8rem",
                   fontWeight: 600,
                   cursor: "pointer",
-                  border: duration === m ? "1px solid #4f46e5" : "1px solid #cbd5e1",
-                  background: duration === m ? "#4f46e5" : "#fff",
+                  border: duration === m ? "1px solid var(--cobalt)" : "1px solid #cbd5e1",
+                  background: duration === m ? "var(--cobalt)" : "#fff",
                   color: duration === m ? "#fff" : "#475569",
                   transition: "all 0.15s ease"
                 }}
@@ -1354,16 +1354,16 @@ export function AttendanceEditor({
               gap: 4,
               padding: "4px 9px",
               borderRadius: 6,
-              border: "1px solid #c7d2fe",
-              background: "#eef2ff",
-              color: "#4338ca",
+              border: "1px solid var(--cobalt-line)",
+              background: "var(--cobalt-soft)",
+              color: "var(--cobalt-dark)",
               fontSize: ".78rem",
               fontWeight: 600,
               cursor: "pointer",
               transition: "all 0.15s ease"
             }}
           >
-            <Zap size={12} style={{ color: "#4f46e5" }} /> Set to Now
+            <Zap size={12} style={{ color: "var(--cobalt)" }} /> Set to Now
           </button>
 
           <span style={{ fontWeight: 600 }}>Time:</span>
@@ -1418,8 +1418,8 @@ export function AttendanceEditor({
               width: 26,
               height: 26,
               borderRadius: 6,
-              background: "#ede9fe",
-              color: "#7c3aed"
+              background: "var(--cobalt-tint)",
+              color: "var(--cobalt)"
             }}>
               <BookOpen size={15} />
             </span>
@@ -1438,9 +1438,9 @@ export function AttendanceEditor({
               <span style={{
                 fontSize: ".78rem",
                 fontWeight: 600,
-                color: "#6d28d9",
-                background: "#f5f3ff",
-                border: "1px solid #ddd6fe",
+                color: "var(--cobalt-dark)",
+                background: "var(--cobalt-soft)",
+                border: "1px solid var(--cobalt-line)",
                 padding: "3px 8px",
                 borderRadius: 999
               }}>
@@ -1616,7 +1616,7 @@ export function AttendanceEditor({
                         alignItems: "center",
                         gap: 8,
                         padding: "8px 10px",
-                        background: chapterProgress.status === "completed" ? "#f0fdf4" : someTopicsChecked ? "#f5f3ff" : "#fff",
+                        background: chapterProgress.status === "completed" ? "#f0fdf4" : someTopicsChecked ? "var(--cobalt-soft)" : "#fff",
                         borderBottom: isExpanded && topics.length > 0 ? "1px solid #f1f5f9" : "none"
                       }}>
                         <button
@@ -1651,8 +1651,8 @@ export function AttendanceEditor({
                             width: 20,
                             height: 20,
                             borderRadius: 4,
-                            border: allTopicsChecked ? "2px solid #7c3aed" : someTopicsChecked ? "2px solid #7c3aed" : "2px solid #cbd5e1",
-                            background: allTopicsChecked ? "#7c3aed" : someTopicsChecked ? "#ede9fe" : "#fff",
+                            border: allTopicsChecked ? "2px solid var(--cobalt)" : someTopicsChecked ? "2px solid var(--cobalt)" : "2px solid #cbd5e1",
+                            background: allTopicsChecked ? "var(--cobalt)" : someTopicsChecked ? "var(--cobalt-tint)" : "#fff",
                             display: "inline-flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -1662,7 +1662,7 @@ export function AttendanceEditor({
                           }}
                         >
                           {allTopicsChecked && <Check size={14} strokeWidth={3} style={{ color: "#fff" }} />}
-                          {someTopicsChecked && !allTopicsChecked && <span style={{ width: 8, height: 8, borderRadius: 2, background: "#7c3aed" }} />}
+                          {someTopicsChecked && !allTopicsChecked && <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--cobalt)" }} />}
                         </button>
 
                         <span
@@ -1926,8 +1926,8 @@ export function AttendanceEditor({
               flexDirection: "column",
               gap: 12,
               padding: "14px 16px",
-              background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fffbeb" : "#f5f3ff") : "#f8fafc",
-              border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "1.5px solid #fde68a" : "1.5px solid #ddd6fe") : "1px solid #e2e8f0",
+              background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fffbeb" : "var(--cobalt-soft)") : "#f8fafc",
+              border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "1.5px solid #fde68a" : "1.5px solid var(--cobalt-line)") : "1px solid #e2e8f0",
               borderRadius: 10,
               transition: "all 0.2s ease"
             }}>
@@ -1938,16 +1938,16 @@ export function AttendanceEditor({
                     width: 32,
                     height: 32,
                     borderRadius: 8,
-                    background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fef3c7" : "#ede9fe") : "#f1f5f9",
+                    background: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#fef3c7" : "var(--cobalt-tint)") : "#f1f5f9",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#64748b"
+                    color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "var(--cobalt)") : "#64748b"
                   }}>
                     <ClipboardList size={18} />
                   </div>
                   <div>
-                    <h4 style={{ margin: 0, fontSize: ".92rem", fontWeight: 800, color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "#5b21b6") : "#1e293b" }}>
+                    <h4 style={{ margin: 0, fontSize: ".92rem", fontWeight: 800, color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "var(--cobalt-dark)") : "#1e293b" }}>
                       Assignment & Submission Tracking
                     </h4>
                     <p style={{ margin: "2px 0 0 0", fontSize: ".78rem", color: "#64748b" }}>
@@ -2012,11 +2012,11 @@ export function AttendanceEditor({
                       height: 38,
                       padding: "0 12px",
                       borderRadius: 8,
-                      border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "2px solid #d97706" : "2px solid #7c3aed") : "1px solid #cbd5e1",
+                      border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "2px solid #d97706" : "2px solid var(--cobalt)") : "1px solid #cbd5e1",
                       background: "#fff",
                       fontSize: ".86rem",
                       fontWeight: 600,
-                      color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "#5b21b6") : "#0f172a",
+                      color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "var(--cobalt-dark)") : "#0f172a",
                       cursor: selectedBatch ? "pointer" : "not-allowed"
                     }}
                   >
@@ -2062,9 +2062,9 @@ export function AttendanceEditor({
                         gap: 5,
                         padding: "7px 12px",
                         borderRadius: 7,
-                        border: isCurrentAssignmentPastDue ? "1px solid #d97706" : "1px solid #7c3aed",
-                        background: isCurrentAssignmentPastDue ? "#fffbeb" : "#f5f3ff",
-                        color: isCurrentAssignmentPastDue ? "#b45309" : "#6d28d9",
+                        border: isCurrentAssignmentPastDue ? "1px solid #d97706" : "1px solid var(--cobalt)",
+                        background: isCurrentAssignmentPastDue ? "#fffbeb" : "var(--cobalt-soft)",
+                        color: isCurrentAssignmentPastDue ? "#b45309" : "var(--cobalt-dark)",
                         fontSize: ".8rem",
                         fontWeight: 700,
                         cursor: "pointer"
@@ -2115,7 +2115,7 @@ export function AttendanceEditor({
                   gap: 10,
                   padding: "10px 14px",
                   background: "#fff",
-                  border: isCurrentAssignmentPastDue ? "1px solid #fde68a" : "1px solid #e9d5ff",
+                  border: isCurrentAssignmentPastDue ? "1px solid #fde68a" : "1px solid var(--cobalt-tint)",
                   borderRadius: 8
                 }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -2187,7 +2187,7 @@ export function AttendanceEditor({
                 <span style={{ color: "#dc2626", fontWeight: 600 }}>Absent: <strong>{absentCount}</strong></span>
                 <span style={{ color: "#d97706", fontWeight: 600 }}>Late: <strong>{lateCount}</strong></span>
                 <span style={{ color: "#2563eb", fontWeight: 600 }}>Attentive: <strong>{attentiveCount}</strong></span>
-                <span style={{ color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#94a3b8", fontWeight: 600 }}>
+                <span style={{ color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "var(--cobalt)") : "#94a3b8", fontWeight: 600 }}>
                   Submitted: <strong>{assignmentSubmittedCount}</strong>
                   {assignmentLateCount > 0 && <span style={{ color: "#d97706", fontSize: ".76rem", marginLeft: 4 }}>({assignmentLateCount} Late)</span>}
                   {!selectedAssignmentId && <span style={{ color: "#94a3b8", fontSize: ".74rem", marginLeft: 4 }}>(Locked)</span>}
@@ -2238,7 +2238,7 @@ export function AttendanceEditor({
                     title="Mark all present"
                     style={{ border: "none", background: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center" }}
                   >
-                    <div style={{ width: 22, height: 22, borderRadius: 5, background: "#4f46e5", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
+                    <div style={{ width: 22, height: 22, borderRadius: 5, background: "var(--cobalt)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
                       <Check size={14} strokeWidth={3} />
                     </div>
                   </button>
@@ -2266,7 +2266,7 @@ export function AttendanceEditor({
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 5,
-                  color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "#7c3aed") : "#94a3b8",
+                  color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#d97706" : "var(--cobalt)") : "#94a3b8",
                   fontWeight: 700
                 }}>
                   <FileCheck size={15} strokeWidth={2.5} />
@@ -2311,7 +2311,7 @@ export function AttendanceEditor({
                     >
                       {/* Student info */}
                       <div className="attendance-student-cell">
-                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "#4f46e5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "var(--cobalt)" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
                           {currentStatus ? <Check size={14} strokeWidth={3} /> : null}
                         </div>
                         <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 64 }}>
@@ -2470,16 +2470,16 @@ export function AttendanceEditor({
                               cursor: "pointer",
                               transition: "all 0.15s ease",
                               border: isSubmitted
-                                ? (isStudentLateSubmission ? "1.5px solid #d97706" : "1.5px solid #7c3aed")
+                                ? (isStudentLateSubmission ? "1.5px solid #d97706" : "1.5px solid var(--cobalt)")
                                 : "1.5px solid #cbd5e1",
                               background: isSubmitted
-                                ? (isStudentLateSubmission ? "#fffbeb" : "#f5f3ff")
+                                ? (isStudentLateSubmission ? "#fffbeb" : "var(--cobalt-soft)")
                                 : "#ffffff",
                               color: isSubmitted
-                                ? (isStudentLateSubmission ? "#b45309" : "#6d28d9")
+                                ? (isStudentLateSubmission ? "#b45309" : "var(--cobalt-dark)")
                                 : "#64748b",
                               boxShadow: isSubmitted
-                                ? (isStudentLateSubmission ? "0 1px 3px rgba(217,119,6,0.2)" : "0 1px 3px rgba(124,58,237,0.2)")
+                                ? (isStudentLateSubmission ? "0 1px 3px rgba(217,119,6,0.2)" : "0 1px 3px rgba(29, 78, 216,0.2)")
                                 : "none"
                             }}
                           >
@@ -2491,7 +2491,7 @@ export function AttendanceEditor({
                                 </>
                               ) : (
                                 <>
-                                  <Check size={14} strokeWidth={3} style={{ color: "#7c3aed" }} />
+                                  <Check size={14} strokeWidth={3} style={{ color: "var(--cobalt)" }} />
                                   Submitted
                                 </>
                               )
@@ -2589,7 +2589,7 @@ export function AttendanceEditor({
         </div>
       )}
 
-      {/* Footer Actions (Image 2 style: Delete Record on Left + Cancel + Purple Save Attendance button on Right) */}
+      {/* Footer Actions (Image 2 style: Delete Record on Left + Cancel + Save Attendance button on Right) */}
       <div className="form-actions" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 6 }}>
         {activeSessionId && !showDeleteConfirm && (
           <button
@@ -2632,12 +2632,12 @@ export function AttendanceEditor({
             borderRadius: 8,
             fontWeight: 600,
             fontSize: ".92rem",
-            background: "#4f46e5",
+            background: "var(--cobalt)",
             color: "#ffffff",
             border: "none",
             cursor: busy || deleteBusy || !selectedBatch || students.length === 0 ? "not-allowed" : "pointer",
             opacity: busy || deleteBusy || !selectedBatch || students.length === 0 ? 0.6 : 1,
-            boxShadow: "0 2px 6px rgba(79,70,229,0.35)",
+            boxShadow: "0 2px 6px rgba(29, 78, 216,0.35)",
             transition: "all 0.15s ease"
           }}
         >
@@ -2687,7 +2687,7 @@ export function assignmentTypeBadge(kind: string) {
   const k = kind?.toLowerCase() ?? "";
   if (k === "seminar") {
     return (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe", fontSize: ".76rem", fontWeight: 750 }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: 999, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", border: "1px solid var(--cobalt-line)", fontSize: ".76rem", fontWeight: 750 }}>
         <Presentation size={12} /> Seminar
       </span>
     );
@@ -3104,7 +3104,7 @@ export function ClassSessionAssignmentEditor({
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "14px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
         {isAdmin && allStaff.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <User size={15} style={{ color: "#4f46e5" }} />
+            <User size={15} style={{ color: "var(--cobalt)" }} />
             <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Teacher:</span>
             <select
               value={selectedStaffId}
@@ -3120,13 +3120,13 @@ export function ClassSessionAssignmentEditor({
 
         {/* Subject Selector */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <BookOpen size={16} style={{ color: "#7c3aed" }} />
+          <BookOpen size={16} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
           {handledSubjects.length > 0 ? (
             <select
               value={selectedSubject}
               onChange={e => setSelectedSubject(e.target.value)}
-              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "2px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".88rem", color: "#5b21b6", cursor: "pointer" }}
+              style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "2px solid var(--cobalt)", background: "var(--cobalt-soft)", fontWeight: 700, fontSize: ".88rem", color: "var(--cobalt-dark)", cursor: "pointer" }}
             >
               {handledSubjects.map(s => (
                 <option key={s.id} value={s.id}>{String(s.name)}</option>
@@ -3207,10 +3207,10 @@ export function ClassSessionAssignmentEditor({
                   fontSize: ".88rem",
                   fontWeight: 700,
                   cursor: "pointer",
-                  border: isSelected ? "2px solid #4f46e5" : "1px solid #cbd5e1",
-                  background: isSelected ? "#eef2ff" : "#ffffff",
-                  color: isSelected ? "#4338ca" : "#475569",
-                  boxShadow: isSelected ? "0 2px 4px rgba(79,70,229,0.15)" : "none",
+                  border: isSelected ? "2px solid var(--cobalt)" : "1px solid #cbd5e1",
+                  background: isSelected ? "var(--cobalt-soft)" : "#ffffff",
+                  color: isSelected ? "var(--cobalt-dark)" : "#475569",
+                  boxShadow: isSelected ? "0 2px 4px rgba(29, 78, 216,0.15)" : "none",
                   transition: "all 0.15s ease"
                 }}
               >
@@ -3268,7 +3268,7 @@ export function ClassSessionAssignmentEditor({
       <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: 6, background: "#ede9fe", color: "#7c3aed" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: 6, background: "var(--cobalt-tint)", color: "var(--cobalt)" }}>
               <BookOpen size={15} />
             </span>
             <div>
@@ -3283,7 +3283,7 @@ export function ClassSessionAssignmentEditor({
 
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {selectedTopicIds.size > 0 && (
-              <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#6d28d9", background: "#f5f3ff", border: "1px solid #ddd6fe", padding: "3px 8px", borderRadius: 999 }}>
+              <span style={{ fontSize: ".78rem", fontWeight: 600, color: "var(--cobalt-dark)", background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", padding: "3px 8px", borderRadius: 999 }}>
                 {selectedTopicIds.size} Topics · {selectedSubtopicIds.size} Subtopics selected
               </span>
             )}
@@ -3357,12 +3357,12 @@ export function ClassSessionAssignmentEditor({
 
                         return (
                           <div key={topic.id} style={{ display: "flex", flexDirection: "column", gap: 4, paddingBottom: 6, borderBottom: "1px dashed #e2e8f0" }}>
-                            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: ".85rem", fontWeight: 600, color: isTopicChecked ? "#4338ca" : "#334155" }}>
+                            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: ".85rem", fontWeight: 600, color: isTopicChecked ? "var(--cobalt-dark)" : "#334155" }}>
                               <input
                                 type="checkbox"
                                 checked={isTopicChecked}
                                 onChange={() => toggleTopic(String(topic.id), chapter.id)}
-                                style={{ width: 16, height: 16, accentColor: "#4f46e5", cursor: "pointer" }}
+                                style={{ width: 16, height: 16, accentColor: "var(--cobalt)", cursor: "pointer" }}
                               />
                               <span>{String(topic.name)}</span>
                             </label>
@@ -3372,12 +3372,12 @@ export function ClassSessionAssignmentEditor({
                                 {subtopics.map(subtopic => {
                                   const isSubChecked = selectedSubtopicIds.has(String(subtopic.id));
                                   return (
-                                    <label key={subtopic.id} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: ".8rem", color: isSubChecked ? "#6d28d9" : "#64748b" }}>
+                                    <label key={subtopic.id} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: ".8rem", color: isSubChecked ? "var(--cobalt-dark)" : "#64748b" }}>
                                       <input
                                         type="checkbox"
                                         checked={isSubChecked}
                                         onChange={() => toggleSubtopic(String(subtopic.id), String(topic.id))}
-                                        style={{ width: 14, height: 14, accentColor: "#7c3aed", cursor: "pointer" }}
+                                        style={{ width: 14, height: 14, accentColor: "var(--cobalt)", cursor: "pointer" }}
                                       />
                                       <span>{String(subtopic.name)}</span>
                                     </label>
@@ -3453,11 +3453,11 @@ export function ClassSessionAssignmentEditor({
             borderRadius: 8,
             fontWeight: 600,
             fontSize: ".92rem",
-            background: "#4f46e5",
+            background: "var(--cobalt)",
             color: "#ffffff",
             border: "none",
             cursor: busy || !selectedClass || !selectedBatch || !title.trim() ? "not-allowed" : "pointer",
-            boxShadow: "0 2px 6px rgba(79,70,229,0.35)",
+            boxShadow: "0 2px 6px rgba(29, 78, 216,0.35)",
             transition: "all 0.15s ease"
           }}
         >
@@ -4006,7 +4006,7 @@ export function SessionsPage({
                   fontWeight: 700,
                   cursor: "pointer",
                   background: viewMode === "class-batch" ? "#ffffff" : "transparent",
-                  color: viewMode === "class-batch" ? "#4f46e5" : "#64748b",
+                  color: viewMode === "class-batch" ? "var(--cobalt)" : "#64748b",
                   boxShadow: viewMode === "class-batch" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                   transition: "all 0.15s ease"
                 }}
@@ -4027,7 +4027,7 @@ export function SessionsPage({
                   fontWeight: 700,
                   cursor: "pointer",
                   background: viewMode === "student" ? "#ffffff" : "transparent",
-                  color: viewMode === "student" ? "#4f46e5" : "#64748b",
+                  color: viewMode === "student" ? "var(--cobalt)" : "#64748b",
                   boxShadow: viewMode === "student" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                   transition: "all 0.15s ease"
                 }}
@@ -4178,21 +4178,21 @@ export function SessionsPage({
                 <div
                   className="stat-card animated-card"
                   style={{
-                    background: "linear-gradient(145deg, #ffffff 0%, #f5f3ff 100%)",
-                    borderColor: "#ddd6fe",
-                    borderLeft: "4px solid #6366f1",
-                    boxShadow: "0 6px 16px rgba(99, 102, 241, 0.08)",
+                    background: "linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%)",
+                    borderColor: "var(--cobalt-line)",
+                    borderLeft: "4px solid var(--cobalt-bright)",
+                    boxShadow: "0 6px 16px rgba(29, 78, 216, 0.08)",
                   }}
                 >
-                  <span className="feature-icon" style={{ background: "#e0e7ff", color: "#4338ca" }}>
+                  <span className="feature-icon" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                     <Calendar size={19} />
                   </span>
-                  <span className="stat-label" style={{ color: "#3730a3", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                  <span className="stat-label" style={{ color: "var(--cobalt-dark)", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
                     Sessions Recorded
                   </span>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                    <strong style={{ color: "#312e81" }}>{kpiStats.totalSessions}</strong>
-                    <span style={{ fontSize: ".78rem", color: "#6366f1", fontWeight: 600 }}>sessions</span>
+                    <strong style={{ color: "var(--navy)" }}>{kpiStats.totalSessions}</strong>
+                    <span style={{ fontSize: ".78rem", color: "var(--cobalt-bright)", fontWeight: 600 }}>sessions</span>
                   </div>
                   <span className="stat-note">{filterBatch ? "In selected batch" : "Across matching classes"}</span>
                 </div>
@@ -4232,22 +4232,22 @@ export function SessionsPage({
                 <div
                   className="stat-card animated-card"
                   style={{
-                    background: "linear-gradient(145deg, #ffffff 0%, #faf5ff 100%)",
-                    borderColor: "#e9d5ff",
-                    borderLeft: "4px solid #7c3aed",
-                    boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+                    background: "linear-gradient(145deg, #ffffff 0%, var(--surface) 100%)",
+                    borderColor: "var(--cobalt-tint)",
+                    borderLeft: "4px solid var(--cobalt)",
+                    boxShadow: "0 6px 16px rgba(29, 78, 216, 0.08)",
                     animationDelay: "100ms",
                   }}
                 >
-                  <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+                  <span className="feature-icon" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                     <Zap size={19} />
                   </span>
-                  <span className="stat-label" style={{ color: "#5b21b6", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                  <span className="stat-label" style={{ color: "var(--cobalt-dark)", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
                     Attentiveness
                   </span>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                    <strong style={{ color: "#6d28d9" }}>{kpiStats.attentiveRate}%</strong>
-                    <span style={{ fontSize: ".78rem", color: "#7c3aed", fontWeight: 600 }}>observed</span>
+                    <strong style={{ color: "var(--cobalt-dark)" }}>{kpiStats.attentiveRate}%</strong>
+                    <span style={{ fontSize: ".78rem", color: "var(--cobalt)", fontWeight: 600 }}>observed</span>
                   </div>
                   <span className="stat-note">Students rated attentive</span>
                 </div>
@@ -4286,7 +4286,7 @@ export function SessionsPage({
                     alignItems: "center",
                     padding: "10px 14px",
                     borderRadius: 12,
-                    background: "linear-gradient(135deg, #f8f7ff 0%, #f1f5f9 100%)",
+                    background: "linear-gradient(135deg, var(--surface) 0%, #f1f5f9 100%)",
                     border: "1px solid #e2e8f0",
                   }}
                 >
@@ -4302,9 +4302,9 @@ export function SessionsPage({
                       fontSize: ".78rem",
                       fontWeight: 600,
                       cursor: "pointer",
-                      border: !filterBatch ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
-                      background: !filterBatch ? "#eef2ff" : "#fff",
-                      color: !filterBatch ? "#4338ca" : "#64748b"
+                      border: !filterBatch ? "1.5px solid var(--cobalt)" : "1px solid #cbd5e1",
+                      background: !filterBatch ? "var(--cobalt-soft)" : "#fff",
+                      color: !filterBatch ? "var(--cobalt-dark)" : "#64748b"
                     }}
                   >
                     All Batches
@@ -4322,9 +4322,9 @@ export function SessionsPage({
                           fontSize: ".78rem",
                           fontWeight: 600,
                           cursor: "pointer",
-                          border: isSelected ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
-                          background: isSelected ? "#eef2ff" : "#fff",
-                          color: isSelected ? "#4338ca" : "#334155",
+                          border: isSelected ? "1.5px solid var(--cobalt)" : "1px solid #cbd5e1",
+                          background: isSelected ? "var(--cobalt-soft)" : "#fff",
+                          color: isSelected ? "var(--cobalt-dark)" : "#334155",
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 5
@@ -4388,7 +4388,7 @@ export function SessionsPage({
                                     <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", fontWeight: 700, fontSize: ".82rem", color: "#1e293b" }}>
                                       {item.className}
                                     </span>
-                                    <span style={{ padding: "2px 8px", borderRadius: 6, background: "#e0e7ff", fontWeight: 700, fontSize: ".82rem", color: "#4338ca" }}>
+                                    <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-tint)", fontWeight: 700, fontSize: ".82rem", color: "var(--cobalt-dark)" }}>
                                       {item.batchName}
                                     </span>
                                   </div>
@@ -4396,7 +4396,7 @@ export function SessionsPage({
 
                                 <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
                                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                                    <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                                    <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".78rem" }}>
                                       {item.subjectName}
                                     </span>
                                     <small style={{ color: "#475569", fontSize: ".78rem" }}>{item.staffName}</small>
@@ -4469,7 +4469,7 @@ export function SessionsPage({
 
                                 <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
                                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                    <span style={{ fontSize: ".78rem", color: "#5b21b6", fontWeight: 600 }}>
+                                    <span style={{ fontSize: ".78rem", color: "var(--cobalt-dark)", fontWeight: 600 }}>
                                       {item.attentiveCount} attentive ({item.totalStudents > 0 ? Math.round((item.attentiveCount / item.totalStudents) * 100) : 0}%)
                                     </span>
                                     <small style={{ fontSize: ".75rem", color: "#1e40af" }}>
@@ -4498,7 +4498,7 @@ export function SessionsPage({
                                         cursor: "pointer"
                                       }}
                                     >
-                                      <Eye size={13} style={{ color: "#4f46e5" }} /> View Roster
+                                      <Eye size={13} style={{ color: "var(--cobalt)" }} /> View Roster
                                     </button>
 
                                     {canEdit && (
@@ -4578,7 +4578,7 @@ export function SessionsPage({
                   <div
                     className="empty"
                     style={{
-                      background: "linear-gradient(180deg, #faf8ff 0%, #ffffff 100%)",
+                      background: "linear-gradient(180deg, var(--surface) 0%, #ffffff 100%)",
                       padding: "42px 20px",
                       borderRadius: 12,
                     }}
@@ -4787,21 +4787,21 @@ export function SessionsPage({
             <div
               className="stat-card animated-card"
               style={{
-                background: "linear-gradient(145deg, #ffffff 0%, #f5f3ff 100%)",
-                borderColor: "#ddd6fe",
-                borderLeft: "4px solid #6366f1",
-                boxShadow: "0 6px 16px rgba(99, 102, 241, 0.08)",
+                background: "linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%)",
+                borderColor: "var(--cobalt-line)",
+                borderLeft: "4px solid var(--cobalt-bright)",
+                boxShadow: "0 6px 16px rgba(29, 78, 216, 0.08)",
               }}
             >
-              <span className="feature-icon" style={{ background: "#e0e7ff", color: "#4338ca" }}>
+              <span className="feature-icon" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                 <ClipboardList size={19} />
               </span>
-              <span className="stat-label" style={{ color: "#3730a3", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+              <span className="stat-label" style={{ color: "var(--cobalt-dark)", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
                 Class Assignments
               </span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                <strong style={{ color: "#312e81" }}>{assignmentKpis.total}</strong>
-                <span style={{ fontSize: ".78rem", color: "#6366f1", fontWeight: 600 }}>assigned</span>
+                <strong style={{ color: "var(--navy)" }}>{assignmentKpis.total}</strong>
+                <span style={{ fontSize: ".78rem", color: "var(--cobalt-bright)", fontWeight: 600 }}>assigned</span>
               </div>
               <span className="stat-note">{filterBatch ? "In selected batch" : "Across matching batches"}</span>
             </div>
@@ -4832,22 +4832,22 @@ export function SessionsPage({
             <div
               className="stat-card animated-card"
               style={{
-                background: "linear-gradient(145deg, #ffffff 0%, #faf5ff 100%)",
-                borderColor: "#e9d5ff",
-                borderLeft: "4px solid #7c3aed",
-                boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+                background: "linear-gradient(145deg, #ffffff 0%, var(--surface) 100%)",
+                borderColor: "var(--cobalt-tint)",
+                borderLeft: "4px solid var(--cobalt)",
+                boxShadow: "0 6px 16px rgba(29, 78, 216, 0.08)",
                 animationDelay: "100ms",
               }}
             >
-              <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+              <span className="feature-icon" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                 <Sparkles size={19} />
               </span>
-              <span className="stat-label" style={{ color: "#5b21b6", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+              <span className="stat-label" style={{ color: "var(--cobalt-dark)", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
                 Quizzes &amp; Seminars
               </span>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                <strong style={{ color: "#6d28d9" }}>{assignmentKpis.quizzesAndSeminars}</strong>
-                <span style={{ fontSize: ".78rem", color: "#7c3aed", fontWeight: 600 }}>sessions</span>
+                <strong style={{ color: "var(--cobalt-dark)" }}>{assignmentKpis.quizzesAndSeminars}</strong>
+                <span style={{ fontSize: ".78rem", color: "var(--cobalt)", fontWeight: 600 }}>sessions</span>
               </div>
               <span className="stat-note">Interactive assignment types</span>
             </div>
@@ -4886,7 +4886,7 @@ export function SessionsPage({
                 alignItems: "center",
                 padding: "10px 14px",
                 borderRadius: 12,
-                background: "linear-gradient(135deg, #f8f7ff 0%, #f1f5f9 100%)",
+                background: "linear-gradient(135deg, var(--surface) 0%, #f1f5f9 100%)",
                 border: "1px solid #e2e8f0",
               }}
             >
@@ -4902,9 +4902,9 @@ export function SessionsPage({
                   fontSize: ".78rem",
                   fontWeight: 600,
                   cursor: "pointer",
-                  border: !filterBatch ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
-                  background: !filterBatch ? "#eef2ff" : "#fff",
-                  color: !filterBatch ? "#4338ca" : "#64748b"
+                  border: !filterBatch ? "1.5px solid var(--cobalt)" : "1px solid #cbd5e1",
+                  background: !filterBatch ? "var(--cobalt-soft)" : "#fff",
+                  color: !filterBatch ? "var(--cobalt-dark)" : "#64748b"
                 }}
               >
                 All Batches
@@ -4922,9 +4922,9 @@ export function SessionsPage({
                       fontSize: ".78rem",
                       fontWeight: 600,
                       cursor: "pointer",
-                      border: isSelected ? "1.5px solid #4f46e5" : "1px solid #cbd5e1",
-                      background: isSelected ? "#eef2ff" : "#fff",
-                      color: isSelected ? "#4338ca" : "#334155",
+                      border: isSelected ? "1.5px solid var(--cobalt)" : "1px solid #cbd5e1",
+                      background: isSelected ? "var(--cobalt-soft)" : "#fff",
+                      color: isSelected ? "var(--cobalt-dark)" : "#334155",
                       display: "inline-flex",
                       alignItems: "center",
                       gap: 5
@@ -4968,7 +4968,7 @@ export function SessionsPage({
                                 <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", fontWeight: 700, fontSize: ".82rem", color: "#1e293b" }}>
                                   {item.className}
                                 </span>
-                                <span style={{ padding: "2px 8px", borderRadius: 6, background: "#e0e7ff", fontWeight: 700, fontSize: ".82rem", color: "#4338ca" }}>
+                                <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-tint)", fontWeight: 700, fontSize: ".82rem", color: "var(--cobalt-dark)" }}>
                                   {item.batchName}
                                 </span>
                               </div>
@@ -4977,7 +4977,7 @@ export function SessionsPage({
                             {/* Subject & Staff */}
                             <td style={{ padding: "10px 14px", verticalAlign: "middle" }}>
                               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                                <span style={{ display: "inline-flex", width: "fit-content", padding: "1px 7px", borderRadius: 4, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".78rem" }}>
                                   {item.subjectName}
                                 </span>
                                 <small style={{ color: "#475569", fontSize: ".78rem" }}>{item.staffName}</small>
@@ -5024,9 +5024,9 @@ export function SessionsPage({
                                     gap: 4,
                                     padding: "2px 8px",
                                     borderRadius: 6,
-                                    background: "#f5f3ff",
-                                    color: "#6d28d9",
-                                    border: "1px solid #ddd6fe",
+                                    background: "var(--cobalt-soft)",
+                                    color: "var(--cobalt-dark)",
+                                    border: "1px solid var(--cobalt-line)",
                                     fontWeight: 700,
                                     fontSize: ".78rem",
                                     cursor: "pointer"
@@ -5085,7 +5085,7 @@ export function SessionsPage({
                                     cursor: "pointer"
                                   }}
                                 >
-                                  <Eye size={13} style={{ color: "#4f46e5" }} /> Details
+                                  <Eye size={13} style={{ color: "var(--cobalt)" }} /> Details
                                 </button>
 
                                 {canEdit && (
@@ -5192,7 +5192,7 @@ export function SessionsPage({
                 <strong style={{ fontSize: "1rem", color: "#0f172a" }}>{formatDateDisplay(inspectSession.date)}</strong>
                 <span style={{ fontSize: ".85rem", color: "#64748b", marginLeft: 8 }}>{formatTimeDisplay(inspectSession)}</span>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#6d28d9", background: "#f5f3ff", padding: "1px 7px", borderRadius: 4 }}>
+                  <span style={{ fontSize: ".8rem", fontWeight: 700, color: "var(--cobalt-dark)", background: "var(--cobalt-soft)", padding: "1px 7px", borderRadius: 4 }}>
                     {inspectSession.subjectName}
                   </span>
                   <span style={{ fontSize: ".8rem", color: "#475569" }}>
@@ -5213,7 +5213,7 @@ export function SessionsPage({
                     {inspectSession.lateCount} Late
                   </span>
                 )}
-                <span style={{ padding: "4px 9px", borderRadius: 6, background: "#f5f3ff", color: "#7c3aed", fontWeight: 750, fontSize: ".82rem", border: "1px solid #ddd6fe" }}>
+                <span style={{ padding: "4px 9px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt)", fontWeight: 750, fontSize: ".82rem", border: "1px solid var(--cobalt-line)" }}>
                   {inspectSession.attendanceRate}% Rate
                 </span>
               </div>
@@ -5312,7 +5312,7 @@ export function SessionsPage({
 
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {s.attentive ? (
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "#f5f3ff", color: "#7c3aed", fontWeight: 700, fontSize: ".74rem" }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 4, background: "var(--cobalt-soft)", color: "var(--cobalt)", fontWeight: 700, fontSize: ".74rem" }}>
                                 <Check size={11} strokeWidth={3} /> Attentive
                               </span>
                             ) : (
@@ -5435,11 +5435,11 @@ export function SessionsPage({
                       style={{
                         padding: "3px 10px",
                         borderRadius: 6,
-                        background: "#ede9fe",
-                        color: "#6d28d9",
+                        background: "var(--cobalt-tint)",
+                        color: "var(--cobalt-dark)",
                         fontWeight: 700,
                         fontSize: ".8rem",
-                        border: "1px solid #ddd6fe"
+                        border: "1px solid var(--cobalt-line)"
                       }}
                     >
                       {top?.name ? String(top.name) : "Topic " + topId}

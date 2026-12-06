@@ -565,9 +565,9 @@ export function PsychologistGuidancePage({
         style={{
           padding: "10px 14px",
           borderRadius: 10,
-          background: "#f5f3ff",
-          border: "1px solid #ddd6fe",
-          color: "#5b21b6",
+          background: "var(--cobalt-soft)",
+          border: "1px solid var(--cobalt-line)",
+          color: "var(--cobalt-dark)",
           fontSize: ".84rem",
         }}
       >
@@ -630,7 +630,7 @@ export function PsychologistGuidancePage({
                         {shares.length ? (
                           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                             {shares.map(sh => (
-                              <span key={sh.id} className="tag" style={{ background: "#ede9fe", color: "#5b21b6" }}>
+                              <span key={sh.id} className="tag" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                                 {sh.recipient_type === "specific_staff"
                                   ? `Staff: ${rowName(data, "staff", sh.recipient_staff_id)}`
                                   : String(sh.recipient_type).replaceAll("_", " ")}
@@ -868,7 +868,7 @@ export function PsychologistGuidancePage({
           <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #cbd5e1", display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
               <strong style={{ fontSize: ".94rem" }}>Written Guidance &amp; Stress Sharing</strong>
-              <span className="tag" style={{ background: recipientType === "psychologist_only" ? "#f1f5f9" : "#ede9fe" }}>
+              <span className="tag" style={{ background: recipientType === "psychologist_only" ? "#f1f5f9" : "var(--cobalt-tint)" }}>
                 <Lock size={12} /> Default: Private – Psychologist Only
               </span>
             </div>
@@ -917,8 +917,8 @@ export function PsychologistGuidancePage({
                             gap: 6,
                             padding: "5px 10px",
                             borderRadius: 8,
-                            background: checked ? "#ede9fe" : "#fff",
-                            border: `1px solid ${checked ? "#7c3aed" : "var(--line)"}`,
+                            background: checked ? "var(--cobalt-tint)" : "#fff",
+                            border: `1px solid ${checked ? "var(--cobalt)" : "var(--line)"}`,
                           }}
                         >
                           <input
@@ -942,8 +942,8 @@ export function PsychologistGuidancePage({
             )}
 
             {/* Separate Share with Student section */}
-            <div style={{ padding: 12, borderRadius: 10, background: "#fff", border: "1px solid #ddd6fe", display: "grid", gap: 8 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "#5b21b6" }}>
+            <div style={{ padding: 12, borderRadius: 10, background: "#fff", border: "1px solid var(--cobalt-line)", display: "grid", gap: 8 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "var(--cobalt-dark)" }}>
                 <input type="checkbox" checked={shareWithStudent} onChange={e => setShareWithStudent(e.target.checked)} />
                 Share with Student (separate student-facing approval — never inferred from Admin/Staff sharing)
               </label>
@@ -1201,8 +1201,8 @@ export function SharedGuidancePortal({
                       textAlign: "left",
                       padding: "10px 12px",
                       borderRadius: 10,
-                      border: selected ? "2px solid #7c3aed" : "1px solid var(--line)",
-                      background: selected ? "#f5f3ff" : "#fff",
+                      border: selected ? "2px solid var(--cobalt)" : "1px solid var(--line)",
+                      background: selected ? "var(--cobalt-soft)" : "#fff",
                     }}
                   >
                     <div>
@@ -1271,7 +1271,7 @@ export function GuidanceDetailCard({
     <div className="panel-stack" style={{ gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
         <div>
-          <span className="tag" style={{ background: "#ede9fe", color: "#5b21b6", marginBottom: 6 }}>
+          <span className="tag" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)", marginBottom: 6 }}>
             <FileCheck2 size={12} /> Psychologist Guidance Report ({String(report.status)})
           </span>
           <h2 style={{ margin: 0 }}>{String(report.report_title)}</h2>
@@ -1428,7 +1428,7 @@ export function StudentStressLevelSection({ data, studentId }: { data: Data; stu
         <div className="chart-wrap">
           <ResponsiveContainer width="100%" height={160} minWidth={0}>
             <AreaChart data={trend} margin={{ left: -16, right: 12, top: 8 }}>
-              <CartesianGrid vertical={false} stroke="#edeaf5" />
+              <CartesianGrid vertical={false} stroke="var(--line)" />
               <XAxis dataKey="assessment_date" tick={{ fontSize: 10 }} />
               <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
               <Tooltip />
@@ -1506,7 +1506,7 @@ export function StudentGuidanceReportTab({
       </div>
 
       {studentFacing.length > 0 && (
-        <div className="panel padded-panel" style={{ borderColor: "#ddd6fe" }}>
+        <div className="panel padded-panel" style={{ borderColor: "var(--cobalt-line)" }}>
           <div className="panel-head">
             <div>
               <h2>Student-Facing Guidance (Share with Student Approved)</h2>
@@ -1517,7 +1517,7 @@ export function StudentGuidanceReportTab({
             {studentFacing.map(sg => {
               const sc = (sg.student_approved_content as Record<string, unknown> | undefined) ?? {};
               return (
-                <div key={sg.id} style={{ padding: 14, borderRadius: 10, background: "#f5f3ff", border: "1px solid #ddd6fe", display: "grid", gap: 8 }}>
+                <div key={sg.id} style={{ padding: 14, borderRadius: 10, background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", display: "grid", gap: 8 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                     <strong>{String(sg.report_title)} ({String(sg.report_date)})</strong>
                     <button

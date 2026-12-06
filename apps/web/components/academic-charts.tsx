@@ -14,10 +14,10 @@ import { Empty } from "./ui";
 import styles from "./academic-charts.module.css";
 
 const metrics = {
-  Attendance: { label: "Attendance", tone: "purple", color: "#7542d3", icon: ClipboardCheck },
-  Assessment: { label: "Average score", tone: "blue", color: "#4d68cd", icon: GraduationCap },
-  Submissions: { label: "Submissions", tone: "green", color: "#118574", icon: ClipboardList },
-  Syllabus: { label: "Syllabus completion", tone: "amber", color: "#b86b24", icon: BookOpen },
+  Attendance: { label: "Attendance", tone: "cobalt", color: "var(--cobalt)", icon: ClipboardCheck },
+  Assessment: { label: "Average score", tone: "blue", color: "var(--cobalt-dark)", icon: GraduationCap },
+  Submissions: { label: "Submissions", tone: "navy", color: "var(--navy)", icon: ClipboardList },
+  Syllabus: { label: "Syllabus completion", tone: "crimson", color: "var(--crimson-dark)", icon: BookOpen },
 } as const;
 
 const number = new Intl.NumberFormat("en-IN");
@@ -25,7 +25,7 @@ const names = new Intl.Collator("en", { numeric: true });
 const rate = (value: number | null) => value == null ? "—" : `${value}%`;
 const percentages = [0, 25, 50, 75, 100];
 const chartTick = { fill: "#5b647a", fontSize: 11 };
-const tooltip = { border: "1px solid #e4deef", borderRadius: 10, fontSize: ".8rem", boxShadow: "0 6px 20px #1d123512" };
+const tooltip = { border: "1px solid var(--line)", borderRadius: 10, fontSize: ".8rem", boxShadow: "0 6px 20px #0b1f4c12" };
 
 type Scoped = ReturnType<typeof scope>;
 type TrendMetric = Exclude<keyof typeof metrics, "Syllabus">;
@@ -69,10 +69,10 @@ function ComparisonChart({ rows, series }: { rows: Comparison[]; series: Series[
       <div className={styles.comparisonScroll}>
         <ResponsiveContainer width="100%" height={height} minWidth={0}>
           <BarChart layout="vertical" data={rows} margin={{ top: 6, right: 17, bottom: 0, left: 0 }} barGap={4}>
-            <CartesianGrid horizontal={false} stroke="#ebe8f2" strokeDasharray="3 4" />
+            <CartesianGrid horizontal={false} stroke="var(--line)" strokeDasharray="3 4" />
             <XAxis type="number" domain={[0, 100]} ticks={percentages} tickFormatter={value => `${value}%`} tick={chartTick} axisLine={false} tickLine={false} />
             <YAxis type="category" dataKey="name" width={125} tickMargin={8} interval={0} tick={chartTick} tickFormatter={value => String(value).length > 20 ? `${String(value).slice(0, 19)}…` : value} axisLine={false} tickLine={false} />
-            <Tooltip contentStyle={tooltip} cursor={{ fill: "#f5f2fb" }} formatter={value => typeof value === "number" ? rate(value) : "—"} />
+            <Tooltip contentStyle={tooltip} cursor={{ fill: "var(--cobalt-soft)" }} formatter={value => typeof value === "number" ? rate(value) : "—"} />
             {series.map(({ key, label, color }) => (
               <Bar key={key} dataKey={key} name={label} fill={color} radius={[0, 5, 5, 0]} maxBarSize={15} isAnimationActive={!reduced} animationDuration={380} />
             ))}
@@ -197,12 +197,12 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
   const distributionData = distribution === "attendance"
     ? [
         { label: "Attended", count: attend.attended, color: "#168875" },
-        { label: "Missed", count: attend.missed, color: "#c6b4ef" },
+        { label: "Missed", count: attend.missed, color: "var(--crimson)" },
       ]
     : [
         { label: "Handed in", count: submissions.handedIn, color: "#168875" },
         { label: "Overdue", count: submissions.overdue, color: "#db8935" },
-        { label: "Pending", count: submissions.expected - submissions.handedIn - submissions.overdue, color: "#c6b4ef" },
+        { label: "Pending", count: submissions.expected - submissions.handedIn - submissions.overdue, color: "#64748b" },
       ];
   const stats = [
     { key: "Attendance", value: attend.rate, detail: `${number.format(attend.attended)} of ${number.format(attend.eligible)} counted as attended`, href: base + "/attendance" },
@@ -252,10 +252,10 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
             <AnimatedChart chartKey={metric}>
               <ResponsiveContainer width="100%" height={218} minWidth={0}>
                 <BarChart data={buckets} margin={{ top: 10, right: 12, bottom: 4, left: 0 }}>
-                  <CartesianGrid vertical={false} stroke="#ebe8f2" strokeDasharray="3 4" />
+                  <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 4" />
                   <XAxis dataKey="date" axisLine={false} tickLine={false} tick={chartTick} tickMargin={9} />
                   <YAxis width={42} domain={[0, 100]} ticks={percentages} tickFormatter={value => `${value}%`} tick={chartTick} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tooltip} cursor={{ fill: "#f5f2fb" }} labelFormatter={label => `Week ending ${label}`} formatter={value => typeof value === "number" ? rate(value) : "—"} />
+                  <Tooltip contentStyle={tooltip} cursor={{ fill: "var(--cobalt-soft)" }} labelFormatter={label => `Week ending ${label}`} formatter={value => typeof value === "number" ? rate(value) : "—"} />
                   <Bar name={metrics[metric].label} dataKey={metric} fill={metrics[metric].color} radius={[5, 5, 0, 0]} maxBarSize={42} isAnimationActive={!reduced} animationDuration={380} />
                 </BarChart>
               </ResponsiveContainer>
@@ -278,8 +278,8 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
       <div className={styles.comparisons}>
         <ChartCard title="Subject performance" detail="Finalized scores and current syllabus coverage">
           {subjects.length ? <ComparisonChart rows={subjects} series={[
-            { key: "Average score", label: "Average score", color: "#7542d3" },
-            { key: "Syllabus", label: "Syllabus completion", color: "#118574" },
+            { key: "Average score", label: "Average score", color: "var(--cobalt)" },
+            { key: "Syllabus", label: "Syllabus completion", color: "var(--crimson-dark)" },
           ]} /> : <Empty title="No subject data for these filters" />}
         </ChartCard>
         <ChartCard
@@ -292,7 +292,7 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
             </select>
           }
         >
-          {cohorts.length ? <ComparisonChart rows={cohorts} series={[{ key: "score", label: "Average score", color: "#4d68cd" }]} /> : <Empty title="No finalized assessment results" />}
+          {cohorts.length ? <ComparisonChart rows={cohorts} series={[{ key: "score", label: "Average score", color: "var(--cobalt-dark)" }]} /> : <Empty title="No finalized assessment results" />}
         </ChartCard>
       </div>
     </div>

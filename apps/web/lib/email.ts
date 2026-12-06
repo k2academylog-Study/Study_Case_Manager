@@ -69,14 +69,14 @@ export async function sendStaffInviteEmail({
           You have been invited to join the staff portal of your institution on Study Case Manager.
         </p>
         <div style="margin: 32px 0;">
-          <a href="${setupUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 15px; display: inline-block;">
+          <a href="${setupUrl}" style="background-color: #1d4ed8; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 15px; display: inline-block;">
             Set up your account
           </a>
         </div>
         <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin-top: 24px;">
           If the button above does not work, copy and paste this link into your browser:
         </p>
-        <p style="font-size: 13px; line-height: 1.5; color: #4f46e5; word-break: break-all;">
+        <p style="font-size: 13px; line-height: 1.5; color: #1d4ed8; word-break: break-all;">
           ${setupUrl}
         </p>
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 32px 0;" />
@@ -105,14 +105,14 @@ export async function sendPasswordResetEmail({
           We received a request to reset the password for your Study Case Manager account.
         </p>
         <div style="margin: 32px 0;">
-          <a href="${resetUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 15px; display: inline-block;">
+          <a href="${resetUrl}" style="background-color: #1d4ed8; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 15px; display: inline-block;">
             Reset Password
           </a>
         </div>
         <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin-top: 24px;">
           This link expires in 1 hour. If you did not request a password reset, you can safely ignore this email.
         </p>
-        <p style="font-size: 13px; line-height: 1.5; color: #4f46e5; word-break: break-all;">
+        <p style="font-size: 13px; line-height: 1.5; color: #1d4ed8; word-break: break-all;">
           ${resetUrl}
         </p>
       </div>

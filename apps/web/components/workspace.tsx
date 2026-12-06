@@ -669,14 +669,14 @@ export function Workspace({
                         borderRadius: 999,
                         fontSize: ".85rem",
                         fontWeight: 700,
-                        background: "#f5f3ff",
-                        color: "#5b21b6",
-                        border: "1px solid #ddd6fe",
+                        background: "var(--cobalt-soft)",
+                        color: "var(--cobalt-dark)",
+                        border: "1px solid var(--cobalt-line)",
                       }}
                     >
                       {sub.name}
                       {hasBatchAssignment && (
-                        <small style={{ color: "#6d28d9", fontWeight: 600 }}>· Batch assigned</small>
+                        <small style={{ color: "var(--cobalt-dark)", fontWeight: 600 }}>· Batch assigned</small>
                       )}
                     </span>
                   );
@@ -723,7 +723,7 @@ export function Workspace({
                 <h2>Integrations</h2>
                 <p>Credentials are configured on the web and AI services.</p>
               </div>
-              <span className="feature-icon purple">
+              <span className="feature-icon cobalt">
                 <Server size={20} />
               </span>
             </div>

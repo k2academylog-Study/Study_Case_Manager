@@ -211,7 +211,7 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     const onTimeSubmitted=studentWorkItems.filter(item=>item.sub&&["submitted","under_review","evaluated"].includes(String(item.sub.status))&&!item.isLate).length;
     const pendingOrMissedWork=Math.max(0,studentWorkItems.length-submittedCount);
     submissionBreakdown=[
-      {name:"Submitted on time",value:onTimeSubmitted,color:"#6366f1"},
+      {name:"Submitted on time",value:onTimeSubmitted,color:"#1d4ed8"},
       {name:"Late submission",value:lateSubmissionsCount,color:"#f59e0b"},
       {name:"Not submitted / Pending",value:pendingOrMissedWork,color:"#ef4444"},
     ].filter(item=>item.value>0);
@@ -399,13 +399,13 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     staffSessionBreakdown=[
       {name:"Completed",value:scoped.sessions.length,color:"#10b981"},
       {name:"Pending record",value:unrecorded.length,color:"#f59e0b"},
-      {name:"Rescheduled",value:rescheduledCount,color:"#6366f1"},
+      {name:"Rescheduled",value:rescheduledCount,color:"#1d4ed8"},
       {name:"Cancelled",value:cancelledCount,color:"#ef4444"},
     ].filter(x=>x.value>0);
 
     staffTopicBreakdown=[
       {name:"Completed",value:completedProgress.length,color:"#10b981"},
-      {name:"In progress",value:inProgList.length,color:"#6366f1"},
+      {name:"In progress",value:inProgList.length,color:"#1d4ed8"},
       {name:"Behind target",value:delayedProgress.length,color:"#ef4444"},
       {name:"Revision required",value:revisionProgress.length,color:"#f59e0b"},
       {name:"Not started",value:notStartedList.length,color:"#94a3b8"},

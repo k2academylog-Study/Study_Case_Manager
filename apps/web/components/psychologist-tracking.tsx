@@ -318,8 +318,8 @@ export function StressLevelTrackingPage({
                             gap: 6,
                             padding: "5px 10px",
                             borderRadius: 8,
-                            background: checked ? "#ede9fe" : "#fff",
-                            border: `1px solid ${checked ? "#7c3aed" : "var(--line)"}`,
+                            background: checked ? "var(--cobalt-tint)" : "#fff",
+                            border: `1px solid ${checked ? "var(--cobalt)" : "var(--line)"}`,
                             cursor: "pointer",
                           }}
                         >
@@ -365,7 +365,7 @@ export function StressLevelTrackingPage({
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height={230} minWidth={0}>
                 <AreaChart data={chartSeries} margin={{ left: -16, right: 12, top: 10 }}>
-                  <CartesianGrid vertical={false} stroke="#edeaf5" />
+                  <CartesianGrid vertical={false} stroke="var(--line)" />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} />
                   <Tooltip formatter={value => [`Level ${value} · ${stressDescriptor(Number(value))?.label ?? ""}`, "Stress"]} />
@@ -654,25 +654,25 @@ export function AssessmentHistoryPage({
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height={190} minWidth={0}>
                 <LineChart data={monthlySeries}>
-                  <CartesianGrid vertical={false} stroke="#edeaf5" />
+                  <CartesianGrid vertical={false} stroke="var(--line)" />
                   <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="overall" stroke="#7c3aed" strokeWidth={2.5} connectNulls isAnimationActive={!reduced} animationDuration={360} />
+                  <Line type="monotone" dataKey="overall" stroke="var(--cobalt)" strokeWidth={2.5} connectNulls isAnimationActive={!reduced} animationDuration={360} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           {MONTHLY_RATING_AREAS.slice(0, 6).map((area, idx) => {
-            const colors = ["#2563eb", "#059669", "#0891b2", "#9333ea", "#d97706", "#4f46e5"];
+            const colors = ["#2563eb", "#059669", "#0891b2", "var(--cobalt-dark)", "#d97706", "var(--cobalt)"];
             return (
               <div className="panel" style={{ padding: 14 }} key={area.key}>
                 <h3 style={{ fontSize: ".92rem", marginBottom: 6 }}>{area.label}</h3>
                 <div className="chart-wrap">
                   <ResponsiveContainer width="100%" height={190} minWidth={0}>
                     <LineChart data={monthlySeries}>
-                      <CartesianGrid vertical={false} stroke="#edeaf5" />
+                      <CartesianGrid vertical={false} stroke="var(--line)" />
                       <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                       <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                       <Tooltip />
@@ -691,7 +691,7 @@ export function AssessmentHistoryPage({
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height={190} minWidth={0}>
                 <AreaChart data={stressSeries}>
-                  <CartesianGrid vertical={false} stroke="#edeaf5" />
+                  <CartesianGrid vertical={false} stroke="var(--line)" />
                   <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 10 }} />
                   <Tooltip />
@@ -866,7 +866,7 @@ export function FollowupManagementPage({
       id: f.id,
       title: `${String(st?.name ?? "Student")} (${String(f.status)})`,
       start: f.scheduled_time ? `${String(f.scheduled_date)}T${String(f.scheduled_time).slice(0, 5)}:00` : String(f.scheduled_date),
-      backgroundColor: f.status === "completed" ? "#059669" : f.status === "cancelled" ? "#64748b" : "#7c3aed",
+      backgroundColor: f.status === "completed" ? "#059669" : f.status === "cancelled" ? "#64748b" : "var(--cobalt)",
       borderColor: "transparent",
     };
   });

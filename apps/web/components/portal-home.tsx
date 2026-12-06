@@ -53,7 +53,7 @@ export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: bool
           {/* The Two Portals Grid */}
           <div className="portal-cards-grid">
             
-            {/* Card 1: Admin Portal (Deep Navy & Royal Purple Theme) */}
+            {/* Admin portal */}
             <div className="portal-card-item portal-card-admin">
               <div className="portal-card-topbar portal-topbar-admin" />
               <div className="portal-card-inner">
@@ -77,7 +77,7 @@ export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: bool
               </div>
             </div>
 
-            {/* Card 2: Staff Portal (Royal Purple & Violet Theme) */}
+            {/* Staff portal */}
             <div className="portal-card-item portal-card-staff">
               <div className="portal-card-topbar portal-topbar-staff" />
               <div className="portal-card-inner">

@@ -289,8 +289,8 @@ export function StudentPromotionModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: "#ede9fe",
-              color: "#6d28d9",
+              background: "var(--cobalt-tint)",
+              color: "var(--cobalt-dark)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center"
@@ -363,7 +363,7 @@ export function StudentPromotionModal({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Calendar size={17} style={{ color: "#6d28d9" }} />
+            <Calendar size={17} style={{ color: "var(--cobalt-dark)" }} />
             <h3 style={{ margin: 0, fontSize: ".92rem", fontWeight: 750, color: "#1e293b" }}>
               Target Academic Year
             </h3>
@@ -376,7 +376,7 @@ export function StudentPromotionModal({
                 name="yearMode"
                 checked={selectedYearMode === "existing"}
                 onChange={() => setSelectedYearMode("existing")}
-                style={{ accentColor: "#6d28d9" }}
+                style={{ accentColor: "var(--cobalt-dark)" }}
               />
               Select Academic Year:
             </label>
@@ -410,7 +410,7 @@ export function StudentPromotionModal({
                 name="yearMode"
                 checked={selectedYearMode === "new"}
                 onChange={() => setSelectedYearMode("new")}
-                style={{ accentColor: "#6d28d9" }}
+                style={{ accentColor: "var(--cobalt-dark)" }}
               />
               + Create New Academic Year:
             </label>
@@ -425,7 +425,7 @@ export function StudentPromotionModal({
                   height: 36,
                   padding: "0 12px",
                   borderRadius: 7,
-                  border: "1.5px solid #7c3aed",
+                  border: "1.5px solid var(--cobalt)",
                   background: "#fff",
                   fontSize: ".86rem",
                   fontWeight: 600,
@@ -440,7 +440,7 @@ export function StudentPromotionModal({
         {/* Progression Table Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Layers size={17} style={{ color: "#4f46e5" }} />
+            <Layers size={17} style={{ color: "var(--cobalt)" }} />
             <h3 style={{ margin: 0, fontSize: ".94rem", fontWeight: 800, color: "#0f172a" }}>
               Class Progression & Student Placement
             </h3>
@@ -500,8 +500,8 @@ export function StudentPromotionModal({
                         borderRadius: 999,
                         fontSize: ".74rem",
                         fontWeight: 700,
-                        background: students.length > 0 ? "#e0e7ff" : "#e2e8f0",
-                        color: students.length > 0 ? "#4338ca" : "#64748b"
+                        background: students.length > 0 ? "var(--cobalt-tint)" : "#e2e8f0",
+                        color: students.length > 0 ? "var(--cobalt-dark)" : "#64748b"
                       }}
                     >
                       {students.length} student{students.length === 1 ? "" : "s"}
@@ -524,9 +524,9 @@ export function StudentPromotionModal({
                         height: 34,
                         padding: "0 10px",
                         borderRadius: 6,
-                        border: isGraduatingClass ? "1.5px solid #10b981" : "1.5px solid #6366f1",
+                        border: isGraduatingClass ? "1.5px solid #10b981" : "1.5px solid var(--cobalt-bright)",
                         background: isGraduatingClass ? "#ecfdf5" : "#fff",
-                        color: isGraduatingClass ? "#065f46" : "#3730a3",
+                        color: isGraduatingClass ? "#065f46" : "var(--cobalt-dark)",
                         fontWeight: 700,
                         fontSize: ".84rem",
                         cursor: "pointer"
@@ -591,7 +591,7 @@ export function StudentPromotionModal({
                                   </span>
                                 ) : (
                                   <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                                    <span style={{ color: "#4338ca", fontWeight: 700 }}>
+                                    <span style={{ color: "var(--cobalt-dark)", fontWeight: 700 }}>
                                       {String(targetClassObj?.name ?? "Next Class")}
                                     </span>
                                     <span>&rarr;</span>
@@ -613,7 +613,7 @@ export function StudentPromotionModal({
                                         ))}
                                       </select>
                                     ) : (
-                                      <span style={{ padding: "2px 6px", borderRadius: 4, background: "#e0e7ff", color: "#3730a3", fontSize: ".76rem", fontWeight: 700 }}>
+                                      <span style={{ padding: "2px 6px", borderRadius: 4, background: "var(--cobalt-tint)", color: "var(--cobalt-dark)", fontSize: ".76rem", fontWeight: 700 }}>
                                         Batch {batchInfo?.batchName ?? "A"}
                                         {batchInfo?.isAutoCreate && " (new)"}
                                       </span>
@@ -637,19 +637,19 @@ export function StudentPromotionModal({
                                     borderRadius: 6,
                                     border:
                                       action === "promote"
-                                        ? "1px solid #6366f1"
+                                        ? "1px solid var(--cobalt-bright)"
                                         : action === "graduate"
                                         ? "1px solid #10b981"
                                         : "1px solid #f59e0b",
                                     background:
                                       action === "promote"
-                                        ? "#f5f3ff"
+                                        ? "var(--cobalt-soft)"
                                         : action === "graduate"
                                         ? "#f0fdf4"
                                         : "#fffbeb",
                                     color:
                                       action === "promote"
-                                        ? "#4338ca"
+                                        ? "var(--cobalt-dark)"
                                         : action === "graduate"
                                         ? "#065f46"
                                         : "#b45309",
@@ -717,8 +717,8 @@ export function StudentPromotionModal({
               gap: 4,
               padding: "4px 9px",
               borderRadius: 6,
-              background: "#ede9fe",
-              color: "#5b21b6",
+              background: "var(--cobalt-tint)",
+              color: "var(--cobalt-dark)",
               fontWeight: 700
             }}
           >
@@ -778,8 +778,8 @@ export function StudentPromotionModal({
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              background: "#4f46e5",
-              borderColor: "#4f46e5",
+              background: "var(--cobalt)",
+              borderColor: "var(--cobalt)",
               padding: "8px 18px",
               fontWeight: 700,
               cursor: busy || summary.total === 0 ? "not-allowed" : "pointer"

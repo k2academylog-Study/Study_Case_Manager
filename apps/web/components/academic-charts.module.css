@@ -60,9 +60,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .stat:hover {
-    border-color: #d4bff6;
-    background: #fdfbff;
-    box-shadow: 0 8px 22px #582ec216;
+    border-color: var(--cobalt-line);
+    background: var(--surface);
+    box-shadow: 0 8px 22px #1d4ed816;
     transform: translateY(-2px);
   }
 }
@@ -131,7 +131,7 @@
   justify-self: start;
   padding: 3px;
   margin-bottom: 8px;
-  background: #f3f1f8;
+  background: var(--surface);
   border-radius: 10px;
 }
 
@@ -155,11 +155,11 @@
   inset: 0;
   border-radius: 7px;
   background: white;
-  box-shadow: 0 1px 4px #24134d20;
+  box-shadow: 0 1px 4px #0b1f4c20;
 }
 
 .segmented button[aria-pressed="true"] {
-  color: var(--purple-dark);
+  color: var(--cobalt-dark);
 }
 
 .distribution {
@@ -211,7 +211,7 @@
 
 .countLegend li {
   min-height: 31px;
-  border-top: 1px solid #eeedf4;
+  border-top: 1px solid var(--line);
 }
 
 .countLegend strong {
@@ -234,14 +234,14 @@
 }
 
 .dataTable {
-  border-top: 1px solid #eeedf4;
+  border-top: 1px solid var(--line);
   padding-top: 10px;
   margin-top: 5px;
 }
 
 .dataTable summary {
   width: fit-content;
-  color: var(--purple-dark);
+  color: var(--cobalt-dark);
   cursor: pointer;
   font-size: .78rem;
   font-weight: 700;

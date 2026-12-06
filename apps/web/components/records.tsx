@@ -81,9 +81,9 @@ export function StaffInvite({staff,base,run,entry,autoOpen=false,onClose}:{staff
             </div>
           </div>
         </div>
-        <div style={{background:"#f5f3ff",border:"1px solid #ddd6fe",borderRadius:8,padding:"10px 14px",fontSize:".85rem",color:"#5b21b6"}}>
+        <div style={{background:"var(--cobalt-soft)",border:"1px solid var(--cobalt-line)",borderRadius:8,padding:"10px 14px",fontSize:".85rem",color:"var(--cobalt-dark)"}}>
           <strong>First-time login requirement:</strong>
-          <p style={{margin:"4px 0 0",color:"#6d28d9",fontSize:".82rem"}}>
+          <p style={{margin:"4px 0 0",color:"var(--cobalt-dark)",fontSize:".82rem"}}>
             When this staff member logs in at <strong>/staff/login</strong> with this temporary password, the system will immediately require them to set their own permanent password before accessing the portal.
           </p>
         </div>
@@ -233,15 +233,15 @@ function SubjectMultiPicker({
           {fieldLabel}{required && <span aria-hidden="true"> *</span>}{" "}
           <small style={{ fontWeight: 400, color: "var(--muted)" }}>{hint}</small>
         </span>
-        <span style={{ fontSize: ".8rem", color: "var(--purple-dark)", fontWeight: 600 }}>
+        <span style={{ fontSize: ".8rem", color: "var(--cobalt-dark)", fontWeight: 600 }}>
           {selected.length} selected
         </span>
       </div>
 
       {selected.length > 0 ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 10px", background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: 8, alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 10px", background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", borderRadius: 8, alignItems: "center" }}>
           {selected.map(sub => (
-            <span key={sub} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#7c3aed", color: "#fff", padding: "4px 9px", borderRadius: 999, fontSize: ".8rem", fontWeight: 500 }}>
+            <span key={sub} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "var(--cobalt)", color: "#fff", padding: "4px 9px", borderRadius: 999, fontSize: ".8rem", fontWeight: 500 }}>
               {sub}
               <button
                 type="button"
@@ -256,7 +256,7 @@ function SubjectMultiPicker({
           <button
             type="button"
             onClick={() => onChange([])}
-            style={{ background: "transparent", border: 0, color: "#6d28d9", textDecoration: "underline", cursor: "pointer", fontSize: ".75rem", padding: "2px 6px", marginLeft: "auto" }}
+            style={{ background: "transparent", border: 0, color: "var(--cobalt-dark)", textDecoration: "underline", cursor: "pointer", fontSize: ".75rem", padding: "2px 6px", marginLeft: "auto" }}
           >
             Clear all
           </button>
@@ -318,9 +318,9 @@ function SubjectMultiPicker({
                 borderRadius: 999,
                 fontSize: ".8rem",
                 fontWeight: isSelected ? 600 : 400,
-                border: isSelected ? "1px solid #7c3aed" : "1px solid var(--line)",
-                background: isSelected ? "#ede9fe" : "#fff",
-                color: isSelected ? "#5b21b6" : "var(--foreground)",
+                border: isSelected ? "1px solid var(--cobalt)" : "1px solid var(--line)",
+                background: isSelected ? "var(--cobalt-tint)" : "#fff",
+                color: isSelected ? "var(--cobalt-dark)" : "var(--foreground)",
                 cursor: "pointer",
                 transition: "all 0.15s ease",
               }}
@@ -349,7 +349,7 @@ function formatSubjectListCell(value: unknown) {
   return (
     <span title={String(value)}>
       {items.slice(0, 2).join(", ")}{" "}
-      <span style={{ fontSize: ".75rem", color: "var(--purple-dark)", fontWeight: 600 }}>+{items.length - 2} more</span>
+      <span style={{ fontSize: ".75rem", color: "var(--cobalt-dark)", fontWeight: 600 }}>+{items.length - 2} more</span>
     </span>
   );
 }
@@ -564,8 +564,8 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
       </>}</select>:
       field.kind==="textarea"?<textarea {...props}/>:<input type={field.kind==="datetime"?"datetime-local":field.kind==="phone"?"tel":field.kind??"text"} {...props} min={field.min} step="any"/>}
-      {field.key==="admission_number"&&!entry&&<small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>✨ Auto-generated admission number</small>}
-      {!isTimetableClass&&field.source&&choices(field).length===0&&<small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
+      {field.key==="admission_number"&&!entry&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>✨ Auto-generated admission number</small>}
+      {!isTimetableClass&&field.source&&choices(field).length===0&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
     </label>;
   })}
@@ -635,9 +635,9 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
           </div>
         </div>
       </div>
-      <div style={{background:"#f5f3ff",border:"1px solid #ddd6fe",borderRadius:8,padding:"10px 14px",fontSize:".85rem",color:"#5b21b6"}}>
+      <div style={{background:"var(--cobalt-soft)",border:"1px solid var(--cobalt-line)",borderRadius:8,padding:"10px 14px",fontSize:".85rem",color:"var(--cobalt-dark)"}}>
         <strong>First-time login requirement:</strong>
-        <p style={{margin:"4px 0 0",color:"#6d28d9",fontSize:".82rem"}}>
+        <p style={{margin:"4px 0 0",color:"var(--cobalt-dark)",fontSize:".82rem"}}>
           When this staff member logs in at <strong>/staff/login</strong> with this temporary password, the system will immediately require them to set their own permanent password before accessing the portal.
         </p>
       </div>
@@ -666,7 +666,7 @@ export function recordValue(data:Data,row:Item,column:string){
   }
   if(referenceColumns[column])return rowName(data,referenceColumns[column],value);
   if(column==="attentive")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"#1d4ed8",fontWeight:600,fontSize:".8rem",background:"#eff6ff",padding:"2px 8px",borderRadius:6,border:"1px solid #bfdbfe"}}>Attentive</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;
-  if(column==="assignment_submitted")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"#7c3aed",fontWeight:600,fontSize:".8rem",background:"#f5f3ff",padding:"2px 8px",borderRadius:6,border:"1px solid #ddd6fe"}}>Submitted</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;
+  if(column==="assignment_submitted")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"var(--cobalt)",fontWeight:600,fontSize:".8rem",background:"var(--cobalt-soft)",padding:"2px 8px",borderRadius:6,border:"1px solid var(--cobalt-line)"}}>Submitted</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;
   if(column==="active")return <Status value={value?"active":"inactive"}/>;
   if(column==="status"||column.endsWith("_status"))return <Status value={value}/>;
   if(column==="completion"&&value!=null)return String(value)+"%";
@@ -767,7 +767,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
           type="button"
           className="button button-secondary"
           onClick={() => setPromoting(true)}
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, borderColor: "#818cf8", color: "#4f46e5", fontWeight: 700 }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, borderColor: "var(--cobalt-bright)", color: "var(--cobalt)", fontWeight: 700 }}
         >
           <TrendingUp size={16} /> Promote
         </button>

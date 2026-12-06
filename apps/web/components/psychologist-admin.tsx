@@ -357,9 +357,9 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
           gap: 10,
           padding: "10px 14px",
           borderRadius: 10,
-          background: "#f5f3ff",
-          border: "1px solid #ddd6fe",
-          color: "#5b21b6",
+          background: "var(--cobalt-soft)",
+          border: "1px solid var(--cobalt-line)",
+          color: "var(--cobalt-dark)",
           fontSize: ".85rem",
         }}
       >
@@ -439,7 +439,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
                       <td>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                           {scopes.filter(s => s.class_id).map(s => (
-                            <span key={s.id} className="tag" style={{ background: "#ede9fe", color: "#5b21b6" }}>
+                            <span key={s.id} className="tag" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
                               {rowName(data, "classes", s.class_id)}
                             </span>
                           ))}
@@ -607,8 +607,8 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
                           gap: 6,
                           padding: "5px 10px",
                           borderRadius: 8,
-                          background: checked ? "#ede9fe" : "#fff",
-                          border: `1px solid ${checked ? "#7c3aed" : "var(--line)"}`,
+                          background: checked ? "var(--cobalt-tint)" : "#fff",
+                          border: `1px solid ${checked ? "var(--cobalt)" : "var(--line)"}`,
                           cursor: "pointer",
                           fontWeight: 500,
                         }}
@@ -753,7 +753,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
                 </div>
               </div>
             </div>
-            <div style={{ background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: 8, padding: "10px 14px", fontSize: ".85rem", color: "#5b21b6" }}>
+            <div style={{ background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", borderRadius: 8, padding: "10px 14px", fontSize: ".85rem", color: "var(--cobalt-dark)" }}>
               <strong>First-login enforcement:</strong> When the psychologist signs in at <strong>/staff/login</strong> with this temporary password, they will be forced to choose a permanent password before reaching <strong>/staff/psychology/dashboard</strong>.
             </div>
             <div className="form-actions">

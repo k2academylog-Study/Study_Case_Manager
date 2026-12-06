@@ -30,7 +30,7 @@ function PsychStat({
   label: string;
   value: number | string;
   icon: React.ComponentType<{ size?: number }>;
-  tone: "purple" | "green" | "amber" | "blue";
+  tone: "cobalt" | "navy" | "crimson" | "blue";
 }) {
   return (
     <AnimatedCard interactive>
@@ -184,9 +184,9 @@ export function PsychologistDashboard({
           gap: 10,
           padding: "10px 14px",
           borderRadius: 10,
-          background: "#f5f3ff",
-          border: "1px solid #ddd6fe",
-          color: "#5b21b6",
+          background: "var(--cobalt-soft)",
+          border: "1px solid var(--cobalt-line)",
+          color: "var(--cobalt-dark)",
           fontSize: ".85rem",
         }}
       >
@@ -197,12 +197,12 @@ export function PsychologistDashboard({
       </div>
 
       <section className="stats-grid" style={{ marginBottom: 0 }}>
-        <PsychStat label="Total assigned students" value={students.length} icon={Users} tone="purple" />
-        <PsychStat label="Assessed this month" value={assessedThisMonthIds.size} icon={CheckCircle2} tone="green" />
-        <PsychStat label="Pending assessment" value={pendingAssessmentCount} icon={ClipboardList} tone="amber" />
+        <PsychStat label="Total assigned students" value={students.length} icon={Users} tone="cobalt" />
+        <PsychStat label="Assessed this month" value={assessedThisMonthIds.size} icon={CheckCircle2} tone="navy" />
+        <PsychStat label="Pending assessment" value={pendingAssessmentCount} icon={ClipboardList} tone="crimson" />
         <PsychStat label="Follow-ups scheduled" value={scheduledFollowups.length} icon={CalendarClock} tone="blue" />
-        <PsychStat label="Priority review" value={priorityStudents.length} icon={AlertTriangle} tone="amber" />
-        <PsychStat label="Guidance reports shared" value={sharedGuidanceCount} icon={FileCheck2} tone="purple" />
+        <PsychStat label="Priority review" value={priorityStudents.length} icon={AlertTriangle} tone="crimson" />
+        <PsychStat label="Guidance reports shared" value={sharedGuidanceCount} icon={FileCheck2} tone="cobalt" />
         <PsychStat label="Recent assessments" value={assessments.length} icon={HeartPulse} tone="blue" />
       </section>
 
@@ -672,8 +672,8 @@ export function PsychologistStudentsPage({
                       textAlign: "left",
                       padding: "10px 12px",
                       borderRadius: 10,
-                      border: active ? "2px solid #7c3aed" : "1px solid var(--line)",
-                      background: active ? "#f5f3ff" : "#fff",
+                      border: active ? "2px solid var(--cobalt)" : "1px solid var(--line)",
+                      background: active ? "var(--cobalt-soft)" : "#fff",
                     }}
                   >
                     <span className="person-cell">
@@ -685,7 +685,7 @@ export function PsychologistStudentsPage({
                         </small>
                       </span>
                     </span>
-                    <small style={{ color: active ? "#5b21b6" : "var(--muted)", fontWeight: 600 }}>
+                    <small style={{ color: active ? "var(--cobalt-dark)" : "var(--muted)", fontWeight: 600 }}>
                       {latest ? String(latest.assessment_date) : "New"}
                     </small>
                   </button>
@@ -707,7 +707,7 @@ export function PsychologistStudentsPage({
                       src={`/api/files?type=student&id=${selectedStudent.id}`}
                       alt={String(selectedStudent.name)}
                       onError={() => setImgError(prev => ({ ...prev, [selectedStudent.id]: true }))}
-                      style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover", border: "2px solid #ddd6fe" }}
+                      style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--cobalt-line)" }}
                     />
                   ) : (
                     <Initials name={String(selectedStudent.name)} />
@@ -731,9 +731,9 @@ export function PsychologistStudentsPage({
               </div>
 
               <div className="stats-grid-3">
-                <div style={{ padding: "12px 14px", borderRadius: 12, background: "linear-gradient(145deg, #ffffff 0%, #f5f1ff 100%)", border: "1px solid #ded0fb", borderLeft: "4px solid #7c3aed" }}>
-                  <small style={{ color: "#5b21b6", fontWeight: 700, display: "block", marginBottom: 4 }}>Last Assessment Date</small>
-                  <strong style={{ color: "#312e81" }}>{selectedAssessments[0]?.assessment_date ? String(selectedAssessments[0].assessment_date) : "None yet"}</strong>
+                <div style={{ padding: "12px 14px", borderRadius: 12, background: "linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%)", border: "1px solid var(--cobalt-line)", borderLeft: "4px solid var(--cobalt)" }}>
+                  <small style={{ color: "var(--cobalt-dark)", fontWeight: 700, display: "block", marginBottom: 4 }}>Last Assessment Date</small>
+                  <strong style={{ color: "var(--navy)" }}>{selectedAssessments[0]?.assessment_date ? String(selectedAssessments[0].assessment_date) : "None yet"}</strong>
                 </div>
                 <div style={{ padding: "12px 14px", borderRadius: 12, background: stressDesc ? stressDesc.bg : "linear-gradient(145deg, #ffffff 0%, #fffbeb 100%)", border: `1px solid ${stressDesc ? stressDesc.border : "#fde68a"}`, borderLeft: `4px solid ${stressDesc ? stressDesc.color : "#f59e0b"}` }}>
                   <small style={{ color: stressDesc ? stressDesc.color : "#92400e", fontWeight: 700, display: "block", marginBottom: 4 }}>Current Stress Level</small>

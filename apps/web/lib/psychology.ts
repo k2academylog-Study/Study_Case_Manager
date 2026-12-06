@@ -185,7 +185,7 @@ export const MONTHLY_RATING_SCALE = [
   { value: 2, label: "Developing", color: "#d97706", bg: "#fffbeb", border: "#fde68a" },
   { value: 3, label: "Satisfactory", color: "#2563eb", bg: "#eff6ff", border: "#bfdbfe" },
   { value: 4, label: "Good", color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" },
-  { value: 5, label: "Very good", color: "#6d28d9", bg: "#f5f3ff", border: "#ddd6fe" },
+  { value: 5, label: "Very good", color: "#0b1f4c", bg: "#dbeafe", border: "#93c5fd" },
 ] as const;
 
 export const STRESS_LEVEL_SCALE = [

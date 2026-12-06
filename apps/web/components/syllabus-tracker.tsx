@@ -160,7 +160,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                     fontWeight: 700,
                     cursor: "pointer",
                     background: active ? "#ffffff" : "transparent",
-                    color: active ? "#4f46e5" : "#64748b",
+                    color: active ? "var(--cobalt)" : "#64748b",
                     boxShadow: active ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
                   }}
                 >
@@ -181,7 +181,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                 fontWeight: 700,
                 cursor: "pointer",
                 background: allDates ? "#ffffff" : "transparent",
-                color: allDates ? "#4f46e5" : "#64748b",
+                color: allDates ? "var(--cobalt)" : "#64748b",
                 boxShadow: allDates ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
               }}
             >
@@ -238,7 +238,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                 Today
               </button>
 
-              <span style={{ fontSize: ".84rem", fontWeight: 700, color: "#4338ca", background: "#eef2ff", padding: "5px 11px", borderRadius: 999 }}>
+              <span style={{ fontSize: ".84rem", fontWeight: 700, color: "var(--cobalt-dark)", background: "var(--cobalt-soft)", padding: "5px 11px", borderRadius: 999 }}>
                 {tracker.range.label}
               </span>
             </div>
@@ -337,19 +337,19 @@ export function SyllabusTracker({ data }: { data: Data }) {
         <div
           className="stat-card animated-card"
           style={{
-            background: "linear-gradient(145deg, #ffffff 0%, #f5f1ff 100%)",
-            borderColor: "#ded0fb",
-            borderLeft: "4px solid #7c3aed",
-            boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+            background: "linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%)",
+            borderColor: "var(--cobalt-line)",
+            borderLeft: "4px solid var(--cobalt)",
+            boxShadow: "0 6px 16px rgba(29, 78, 216, 0.08)",
           }}
         >
-          <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+          <span className="feature-icon" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}>
             <CalendarDays size={20} />
           </span>
-          <span className="stat-label" style={{ color: "#4c1d95" }}>
+          <span className="stat-label" style={{ color: "var(--navy)" }}>
             Teaching logs ({allDates ? "All" : period})
           </span>
-          <strong style={{ color: "#5b21b6" }}>{tracker.kpis.sessionsLogged}</strong>
+          <strong style={{ color: "var(--cobalt-dark)" }}>{tracker.kpis.sessionsLogged}</strong>
           <span className="stat-note">
             {tracker.kpis.activeTeachers} active {tracker.kpis.activeTeachers === 1 ? "teacher" : "teachers"} logged
           </span>
@@ -459,7 +459,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                 >
                   <strong style={{ fontSize: ".92rem", color: "#0f172a" }}>{group.label}</strong>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#eef2ff", color: "#4338ca" }}>
+                    <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)" }}>
                       {group.entries.length} {group.entries.length === 1 ? "session" : "sessions"}
                     </span>
                     {group.completedCount > 0 && (
@@ -494,7 +494,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                             <Initials name={entry.staffName} />
                             <strong>{entry.staffName}</strong>
                           </span>
-                          <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                          <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".78rem" }}>
                             {entry.subjectName}
                           </span>
                           <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", color: "#1e293b", fontWeight: 600, fontSize: ".78rem" }}>
@@ -587,7 +587,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
             <h2>Syllabus coverage by teacher &amp; subject</h2>
             <p>Cumulative chapter and topic completion across selected filters</p>
           </div>
-          <span className="feature-icon purple"><UsersRound size={18} /></span>
+          <span className="feature-icon cobalt"><UsersRound size={18} /></span>
         </div>
 
         {tracker.summaries.length > 0 ? (
@@ -614,7 +614,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
                       </span>
                     </td>
                     <td>
-                      <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".8rem" }}>
+                      <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".8rem" }}>
                         {row.subjectName}
                       </span>
                     </td>

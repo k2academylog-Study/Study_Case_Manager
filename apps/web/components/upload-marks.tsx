@@ -416,22 +416,22 @@ export function UploadMarksPage({
             justifyContent: "space-between",
             gap: "12px",
             padding: "13px 16px",
-            background: "linear-gradient(135deg, #f6f2ff 0%, #eff5ff 100%)",
-            borderColor: "#dfd2fb",
+            background: "linear-gradient(135deg, var(--cobalt-soft) 0%, #eff5ff 100%)",
+            borderColor: "var(--cobalt-line)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <span
               className="small-icon"
               style={{
-                background: "var(--purple)",
+                background: "var(--cobalt)",
                 color: "#fff",
-                boxShadow: "0 4px 10px rgba(124, 58, 237, 0.25)",
+                boxShadow: "0 4px 10px rgba(29, 78, 216, 0.25)",
               }}
             >
               <BookOpen size={16} />
             </span>
-            <span style={{ fontSize: "0.86rem", fontWeight: 650, color: "#44346a" }}>
+            <span style={{ fontSize: "0.86rem", fontWeight: 650, color: "var(--navy)" }}>
               Your subject scope:
             </span>
             {subjectChoices.map(sub => (
@@ -444,11 +444,11 @@ export function UploadMarksPage({
                   padding: "4px 12px",
                   borderRadius: "999px",
                   background: "#ffffff",
-                  border: "1px solid #d8c6fb",
-                  color: "#5b21b6",
+                  border: "1px solid var(--cobalt-line)",
+                  color: "var(--cobalt-dark)",
                   fontSize: "0.82rem",
                   fontWeight: 700,
-                  boxShadow: "0 2px 6px rgba(124, 58, 237, 0.08)",
+                  boxShadow: "0 2px 6px rgba(29, 78, 216, 0.08)",
                 }}
               >
                 {sub.name}
@@ -462,11 +462,11 @@ export function UploadMarksPage({
               gap: "6px",
               fontSize: "0.78rem",
               fontWeight: 600,
-              color: "#5b4e7d",
+              color: "var(--muted)",
               background: "rgba(255,255,255,0.75)",
               padding: "4px 10px",
               borderRadius: "999px",
-              border: "1px solid #e6def8",
+              border: "1px solid var(--line)",
             }}
           >
             <ShieldCheck size={14} style={{ color: "#059669" }} />
@@ -494,22 +494,22 @@ export function UploadMarksPage({
         <div
           className="stat-card animated-card"
           style={{
-            background: "linear-gradient(145deg, #ffffff 0%, #f6f1ff 100%)",
-            borderColor: "#ded0fb",
-            borderLeft: "4px solid #7c3aed",
-            boxShadow: "0 6px 18px rgba(124, 58, 237, 0.08)",
+            background: "linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%)",
+            borderColor: "var(--cobalt-line)",
+            borderLeft: "4px solid var(--cobalt)",
+            boxShadow: "0 6px 18px rgba(29, 78, 216, 0.08)",
           }}
         >
           <span
             className="feature-icon"
-            style={{ background: "#ede9fe", color: "#6d28d9" }}
+            style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)" }}
           >
             <Award size={19} />
           </span>
-          <span className="stat-label" style={{ color: "#4c1d95" }}>
+          <span className="stat-label" style={{ color: "var(--navy)" }}>
             Tests in Your Subjects
           </span>
-          <strong style={{ color: "#5b21b6" }}>{scopedAssessments.length}</strong>
+          <strong style={{ color: "var(--cobalt-dark)" }}>{scopedAssessments.length}</strong>
           <span className="stat-note">Unit tests, quizzes &amp; term exams</span>
         </div>
 
@@ -578,10 +578,10 @@ export function UploadMarksPage({
               display: "inline-flex",
               flexWrap: "wrap",
               gap: "4px",
-              background: "#f2effa",
+              background: "var(--surface)",
               padding: "4px",
               borderRadius: "10px",
-              border: "1px solid #e5dcf8",
+              border: "1px solid var(--cobalt-line)",
             }}
           >
             <button
@@ -599,8 +599,8 @@ export function UploadMarksPage({
                 fontSize: "0.85rem",
                 fontWeight: 700,
                 background: tab === "tests" ? "#ffffff" : "transparent",
-                color: tab === "tests" ? "#6d28d9" : "#555070",
-                boxShadow: tab === "tests" ? "0 2px 6px rgba(109, 40, 217, 0.12)" : "none",
+                color: tab === "tests" ? "var(--cobalt-dark)" : "#475569",
+                boxShadow: tab === "tests" ? "0 2px 6px rgba(29, 78, 216, 0.12)" : "none",
                 transition: "all 150ms ease",
               }}
             >
@@ -622,7 +622,7 @@ export function UploadMarksPage({
                 fontSize: "0.85rem",
                 fontWeight: 700,
                 background: tab === "assignments" ? "#ffffff" : "transparent",
-                color: tab === "assignments" ? "#1d4ed8" : "#555070",
+                color: tab === "assignments" ? "#1d4ed8" : "#475569",
                 boxShadow: tab === "assignments" ? "0 2px 6px rgba(37, 99, 235, 0.12)" : "none",
                 transition: "all 150ms ease",
               }}
@@ -745,9 +745,9 @@ export function UploadMarksPage({
                                 alignItems: "center",
                                 padding: "3px 10px",
                                 borderRadius: "999px",
-                                background: "#f2ecff",
-                                border: "1px solid #dfd2fa",
-                                color: "#5b21b6",
+                                background: "var(--cobalt-tint)",
+                                border: "1px solid var(--cobalt-line)",
+                                color: "var(--cobalt-dark)",
                                 fontSize: "0.76rem",
                                 fontWeight: 700,
                               }}
