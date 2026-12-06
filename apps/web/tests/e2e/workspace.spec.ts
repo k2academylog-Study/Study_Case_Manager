@@ -109,6 +109,7 @@ test("an approved standalone stress level appears in Student Performance", async
   const studentName = "Aarav Mehta S.";
   await page.goto(`/demo/staff/psychology/stress?student=${studentId}`);
   await expect(page.getByLabel("Assigned Student")).toHaveValue(studentId);
+  await expect(page.getByLabel("Visibility Scope").locator("option")).toHaveText(["Psychologist only", "Admin", "Selected staff"]);
   await page.getByRole("button", { name: /^Level 4/ }).click();
   await page.getByLabel("Optional Confidential Stress Notes").fill("Private assessment note");
   await page.getByLabel("Visibility Scope").selectOption("specific_staff");
@@ -205,20 +206,30 @@ test("guidance shares only the sections and notes approved for each recipient", 
   const title = "Section permissions test report";
   await page.goto("/demo/staff/psychology/guidance");
   await expect(page.getByRole("combobox", { name: /^Section \d access$/ })).toHaveCount(8);
+  const writtenAudience = page.getByLabel("Share written guidance with");
+  const writtenStaff = page.getByRole("group", { name: "Staff for written guidance" });
+  const accessOptions = ["Psychologist only", "Admin", "Selected staff"];
+  await expect(writtenAudience.locator("option")).toHaveText(accessOptions);
+  await expect(page.getByLabel("Section 6 access").locator("option")).toHaveText(accessOptions);
+  await expect(page.getByRole("checkbox", { name: /Share with Student/ })).toHaveCount(0);
   await page.getByLabel("Report Title").fill(title);
   await page.getByLabel("Section 3 notes").fill("Psychologist’s private notes");
   await page.getByLabel("Section 6 notes").fill("Support approved for admin");
   await page.getByLabel("Section 6 access").selectOption("admin");
   await page.getByRole("checkbox", { name: "Share notes from this section" }).check();
   await page.getByLabel("Section 8 access").selectOption("admin");
-  await page.getByLabel("Share written guidance with").selectOption("staff");
+  await writtenAudience.selectOption("specific_staff");
+  await page.getByRole("button", { name: "Publish / Share Report" }).click();
+  await expect(page.getByText("Select at least one assigned teaching staff member when sharing with specific staff.")).toBeVisible();
+  await writtenStaff.getByRole("checkbox", { name: "Priya Sharma" }).check();
   await page.getByRole("button", { name: "Save Draft" }).click();
   await expect(page.getByText(/Guidance report saved as Draft/)).toBeVisible();
   await page.reload();
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Edit / Permissions" }).click();
-  await expect(page.getByLabel("Share written guidance with")).toHaveValue("staff");
+  await expect(writtenAudience).toHaveValue("specific_staff");
+  await expect(writtenStaff.getByRole("checkbox", { name: "Priya Sharma" })).toBeChecked();
   await expect(page.getByLabel("Section 6 access")).toHaveValue("admin");
-  await page.getByLabel("Share written guidance with").selectOption("psychologist_only");
+  await writtenAudience.selectOption("psychologist_only");
   await page.getByRole("button", { name: "Preview Before Publishing" }).click();
   const preview = page.getByRole("dialog");
   await expect(preview.getByText("Support approved for admin")).toBeVisible();
@@ -241,6 +252,9 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await expect(page.getByLabel("Section 3 notes")).toHaveValue("Psychologist’s private notes");
   await expect(page.getByLabel("Section 6 access")).toHaveValue("admin");
   await page.getByLabel("Section 6 access").selectOption("psychologist_only");
+  await writtenAudience.selectOption("specific_staff");
+  await writtenStaff.getByRole("checkbox", { name: "Priya Sharma" }).check();
+  await page.getByLabel("Guidance Summary").fill("Guidance for the selected teacher");
   await page.getByRole("button", { name: "Publish / Share Report" }).click();
   await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
 
@@ -248,6 +262,32 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await page.getByRole("button", { name: new RegExp(title) }).click();
   await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
   await expect(page.getByText(/^Section 6 ·/)).toHaveCount(0);
+  await expect(page.getByText("Guidance for the selected teacher")).toHaveCount(0);
+
+  await page.goto("/demo/staff/guidance-reports");
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await expect(page.getByText("Guidance for the selected teacher")).toBeVisible();
+  await expect(page.getByText(/^Section 8 ·/)).toHaveCount(0);
+});
+
+test("republishing a guidance report replaces older student and broad staff shares", async ({ page }) => {
+  const title = "Classroom Confidence & Exam Readiness Support";
+  await page.goto("/demo/staff/psychology/guidance");
+  const report = page.getByRole("row", { name: new RegExp(title) });
+  await expect(report.getByText("student", { exact: true })).toBeVisible();
+  await report.getByRole("button", { name: "Edit / Permissions" }).click();
+  await expect(page.getByText(/Saving this report replaces its previous sharing permissions/)).toBeVisible();
+  await expect(page.getByLabel("Share written guidance with")).toHaveValue("psychologist_only");
+  await expect(page.getByLabel("Section 6 access")).toHaveValue("psychologist_only");
+  await page.getByLabel("Share written guidance with").selectOption("admin");
+  await page.getByRole("button", { name: "Publish / Share Report" }).click();
+  await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
+  await expect(report.getByText("student", { exact: true })).toHaveCount(0);
+
+  await page.goto("/demo/staff/guidance-reports");
+  await expect(page.getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
+  await page.goto("/demo/admin/guidance-reports");
+  await expect(page.getByRole("button", { name: new RegExp(title) })).toBeVisible();
 });
 
 test("admin deletes single and multiple teaching assignment records", async ({ page }) => {

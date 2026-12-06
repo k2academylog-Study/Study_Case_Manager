@@ -3,6 +3,7 @@ import {
   MONTHLY_RATING_AREAS,
   PSYCHOLOGY_SECTIONS,
   STRESS_LEVEL_SCALE,
+  buildGuidanceRecord,
   countWords,
   saveAssessmentSchema,
   saveGuidanceSchema,
@@ -103,6 +104,44 @@ describe("Psychology validation and domain rules", () => {
     expect(guidance.recipient_type).toBe("psychologist_only");
     expect(guidance.share_with_student).toBe(false);
     expect(guidance.approved_fields.include_manual_notes).toBe(false);
+  });
+
+  it("restricts new guidance to admin or explicitly selected staff", () => {
+    const guidance = {
+      id: "00000000-0000-4000-8000-000000000999",
+      student_id: "00000000-0000-4000-8000-000000000500",
+      report_title: "Support Plan",
+      report_date: "2026-11-30",
+      status: "published",
+    };
+    for (const audience of ["student", "staff", "admin_and_staff"]) {
+      expect(saveGuidanceSchema.safeParse({ ...guidance, recipient_type: audience }).success).toBe(false);
+      expect(saveGuidanceSchema.safeParse({
+        ...guidance, section_permissions: { learning_attitude: { audience } },
+      }).success).toBe(false);
+    }
+    expect(saveGuidanceSchema.safeParse({ ...guidance, share_with_student: true }).success).toBe(false);
+    expect(saveGuidanceSchema.safeParse({
+      ...guidance, student_approved_content: { summary: "Student-facing guidance" },
+    }).success).toBe(false);
+    expect(saveGuidanceSchema.safeParse({
+      ...guidance, approved_fields: { share_with_student: true },
+    }).success).toBe(false);
+    expect(saveGuidanceSchema.safeParse({ ...guidance, recipient_type: "specific_staff" }).success).toBe(false);
+
+    const staffId = "00000000-0000-4000-8000-000000000300";
+    const { report, shares } = buildGuidanceRecord(saveGuidanceSchema.parse({
+      ...guidance,
+      recipient_type: "specific_staff",
+      recipient_staff_ids: [staffId],
+      section_permissions: { learning_attitude: { audience: "admin" } },
+    }));
+    expect(report.share_with_student).toBe(false);
+    expect(report.student_approved_content).toBeNull();
+    expect(shares).toMatchObject([
+      { recipient_type: "specific_staff", recipient_staff_id: staffId, approved_fields: { guidance_content: true } },
+      { recipient_type: "admin", recipient_staff_id: null, approved_fields: { section_keys: ["learning_attitude"], guidance_content: false } },
+    ]);
   });
 
   it("enforces role route isolation between psychologist, teaching staff, and admin", () => {

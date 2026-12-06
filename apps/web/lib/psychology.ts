@@ -204,12 +204,13 @@ export const STRESS_SOURCES = [
 ] as const;
 
 export const RECIPIENT_TYPES = [
-  { value: "psychologist_only", label: "Private – Psychologist Only" },
-  { value: "admin", label: "Administrator Only" },
-  { value: "staff", label: "Authorised Teaching Staff Only" },
-  { value: "specific_staff", label: "Specific Teaching Staff Member(s)" },
-  { value: "admin_and_staff", label: "Administrator and Authorised Teaching Staff" },
+  { value: "psychologist_only", label: "Psychologist only" },
+  { value: "admin", label: "Admin" },
+  { value: "specific_staff", label: "Selected staff" },
 ] as const;
+
+export const recipientTypeEnum = z.enum(RECIPIENT_TYPES.map(({ value }) => value));
+export type RecipientType = z.infer<typeof recipientTypeEnum>;
 
 export function countWords(value: string | null | undefined): number {
   if (!value) return 0;
@@ -247,18 +248,8 @@ export const ratingAreaEnum = z.enum([
   "support_intervention_progress",
 ]);
 
-export const sectionShareAudienceEnum = z.enum([
-  "psychologist_only",
-  "admin",
-  "staff",
-  "specific_staff",
-  "admin_and_staff",
-]);
-
-export type SectionShareAudience = z.infer<typeof sectionShareAudienceEnum>;
-
-export const sectionPermissionSchema = z.object({
-  audience: sectionShareAudienceEnum.default("psychologist_only"),
+const sectionPermissionSchema = z.object({
+  audience: recipientTypeEnum.or(z.enum(["staff", "admin_and_staff"])).default("psychologist_only"),
   include_observations: z.boolean().default(true),
   include_notes: z.boolean().default(false),
   staff_ids: z.array(z.uuid()).max(100).default([]),
@@ -267,8 +258,12 @@ export const sectionPermissionSchema = z.object({
 });
 
 export const sectionPermissionsSchema = z.partialRecord(sectionKeyEnum, sectionPermissionSchema);
-export type SectionPermissions = z.infer<typeof sectionPermissionsSchema>;
-export type SectionPermission = z.infer<typeof sectionPermissionSchema>;
+const editableSectionPermissionSchema = sectionPermissionSchema.safeExtend({
+  audience: recipientTypeEnum.default("psychologist_only"),
+});
+export const editableSectionPermissionsSchema = z.partialRecord(sectionKeyEnum, editableSectionPermissionSchema);
+export type SectionPermissions = z.infer<typeof editableSectionPermissionsSchema>;
+export type SectionPermission = z.infer<typeof editableSectionPermissionSchema>;
 export const privateSectionPermission: SectionPermission = {
   audience: "psychologist_only",
   include_observations: true,
@@ -346,15 +341,16 @@ export const saveStressSchema = z.object({
   observation_source: z.string().trim().min(1).max(120),
   confidential_notes: z.string().max(4000).nullable().optional(),
   next_review_date: z.iso.date().nullable().optional(),
-  visibility: z
-    .enum(["psychologist_only", "admin", "staff", "specific_staff", "admin_and_staff"])
-    .default("psychologist_only"),
+  visibility: recipientTypeEnum.default("psychologist_only"),
   recipient_staff_ids: z.array(z.uuid()).max(100).optional(),
   include_stress_trend: z.boolean().default(false),
   share_with_student: z.boolean().default(false),
+}).refine(payload => payload.visibility !== "specific_staff" || Boolean(payload.recipient_staff_ids?.length), {
+  message: "Choose at least one assigned staff member.",
+  path: ["recipient_staff_ids"],
 });
 
-export const approvedFieldsSchema = z.object({
+const approvedFieldsSchema = z.object({
   include_observations: z.boolean().default(true),
   include_manual_notes: z.boolean().default(false),
   section_keys: z.array(sectionKeyEnum).default([]),
@@ -367,7 +363,7 @@ export const approvedFieldsSchema = z.object({
   include_classroom_adjustments: z.boolean().default(true),
   include_teacher_actions: z.boolean().default(true),
   include_followup_instructions: z.boolean().default(true),
-  share_with_student: z.boolean().default(false),
+  share_with_student: z.literal(false).default(false),
 });
 
 export const saveGuidanceSchema = z.object({
@@ -392,18 +388,9 @@ export const saveGuidanceSchema = z.object({
   shared_stress_level: z.number().int().min(1).max(5).nullable().optional(),
   share_stress_level: z.boolean().default(false),
   share_stress_trend: z.boolean().default(false),
-  share_with_student: z.boolean().default(false),
-  student_approved_content: z
-    .object({
-      summary: z.string().max(4000).default(""),
-      encouragement_note: z.string().max(2000).default(""),
-      study_tips: z.string().max(2000).default(""),
-      next_steps: z.string().max(2000).default(""),
-      include_stress_level: z.boolean().default(false),
-    })
-    .nullable()
-    .optional(),
-  recipient_type: sectionShareAudienceEnum.default("psychologist_only"),
+  share_with_student: z.literal(false).default(false),
+  student_approved_content: z.null().optional(),
+  recipient_type: recipientTypeEnum.default("psychologist_only"),
   recipient_staff_ids: z.array(z.uuid()).max(100).default([]),
   approved_fields: approvedFieldsSchema.default({
     include_observations: true,
@@ -420,7 +407,13 @@ export const saveGuidanceSchema = z.object({
     include_followup_instructions: true,
     share_with_student: false,
   }),
-  section_permissions: sectionPermissionsSchema.default({}),
+  section_permissions: editableSectionPermissionsSchema.default({}),
+}).refine(payload =>
+  payload.recipient_type !== "specific_staff" ||
+  (payload.status !== "published" && payload.status !== "updated") ||
+  payload.recipient_staff_ids.length > 0, {
+  message: "Choose at least one assigned staff member before publishing.",
+  path: ["recipient_staff_ids"],
 });
 
 export const guidanceNarrativeFields = {
@@ -452,12 +445,12 @@ export function buildGuidanceRecord(p: z.infer<typeof saveGuidanceSchema>) {
     }),
   };
   const shares = new Map<string, {
-    recipient_type: SectionShareAudience | "student";
+    recipient_type: RecipientType;
     recipient_staff_id: string | null;
     approved_fields: { section_keys: SectionKey[] } & Record<string, unknown>;
   }>();
 
-  function getShare(audience: SectionShareAudience | "student", staffId: string | null) {
+  function getShare(audience: RecipientType, staffId: string | null) {
     const key = staffId ?? audience;
     let share = shares.get(key);
     if (!share) {
@@ -489,12 +482,6 @@ export function buildGuidanceRecord(p: z.infer<typeof saveGuidanceSchema>) {
         getShare(permission.audience, staffId).approved_fields.section_keys.push(key);
       }
     }
-    if (p.share_with_student) {
-      Object.assign(getShare("student", null).approved_fields, {
-        share_with_student: true,
-        include_stress_level: Boolean(p.student_approved_content?.include_stress_level && p.share_stress_level),
-      });
-    }
   }
 
   return {
@@ -509,11 +496,11 @@ export function buildGuidanceRecord(p: z.infer<typeof saveGuidanceSchema>) {
       status: p.status,
       approved_report_content: approvedContent,
       section_permissions: p.section_permissions,
-      student_approved_content: p.share_with_student ? p.student_approved_content ?? null : null,
+      student_approved_content: null,
       shared_stress_level: p.share_stress_level ? p.shared_stress_level ?? null : null,
       share_stress_level: p.share_stress_level,
       share_stress_trend: p.share_stress_trend,
-      share_with_student: p.share_with_student,
+      share_with_student: false,
     },
     shares: [...shares.values()],
   };

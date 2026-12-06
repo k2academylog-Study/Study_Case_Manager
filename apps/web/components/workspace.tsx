@@ -153,6 +153,7 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
       { ...report, psychologist_id: psychologistId, created_at: now, updated_at: now },
       ...list(local, "psychology_guidance_reports").filter(g => g.id !== report.id),
     ];
+    next.student_approved_guidance = list(local, "student_approved_guidance").filter(g => g.id !== report.id);
     next.psychology_report_shares = [
       ...shares.map(share => ({
         ...share,
@@ -179,6 +180,9 @@ function applyPsychDemo(local: Data, command: Record<string, unknown>, psycholog
     next.psychology_guidance_reports = list(local, "psychology_guidance_reports").map(g =>
       g.id === resourceId ? { ...g, status: "access_revoked", share_with_student: false, section_permissions: {} } : g
     );
+    if (command.resource_type === "guidance_report") {
+      next.student_approved_guidance = list(local, "student_approved_guidance").filter(g => g.id !== resourceId);
+    }
     return next;
   }
 

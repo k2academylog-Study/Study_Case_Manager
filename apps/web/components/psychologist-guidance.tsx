@@ -30,15 +30,16 @@ import { dateKey } from "@/lib/metrics";
 import {
   PSYCHOLOGY_SECTIONS,
   RECIPIENT_TYPES,
+  editableSectionPermissionsSchema,
   guidanceSectionBlocks,
   matchesGuidanceAudience,
   privateSectionPermission,
+  recipientTypeEnum,
   sectionPermissionsSchema,
-  sectionShareAudienceEnum,
   stressDescriptor,
+  type RecipientType,
   type SectionPermission,
   type SectionPermissions,
-  type SectionShareAudience,
   type SectionKey,
 } from "@/lib/psychology";
 import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist-portal";
@@ -71,25 +72,33 @@ function assessmentSnapshot(sections: Item[], ratings: Item[], assessment?: Item
 
 function savedSectionPermissions(report?: Item): SectionPermissions {
   const parsed = sectionPermissionsSchema.safeParse(report?.section_permissions);
-  return parsed.success ? parsed.data : {};
+  if (!parsed.success) return {};
+  const permissions: SectionPermissions = {};
+  for (const { key } of PSYCHOLOGY_SECTIONS) {
+    const permission = parsed.data[key];
+    if (!permission) continue;
+    const audience = recipientTypeEnum.safeParse(permission.audience);
+    permissions[key] = audience.success
+      ? { ...permission, audience: audience.data }
+      : { ...permission, audience: "psychologist_only", staff_ids: [] };
+  }
+  return permissions;
 }
 
 function writtenGuidanceRecipients(shares: Item[], report?: Item) {
   if (report?.status === "draft") {
     const content = report.approved_report_content as Record<string, unknown> | undefined;
     const draft = content?.draft_written_guidance_recipients as Record<string, unknown> | undefined;
-    const audience = sectionShareAudienceEnum.safeParse(draft?.audience);
-    if (audience.success) {
-      const staffIds = Array.isArray(draft?.staff_ids) ? draft.staff_ids.map(String) : [];
-      return { audience: audience.data, staffIds };
-    }
+    const audience = recipientTypeEnum.safeParse(draft?.audience).data ?? "psychologist_only";
+    const staffIds = audience === "specific_staff" && Array.isArray(draft?.staff_ids) ? draft.staff_ids.map(String) : [];
+    return { audience, staffIds };
   }
   const writtenShares = shares.filter(s =>
     s.resource_type === "guidance_report" && s.resource_id === report?.id && s.is_active && !s.revoked_at &&
     s.recipient_type !== "student" && (s.approved_fields as Record<string, unknown> | undefined)?.guidance_content !== false
   );
   return {
-    audience: (writtenShares[0]?.recipient_type ?? "psychologist_only") as SectionShareAudience,
+    audience: recipientTypeEnum.safeParse(writtenShares[0]?.recipient_type).data ?? "psychologist_only",
     staffIds: writtenShares.filter(s => s.recipient_staff_id).map(s => String(s.recipient_staff_id)),
   };
 }
@@ -235,7 +244,7 @@ export function PsychologistGuidancePage({
     String(existingContent.followup_instructions ?? "")
   );
 
-  const [recipientType, setRecipientType] = useState<SectionShareAudience>(
+  const [recipientType, setRecipientType] = useState<RecipientType>(
     () => writtenGuidanceRecipients(reportShares, existingReport).audience
   );
   const [recipientStaffIds, setRecipientStaffIds] = useState<string[]>(
@@ -248,19 +257,6 @@ export function PsychologistGuidancePage({
     Boolean(existingReport?.share_stress_trend)
   );
 
-  // Separate Student-Facing Permission & Content
-  const existingStudentContent = (existingReport?.student_approved_content as Record<string, unknown> | undefined) ?? {};
-  const [shareWithStudent, setShareWithStudent] = useState<boolean>(Boolean(existingReport?.share_with_student));
-  const [studentSummary, setStudentSummary] = useState<string>(String(existingStudentContent.summary ?? ""));
-  const [studentEncouragement, setStudentEncouragement] = useState<string>(
-    String(existingStudentContent.encouragement_note ?? "")
-  );
-  const [studentStudyTips, setStudentStudyTips] = useState<string>(String(existingStudentContent.study_tips ?? ""));
-  const [studentNextSteps, setStudentNextSteps] = useState<string>(String(existingStudentContent.next_steps ?? ""));
-  const [studentIncludeStress, setStudentIncludeStress] = useState<boolean>(
-    Boolean(existingStudentContent.include_stress_level)
-  );
-
   const [previewOpen, setPreviewOpen] = useState<PreviewAudience | null>(null);
   const [previewStaffId, setPreviewStaffId] = useState("");
   const [historyReportId, setHistoryReportId] = useState<string | null>(null);
@@ -270,6 +266,10 @@ export function PsychologistGuidancePage({
   const selectedStudent = students.find(s => s.id === studentId);
   const studentAssessments = allAssessments.filter(a => a.student_id === studentId);
   const latestStress = allStress.find(s => s.student_id === studentId && s.stress_level != null);
+  const hasOlderSharing = reportShares.some(share =>
+    share.resource_type === "guidance_report" && share.resource_id === reportId &&
+    share.is_active && !share.revoked_at && !recipientTypeEnum.safeParse(share.recipient_type).success
+  );
 
   // Only teaching staff assigned to this student's batch can be targeted
   const eligibleStaffForStudent = useMemo(() => {
@@ -325,12 +325,6 @@ export function PsychologistGuidancePage({
     setRecipientStaffIds([]);
     setShareStressLevel(false);
     setShareStressTrend(false);
-    setShareWithStudent(false);
-    setStudentSummary("");
-    setStudentEncouragement("");
-    setStudentStudyTips("");
-    setStudentNextSteps("");
-    setStudentIncludeStress(false);
     setPreviewStaffId("");
     setNotice({});
   }
@@ -369,13 +363,6 @@ export function PsychologistGuidancePage({
     setFollowupInstructions(String(c.followup_instructions ?? ""));
     setShareStressLevel(Boolean(gr.share_stress_level));
     setShareStressTrend(Boolean(gr.share_stress_trend));
-    setShareWithStudent(Boolean(gr.share_with_student));
-    const sc = (gr.student_approved_content as Record<string, unknown> | undefined) ?? {};
-    setStudentSummary(String(sc.summary ?? ""));
-    setStudentEncouragement(String(sc.encouragement_note ?? ""));
-    setStudentStudyTips(String(sc.study_tips ?? ""));
-    setStudentNextSteps(String(sc.next_steps ?? ""));
-    setStudentIncludeStress(Boolean(sc.include_stress_level));
   }
 
   async function submitGuidance(targetStatus: "draft" | "published" | "updated" | "archived") {
@@ -387,13 +374,9 @@ export function PsychologistGuidancePage({
       setNotice({ error: "Select at least one assigned teaching staff member when sharing with specific staff." });
       return;
     }
-    const sectionAccess = sectionPermissionsSchema.safeParse(sectionPermissions);
+    const sectionAccess = editableSectionPermissionsSchema.safeParse(sectionPermissions);
     if (!sectionAccess.success) {
       setNotice({ error: sectionAccess.error.issues[0].message });
-      return;
-    }
-    if (shareWithStudent && !studentSummary.trim()) {
-      setNotice({ error: "Write an age-appropriate Student-Facing Summary before enabling Share with Student." });
       return;
     }
 
@@ -427,16 +410,6 @@ export function PsychologistGuidancePage({
         shared_stress_level: shareStressLevel && latestStress?.stress_level != null ? Number(latestStress.stress_level) : null,
         share_stress_level: shareStressLevel,
         share_stress_trend: shareStressLevel && shareStressTrend,
-        share_with_student: shareWithStudent,
-        student_approved_content: shareWithStudent
-          ? {
-              summary: studentSummary.trim(),
-              encouragement_note: studentEncouragement.trim(),
-              study_tips: studentStudyTips.trim(),
-              next_steps: studentNextSteps.trim(),
-              include_stress_level: studentIncludeStress,
-            }
-          : null,
         recipient_type: recipientType,
         recipient_staff_ids: recipientType === "specific_staff" ? recipientStaffIds : [],
         approved_fields: {
@@ -448,7 +421,6 @@ export function PsychologistGuidancePage({
           include_classroom_adjustments: Boolean(classroomAdjustments.trim()),
           include_teacher_actions: Boolean(teacherActionPoints.trim()),
           include_followup_instructions: Boolean(followupInstructions.trim()),
-          share_with_student: shareWithStudent,
         },
       };
 
@@ -457,8 +429,8 @@ export function PsychologistGuidancePage({
       setNotice({
         success:
           nextStatus === "draft"
-            ? "Guidance report saved as Draft (not visible to Admin, Staff, or Student)."
-            : recipientType === "psychologist_only" && !shareWithStudent &&
+            ? "Guidance report saved as Draft. Only the psychologist can view it."
+            : recipientType === "psychologist_only" &&
               Object.values(sectionAccess.data).every(permission => permission.audience === "psychologist_only")
             ? "Guidance report saved privately (Psychologist Only)."
             : "Guidance report published with selective recipient permissions enforced.",
@@ -492,7 +464,6 @@ export function PsychologistGuidancePage({
         setRecipientType("psychologist_only");
         setRecipientStaffIds([]);
         setSectionPermissions({});
-        setShareWithStudent(false);
       }
       setNotice({
         success:
@@ -768,7 +739,7 @@ export function PsychologistGuidancePage({
                       <span>Section {number} access</span>
                       <select
                         value={permission.audience}
-                        onChange={e => setSectionPermission(key, { audience: e.target.value as SectionShareAudience, staff_ids: [] })}
+                        onChange={e => setSectionPermission(key, { audience: e.target.value as RecipientType, staff_ids: [] })}
                       >
                         {RECIPIENT_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                       </select>
@@ -864,7 +835,7 @@ export function PsychologistGuidancePage({
             </label>
           </div>
 
-          {/* Sharing Configuration & Separate Student Approval */}
+          {/* Sharing Configuration */}
           <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "#f8fafc", border: "1px solid #cbd5e1", display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
               <strong style={{ fontSize: ".94rem" }}>Written Guidance &amp; Stress Sharing</strong>
@@ -872,6 +843,10 @@ export function PsychologistGuidancePage({
                 <Lock size={12} /> Default: Private – Psychologist Only
               </span>
             </div>
+
+            {hasOlderSharing && (
+              <p>Saving this report replaces its previous sharing permissions with the selections below and in the assessment sections.</p>
+            )}
 
             <div className="form-grid">
               <label>
@@ -900,10 +875,8 @@ export function PsychologistGuidancePage({
             </div>
 
             {recipientType === "specific_staff" && (
-              <div>
-                <strong style={{ fontSize: ".84rem", display: "block", marginBottom: 6 }}>
-                  Select Specific Authorised Staff (assigned to student&apos;s batch):
-                </strong>
+              <fieldset className="stack-field">
+                <legend>Staff for written guidance</legend>
                 {eligibleStaffForStudent.length ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {eligibleStaffForStudent.map(stf => {
@@ -938,42 +911,9 @@ export function PsychologistGuidancePage({
                 ) : (
                   <small style={{ color: "#b45309" }}>No active staff currently assigned to this student&apos;s batch.</small>
                 )}
-              </div>
+              </fieldset>
             )}
 
-            {/* Separate Share with Student section */}
-            <div style={{ padding: 12, borderRadius: 10, background: "#fff", border: "1px solid var(--cobalt-line)", display: "grid", gap: 8 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 700, color: "var(--cobalt-dark)" }}>
-                <input type="checkbox" checked={shareWithStudent} onChange={e => setShareWithStudent(e.target.checked)} />
-                Share with Student (separate student-facing approval — never inferred from Admin/Staff sharing)
-              </label>
-              {shareWithStudent && (
-                <div className="form-grid">
-                  <label style={{ gridColumn: "1 / -1" }}>
-                    <span>Age-Appropriate Student Guidance Summary *</span>
-                    <textarea rows={2} value={studentSummary} onChange={e => setStudentSummary(e.target.value)} placeholder="Supportive summary written directly for the student…" />
-                  </label>
-                  <label>
-                    <span>Encouragement Note</span>
-                    <textarea rows={2} value={studentEncouragement} onChange={e => setStudentEncouragement(e.target.value)} />
-                  </label>
-                  <label>
-                    <span>Study Tips</span>
-                    <textarea rows={2} value={studentStudyTips} onChange={e => setStudentStudyTips(e.target.value)} />
-                  </label>
-                  <label style={{ gridColumn: "1 / -1" }}>
-                    <span>Student Next Steps</span>
-                    <textarea rows={2} value={studentNextSteps} onChange={e => setStudentNextSteps(e.target.value)} />
-                  </label>
-                  {shareStressLevel && (
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
-                      <input type="checkbox" checked={studentIncludeStress} onChange={e => setStudentIncludeStress(e.target.checked)} />
-                      Also show shared stress level to student
-                    </label>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="form-actions">

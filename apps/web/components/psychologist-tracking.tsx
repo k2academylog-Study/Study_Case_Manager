@@ -36,6 +36,7 @@ import {
   STRESS_LEVEL_SCALE,
   STRESS_SOURCES,
   stressDescriptor,
+  type RecipientType,
 } from "@/lib/psychology";
 import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist-portal";
 import { Modal } from "./records";
@@ -65,7 +66,7 @@ export function StressLevelTrackingPage({
   const [source, setSource] = useState("psychologist_observation");
   const [confidentialNotes, setConfidentialNotes] = useState("");
   const [nextReviewDate, setNextReviewDate] = useState("");
-  const [visibility, setVisibility] = useState<"psychologist_only" | "admin" | "staff" | "specific_staff" | "admin_and_staff">("psychologist_only");
+  const [visibility, setVisibility] = useState<RecipientType>("psychologist_only");
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [includeTrend, setIncludeTrend] = useState(false);
   const [shareStudent, setShareStudent] = useState(false);
