@@ -598,13 +598,24 @@ export function SubjectsSyllabus({
             )}
           </div>
 
-          <div className="subject-card-list">
+          <div className="subject-cards-list">
             {activeSubjects.length === 0 ? (
-              <div className="empty-subject-box">
-                <BookOpen size={24} className="muted-icon" />
-                <p>No subjects linked to this class yet.</p>
+              <div
+                style={{
+                  padding: "24px 16px",
+                  borderRadius: "14px",
+                  border: "1px dashed #cbd5e1",
+                  background: "#ffffff",
+                  textAlign: "center",
+                  display: "grid",
+                  justifyItems: "center",
+                  gap: "8px",
+                }}
+              >
+                <BookOpen size={24} style={{ color: "#94a3b8" }} />
+                <p style={{ fontSize: "0.85rem", margin: 0 }}>No subjects linked to this class yet.</p>
                 {admin && (
-                  <button className="button button-secondary button-small" onClick={openAddSubject}>
+                  <button className="button button-secondary" style={{ padding: "7px 12px", fontSize: "0.82rem" }} onClick={openAddSubject}>
                     <Plus size={14} /> Add first subject
                   </button>
                 )}
@@ -619,6 +630,7 @@ export function SubjectsSyllabus({
                   : !admin && staffScope?.staff
                     ? String(staffScope.staff.name)
                     : "Unassigned";
+                const isUnassigned = teacherName === "Unassigned";
                 const subCurriculum = classCurricula.find(c => c.subject_id === sub.id);
                 const chaps = allChapters.filter(c => c.syllabus_id === subCurriculum?.id);
                 const chapIds = new Set(chaps.map(c => c.id));
@@ -629,25 +641,82 @@ export function SubjectsSyllabus({
                     key={sub.id}
                     className={`subject-card ${isSelected ? "active" : ""}`}
                     onClick={() => setSelectedSubjectId(sub.id)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedSubjectId(sub.id);
+                      }
+                    }}
                     role="button"
                     tabIndex={0}
+                    style={{
+                      background: isSelected
+                        ? "linear-gradient(135deg, #f8f5ff 0%, #f1ebff 100%)"
+                        : "#ffffff",
+                    }}
                   >
-                    <div className="subject-card-header">
-                      <div className="subject-badge-icon">
-                        <BookOpen size={18} />
+                    <div className="subject-card-top">
+                      <div className="subject-icon">
+                        <BookOpen size={17} />
                       </div>
-                      <div className="subject-card-titles">
-                        <strong>{String(sub.name)}</strong>
-                        <small className="subject-teacher-info">
-                          <UserRound size={12} /> {teacherName}
-                        </small>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                        <span
+                          className="subject-teacher-badge"
+                          style={
+                            isUnassigned
+                              ? { background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }
+                              : { background: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" }
+                          }
+                        >
+                          <UserRound size={12} />
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "12ch" }}>
+                            {teacherName}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          size={16}
+                          style={{
+                            color: isSelected ? "#7c3aed" : "#94a3b8",
+                            transform: isSelected ? "translateX(2px)" : "none",
+                            transition: "transform 150ms ease, color 150ms ease",
+                            flexShrink: 0,
+                          }}
+                        />
                       </div>
-                      <ChevronRight size={16} className="subject-card-chevron" />
                     </div>
-                    <div className="subject-card-meta">
-                      <span>{chaps.length} {chaps.length === 1 ? "Chapter" : "Chapters"}</span>
-                      <span>•</span>
-                      <span>{topCount} {topCount === 1 ? "Topic" : "Topics"}</span>
+
+                    <div className="subject-name">{String(sub.name)}</div>
+                    {Boolean(sub.description) && (
+                      <p className="subject-desc">{String(sub.description)}</p>
+                    )}
+
+                    <div className="subject-stats-bar">
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "3px 9px",
+                          borderRadius: "999px",
+                          background: chaps.length > 0 ? "#ede9fe" : "#f1f5f9",
+                          color: chaps.length > 0 ? "#5b21b6" : "#64748b",
+                        }}
+                      >
+                        {chaps.length} {chaps.length === 1 ? "Chapter" : "Chapters"}
+                      </span>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "3px 9px",
+                          borderRadius: "999px",
+                          background: topCount > 0 ? "#dbeafe" : "#f1f5f9",
+                          color: topCount > 0 ? "#1d4ed8" : "#64748b",
+                        }}
+                      >
+                        {topCount} {topCount === 1 ? "Topic" : "Topics"}
+                      </span>
                     </div>
                   </div>
                 );
@@ -656,16 +725,16 @@ export function SubjectsSyllabus({
 
             {/* Other Available Subjects (can be enabled with 1-click) */}
             {admin && availableOtherSubjects.length > 0 && (
-              <div className="other-subjects-box">
-                <div className="other-subjects-title">
-                  <small>Available In Catalogue</small>
-                </div>
+              <div className="other-subjects-section">
+                <h4>Available In Catalogue</h4>
                 <div className="other-subjects-list">
                   {availableOtherSubjects.map(sub => (
                     <div key={sub.id} className="other-subject-item">
-                      <span>{String(sub.name)}</span>
+                      <strong>{String(sub.name)}</strong>
                       <button
-                        className="button button-ghost button-small"
+                        type="button"
+                        className="button button-secondary"
+                        style={{ padding: "5px 10px", fontSize: "0.78rem" }}
                         onClick={() => handleEnableExistingSubject(sub.id)}
                         disabled={busy}
                         title="Add to this class curriculum"
