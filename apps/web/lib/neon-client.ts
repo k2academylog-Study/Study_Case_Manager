@@ -591,7 +591,7 @@ async function getRpcMeta(fnName: string): Promise<RpcMeta | null> {
        rt.typname AS rettype,
        p.proargnames AS arg_names,
        ARRAY(
-         SELECT t.typname
+         SELECT t.typname::text -- node-postgres decodes text[] but returns name[] as a string
          FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS a(oid, idx)
          JOIN pg_catalog.pg_type t ON t.oid = a.oid
          ORDER BY a.idx
