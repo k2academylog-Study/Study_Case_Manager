@@ -471,6 +471,7 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 .attendance-roster-head,.attendance-roster-row { display:grid; grid-template-columns:minmax(200px,2fr) 95px 95px 95px 95px 130px; align-items:center; padding:10px 14px; }
 .attendance-student-cell { display:flex; align-items:center; gap:10px; min-width:0; }
 .attendance-control-cell { display:flex; justify-content:center; align-items:center; }
+.attendance-submission-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px; }
 .attendance-subject-field { display:flex; flex-wrap:wrap; align-items:center; min-width:0; gap:6px; }
 .attendance-subject-field select { max-width:100%; }
 .attendance-topic-picker { min-width:0; }

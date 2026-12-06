@@ -154,6 +154,25 @@ test.describe("Mobile attendance editor", () => {
     await expect(dialog.getByRole("checkbox", { name: "Vectors and Projectile Motion" })).toBeVisible();
     await dialog.getByRole("button", { name: "Collapse All" }).tap();
     await expect(dialog.getByRole("checkbox", { name: "Vectors and Projectile Motion" })).toHaveCount(0);
+
+    await dialog.getByRole("textbox", { name: "Filter chapters or topics" }).fill("");
+    const firstChapter = dialog.getByRole("button", { name: "Topics in Units and Measurements" });
+    await expect(firstChapter).toHaveAttribute("aria-expanded", "true");
+    await firstChapter.tap();
+    await units.tap();
+    await expect(firstChapter).toHaveAttribute("aria-expanded", "false");
+    await page.evaluate(() => {
+      const key = "study-case-manager-demo-v1";
+      const demo = JSON.parse(localStorage.getItem(key)!);
+      const chapter = demo.chapters.find((entry: { name: string }) => entry.name === "Units and Measurements");
+      chapter.name = "Updated Units and Measurements";
+      localStorage.setItem(key, JSON.stringify(demo));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+    const updatedChapter = dialog.getByRole("button", { name: "Topics in Updated Units and Measurements" });
+    await expect(updatedChapter).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog.getByRole("checkbox", { name: "Updated Units and Measurements" })).toBeChecked();
+    await expect(topic).toHaveCount(0);
   });
 
   test("assignment dropdown fits the form with empty and long selections", async ({ page }) => {
@@ -194,6 +213,76 @@ test.describe("Mobile attendance editor", () => {
     await expect(panel.getByText(title, { exact: true })).toBeVisible();
     await expect(firstStudent.getByTitle("Click to mark Submitted")).toBeEnabled();
     await expectNoOverflow();
+  });
+
+  test("submission marks survive repeated taps, refresh, and attendance save", async ({ page }) => {
+    const today = dateKey();
+    const demo = demoData(today);
+    const allocation = list(demo, "staff_assignments")[0];
+    const assignment = list(demo, "assignments").find(row => row.staff_assignment_id === allocation.id)!;
+    const otherAssignment = { ...assignment, id: "00000000-0000-4000-8000-000000006999", title: "Second assignment" };
+    const session = list(demo, "class_sessions").find(row => row.date === today && row.staff_assignment_id === allocation.id)!;
+    const [student, gradedStudent] = list(demo, "students").filter(row => row.batch_id === allocation.batch_id);
+    await page.addInitScript(data => {
+      localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(data));
+    }, {
+      ...demo,
+      staff_assignments: [allocation],
+      class_sessions: [{ ...session, request_id: session.id }],
+      assignments: [assignment, otherAssignment],
+      assignment_submissions: [
+        { id: "pending", assignment_id: assignment.id, student_id: student.id, status: "not_submitted" },
+        { id: "graded", assignment_id: assignment.id, student_id: gradedStudent.id, status: "evaluated", marks: 18, feedback: "Good work" },
+      ],
+    });
+
+    await page.goto("/demo/staff/attendance?create=1");
+    const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    const picker = dialog.getByRole("combobox", { name: "Assignment given" });
+    await picker.selectOption(assignment.id);
+    const studentRow = dialog.locator(".attendance-roster-row").filter({ hasText: String(student.admission_number) });
+    const notSubmitted = studentRow.getByRole("button", { name: "Not Submitted", exact: true });
+    const submitted = studentRow.getByRole("button", { name: "Submitted", exact: true });
+    await notSubmitted.tap();
+    await submitted.tap();
+    await expect(submitted).toBeVisible();
+
+    await picker.selectOption(otherAssignment.id);
+    await expect(notSubmitted).toBeVisible();
+    await picker.selectOption(assignment.id);
+    await expect(submitted).toBeVisible();
+
+    await page.evaluate(studentId => {
+      const key = "study-case-manager-demo-v1";
+      const data = JSON.parse(localStorage.getItem(key)!);
+      const row = data.students.find((entry: { id: string }) => entry.id === studentId);
+      row.name = "Refreshed student";
+      localStorage.setItem(key, JSON.stringify(data));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    }, student.id);
+    await expect(studentRow.getByText("Refreshed student", { exact: true })).toBeVisible();
+    await expect(submitted).toBeVisible();
+    await studentRow.getByRole("button", { name: "Undo submission for Refreshed student" }).tap();
+    await expect(notSubmitted).toBeVisible();
+    await notSubmitted.tap();
+
+    await dialog.getByRole("button", { name: "Mark all present" }).tap();
+    await dialog.getByRole("button", { name: "Save Attendance" }).tap();
+    await expect(dialog).toBeHidden();
+    const saved = await page.evaluate(({ studentId, gradedId, sessionId, assignmentId }) => {
+      const data = JSON.parse(localStorage.getItem("study-case-manager-demo-v1")!);
+      return {
+        attendance: data.attendance_records.find((row: { session_id: string; student_id: string }) =>
+          row.session_id === sessionId && row.student_id === studentId),
+        submission: data.assignment_submissions.find((row: { assignment_id: string; student_id: string }) =>
+          row.assignment_id === assignmentId && row.student_id === studentId),
+        graded: data.assignment_submissions.find((row: { assignment_id: string; student_id: string }) =>
+          row.assignment_id === assignmentId && row.student_id === gradedId),
+      };
+    }, { studentId: student.id, gradedId: gradedStudent.id, sessionId: session.id, assignmentId: assignment.id });
+    expect(saved.attendance).toMatchObject({ status: "present", assignment_submitted: true });
+    expect(saved.submission).toMatchObject({ status: "submitted" });
+    expect(saved.graded).toMatchObject({ status: "evaluated", marks: 18, feedback: "Good work" });
   });
 });
 

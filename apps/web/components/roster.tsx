@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
@@ -30,6 +30,10 @@ function addMinutesToTime(time24: string, mins: number) {
   const newH = Math.floor(total / 60) % 24;
   const newM = total % 60;
   return `${String(newH).padStart(2, "0")}:${String(newM).padStart(2, "0")}`;
+}
+
+function isSubmittedAssignment(status: unknown) {
+  return status === "submitted" || status === "late" || status === "evaluated";
 }
 
 export function AttendanceEditor({
@@ -154,6 +158,7 @@ export function AttendanceEditor({
   // Handler when subject is switched -> auto-select respective class and batch
   const handleSubjectChange = (newSubjectId: string) => {
     setSelectedSubject(newSubjectId);
+    topicDraftEdited.current = true;
     setSelectedTopicIds(new Set());
     setSelectedSubtopicIds(new Set());
     setInProgressSubtopicIds(new Set());
@@ -451,9 +456,7 @@ export function AttendanceEditor({
     return s;
   });
 
-  const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => {
-    return new Set(matchingChapters.slice(0, 1).map(c => c.id));
-  });
+  const [chapterExpansion, setChapterExpansion] = useState<{ scope: string; ids: Set<string> }>();
 
   const [topicSearch, setTopicSearch] = useState("");
   const [showTopicSelector, setShowTopicSelector] = useState(true);
@@ -468,24 +471,20 @@ export function AttendanceEditor({
       t => !priorProgress.completedTopicIds.has(String(t.id)) || sessionOwnTopicIds.has(String(t.id))
     );
 
-  // Sync selected topics and subtopics when editing an existing session
+  const loadedTopicSession = useRef(activeSessionId);
+  const topicDraftEdited = useRef(false);
   useEffect(() => {
-    if (activeSessionId) {
-      const topRows = list(data, "session_topics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress");
-      const subRows = list(data, "session_subtopics").filter(r => r.session_id === activeSessionId);
-      const completedSubs = subRows.filter(r => r.status !== "in_progress").map(r => String(r.subtopic_id));
-      const inProgSubs = subRows.filter(r => r.status === "in_progress").map(r => String(r.subtopic_id));
-      const allSubtopics = list(data, "subtopics");
-      setSelectedTopicIds(
-        new Set(
-          topRows
-            .filter(r => !allSubtopics.some(st => st.topic_id === r.topic_id))
-            .map(r => String(r.topic_id))
-        )
-      );
-      setSelectedSubtopicIds(new Set(completedSubs));
-      setInProgressSubtopicIds(new Set(inProgSubs));
-    }
+    if (loadedTopicSession.current === activeSessionId && (!activeSessionId || topicDraftEdited.current)) return;
+    loadedTopicSession.current = activeSessionId;
+    topicDraftEdited.current = false;
+    const topRows = activeSessionId
+      ? list(data, "session_topics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress")
+      : [];
+    const subRows = activeSessionId ? list(data, "session_subtopics").filter(r => r.session_id === activeSessionId) : [];
+    const allSubtopics = list(data, "subtopics");
+    setSelectedTopicIds(new Set(topRows.filter(r => !allSubtopics.some(st => st.topic_id === r.topic_id)).map(r => String(r.topic_id))));
+    setSelectedSubtopicIds(new Set(subRows.filter(r => r.status !== "in_progress").map(r => String(r.subtopic_id))));
+    setInProgressSubtopicIds(new Set(subRows.filter(r => r.status === "in_progress").map(r => String(r.subtopic_id))));
   }, [activeSessionId, data]);
 
   const effectiveCompletedSubtopicIds = useMemo(() => {
@@ -511,6 +510,7 @@ export function AttendanceEditor({
   }, [priorProgress.completedTopicIds, sessionOwnTopicIds, selectedTopicIds]);
 
   const toggleChapter = (chapterId: string) => {
+    topicDraftEdited.current = true;
     const visibleTopics = visibleTopicsForChapter(chapterId);
     const subtopiclessIds = visibleTopics.filter(t => (topicSubtopicsMap[t.id] ?? []).length === 0).map(t => String(t.id));
     const visibleSubIds = visibleTopics.flatMap(t => visibleSubtopicsForTopic(String(t.id)).map(st => String(st.id)));
@@ -550,11 +550,11 @@ export function AttendanceEditor({
         for (const id of visibleSubIds) next.delete(id);
         return next;
       });
-      setExpandedChapters(prev => new Set(prev).add(chapterId));
     }
   };
 
-  const toggleTopic = (chapterId: string, topicId: string) => {
+  const toggleTopic = (topicId: string) => {
+    topicDraftEdited.current = true;
     const allSubs = topicSubtopicsMap[topicId] ?? [];
     if (allSubs.length === 0) {
       const isChecked = selectedTopicIds.has(topicId);
@@ -564,7 +564,6 @@ export function AttendanceEditor({
         else next.add(topicId);
         return next;
       });
-      if (!isChecked) setExpandedChapters(prev => new Set(prev).add(chapterId));
       return;
     }
 
@@ -587,11 +586,11 @@ export function AttendanceEditor({
         for (const id of visibleSubIds) next.delete(id);
         return next;
       });
-      setExpandedChapters(prev => new Set(prev).add(chapterId));
     }
   };
 
-  const toggleSubtopic = (chapterId: string, _topicId: string, subtopicId: string) => {
+  const toggleSubtopic = (subtopicId: string) => {
+    topicDraftEdited.current = true;
     const isChecked = selectedSubtopicIds.has(subtopicId);
 
     if (isChecked) {
@@ -607,11 +606,11 @@ export function AttendanceEditor({
         next.delete(subtopicId);
         return next;
       });
-      setExpandedChapters(prev => new Set(prev).add(chapterId));
     }
   };
 
-  const toggleSubtopicInProgress = (chapterId: string, topicId: string, subtopicId: string) => {
+  const toggleSubtopicInProgress = (topicId: string, subtopicId: string) => {
+    topicDraftEdited.current = true;
     const isCurrentlyInProgress = inProgressSubtopicIds.has(subtopicId);
     if (isCurrentlyInProgress) {
       setInProgressSubtopicIds(prev => {
@@ -631,7 +630,6 @@ export function AttendanceEditor({
         next.delete(topicId);
         return next;
       });
-      setExpandedChapters(prev => new Set(prev).add(chapterId));
     }
   };
 
@@ -687,29 +685,30 @@ export function AttendanceEditor({
     priorProgress.inProgressTopicIds
   ]);
 
+  const chapterSearch = topicSearch.trim().toLowerCase();
   const filteredChapters = useMemo(() => {
-    const q = topicSearch.trim().toLowerCase();
     return matchingChapters.filter(ch => {
       const visibleTopics = (chapterTopicsMap[ch.id] ?? []).filter(
         t => !priorProgress.completedTopicIds.has(String(t.id)) || sessionOwnTopicIds.has(String(t.id))
       );
       if (visibleTopics.length === 0) return false;
-      if (!q) return true;
-      if (String(ch.name).toLowerCase().includes(q)) return true;
+      if (!chapterSearch) return true;
+      if (String(ch.name).toLowerCase().includes(chapterSearch)) return true;
       return visibleTopics.some(t => {
-        if (String(t.name).toLowerCase().includes(q)) return true;
+        if (String(t.name).toLowerCase().includes(chapterSearch)) return true;
         const visibleSubs = (topicSubtopicsMap[t.id] ?? []).filter(
           st => !priorProgress.completedSubtopicIds.has(String(st.id)) || sessionOwnSubtopicIds.has(String(st.id))
         );
-        return visibleSubs.some(st => String(st.name).toLowerCase().includes(q));
+        return visibleSubs.some(st => String(st.name).toLowerCase().includes(chapterSearch));
       });
     });
-  }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, topicSearch, priorProgress, sessionOwnTopicIds, sessionOwnSubtopicIds]);
+  }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, chapterSearch, priorProgress, sessionOwnTopicIds, sessionOwnSubtopicIds]);
 
-  useEffect(() => {
-    const chaptersToExpand = topicSearch.trim() ? filteredChapters : filteredChapters.slice(0, 1);
-    setExpandedChapters(new Set(chaptersToExpand.map(chapter => chapter.id)));
-  }, [filteredChapters, topicSearch]);
+  const chapterScope = JSON.stringify([selectedClass, selectedSubject, chapterSearch]);
+  const expandedChapters = chapterExpansion?.scope === chapterScope
+    ? chapterExpansion.ids
+    : new Set((chapterSearch ? filteredChapters : filteredChapters.slice(0, 1)).map(chapter => chapter.id));
+  const setExpandedChapters = (ids: Set<string>) => setChapterExpansion({ scope: chapterScope, ids });
   const allChaptersExpanded = filteredChapters.length > 0 &&
     filteredChapters.every(chapter => expandedChapters.has(chapter.id));
 
@@ -730,10 +729,9 @@ export function AttendanceEditor({
   type StudentAttendanceState = {
     status?: "present" | "absent" | "late";
     attentive?: boolean;
-    assignment_submitted?: boolean;
-    is_late_submission?: boolean;
     remarks?: string;
   };
+  type SubmissionStatus = "submitted" | "late" | "not_submitted";
 
   // Selected Assignment in Attendance (Separate Assignment Section)
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>("");
@@ -812,13 +810,6 @@ export function AttendanceEditor({
     return batchAssignments.filter(a => String(a.due_on) >= day);
   }, [batchAssignments, day]);
 
-  // Visible assignments in dropdown
-  // Requirement: "after due date the assignment should not appear in the attandance section"
-  // When allowLateSubmission is checked: staff can select past-due assignments to mark as late submission
-  const visibleAssignments = useMemo(() => {
-    return allowLateSubmission ? batchAssignments : activeAssignments;
-  }, [allowLateSubmission, batchAssignments, activeAssignments]);
-
   const selectedAssignment = useMemo(() => {
     return batchAssignments.find(a => a.id === selectedAssignmentId) ?? null;
   }, [batchAssignments, selectedAssignmentId]);
@@ -842,82 +833,53 @@ export function AttendanceEditor({
     }
   }, [allowLateSubmission, pastDueAssignments, selectedAssignmentId]);
 
-  // Pre-fill assignment submissions if existing submissions exist for selected assignment
-  useEffect(() => {
-    if (selectedAssignmentId) {
-      const existingSubs = list(data, "assignment_submissions").filter(
-        sub => sub.assignment_id === selectedAssignmentId
-      );
-      if (existingSubs.length > 0) {
-        setRoster(prev => {
-          const next = { ...prev };
-          for (const sub of existingSubs) {
-            const studentId = String(sub.student_id);
-            const isSub = sub.status === "submitted" || sub.status === "late" || sub.status === "evaluated";
-            const isLate = sub.status === "late";
-            next[studentId] = {
-              ...next[studentId],
-              assignment_submitted: isSub,
-              is_late_submission: isLate
-            };
-          }
-          return next;
-        });
-      }
-    }
-  }, [selectedAssignmentId, data]);
+  const savedSubmissions = useMemo(() => new Map(
+    list(data, "assignment_submissions")
+      .filter(submission => submission.assignment_id === selectedAssignmentId)
+      .map(submission => [String(submission.student_id), submission])
+  ), [data, selectedAssignmentId]);
+  const [submissionEdits, setSubmissionEdits] = useState<Record<string, Record<string, SubmissionStatus>>>({});
+  const editedSubmissions = submissionEdits[selectedAssignmentId];
+  const submissionStatus = (studentId: string) => editedSubmissions?.[studentId] ?? savedSubmissions.get(studentId)?.status;
 
-  const [roster, setRoster] = useState<Record<string, StudentAttendanceState>>(() => {
-    const rows: Record<string, StudentAttendanceState> = {};
-    if (activeSessionId) {
-      for (const rec of list(data, "attendance_records").filter(r => r.session_id === activeSessionId)) {
-        rows[String(rec.student_id)] = {
-          status: rec.status as any,
-          attentive: Boolean(rec.attentive ?? rec.status === "present"),
-          assignment_submitted: Boolean(rec.assignment_submitted),
-          is_late_submission: Boolean(String(rec.remarks ?? "").toLowerCase().includes("late")),
-          remarks: String(rec.remarks ?? "")
-        };
-      }
-    }
-    return rows;
-  });
+  const savedAttendance = useMemo(() => new Map(
+    (activeSessionId ? list(data, "attendance_records").filter(record => record.session_id === activeSessionId) : [])
+      .map(record => [String(record.student_id), record])
+  ), [data, activeSessionId]);
+  const [roster, setRosterState] = useState<Record<string, StudentAttendanceState>>({});
+  const rosterScope = JSON.stringify([selectedBatch, selectedSubject, day, activeSessionId]);
+  const loadedRosterScope = useRef<string | null>(null);
+  const rosterEdited = useRef(false);
 
-  // Re-load roster if an existing session is matched dynamically
+  const setRoster = (update: (previous: typeof roster) => typeof roster) => {
+    rosterEdited.current = true;
+    setRosterState(update);
+  };
+
   useEffect(() => {
-    if (activeSessionId) {
-      const records = list(data, "attendance_records").filter(r => r.session_id === activeSessionId);
-      if (records.length > 0) {
-        setRoster(prev => {
-          const next = { ...prev };
-          for (const rec of records) {
-            next[String(rec.student_id)] = {
-              status: rec.status as any,
-              attentive: Boolean(rec.attentive ?? rec.status === "present"),
-              assignment_submitted: Boolean(rec.assignment_submitted),
-              is_late_submission: Boolean(String(rec.remarks ?? "").toLowerCase().includes("late")),
-              remarks: String(rec.remarks ?? "")
-            };
-          }
-          return next;
-        });
-      }
-      if (existingSessionForBatchDay) {
-        if (existingSessionForBatchDay.duration_minutes) setDuration(Number(existingSessionForBatchDay.duration_minutes));
-        if (existingSessionForBatchDay.notes) setNotes(String(existingSessionForBatchDay.notes));
-        if (existingSessionForBatchDay.actual_start) setStartTime(extractTime(existingSessionForBatchDay.actual_start));
-        if (existingSessionForBatchDay.actual_end) setEndTime(extractTime(existingSessionForBatchDay.actual_end));
-      }
+    const scopeChanged = loadedRosterScope.current !== rosterScope;
+    if (!scopeChanged && rosterEdited.current) return;
+    loadedRosterScope.current = rosterScope;
+    rosterEdited.current = false;
+    setRosterState(Object.fromEntries([...savedAttendance].map(([studentId, record]) => [studentId, {
+      status: record.status as StudentAttendanceState["status"],
+      attentive: Boolean(record.attentive ?? record.status === "present"),
+      remarks: String(record.remarks ?? ""),
+    }])));
+    if (scopeChanged && existingSessionForBatchDay) {
+      if (existingSessionForBatchDay.duration_minutes) setDuration(Number(existingSessionForBatchDay.duration_minutes));
+      setNotes(String(existingSessionForBatchDay.notes ?? ""));
+      if (existingSessionForBatchDay.actual_start) setStartTime(extractTime(existingSessionForBatchDay.actual_start));
+      if (existingSessionForBatchDay.actual_end) setEndTime(extractTime(existingSessionForBatchDay.actual_end));
     }
-  }, [activeSessionId, data]);
+  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone]);
 
   const presentCount = students.filter(s => roster[s.id]?.status === "present").length;
   const absentCount = students.filter(s => roster[s.id]?.status === "absent").length;
   const lateCount = students.filter(s => roster[s.id]?.status === "late").length;
   const attentiveCount = students.filter(s => roster[s.id]?.attentive).length;
-  const submittedCount = students.filter(s => roster[s.id]?.assignment_submitted).length;
-  const assignmentSubmittedCount = submittedCount;
-  const assignmentLateCount = students.filter(s => roster[s.id]?.assignment_submitted && roster[s.id]?.is_late_submission).length;
+  const assignmentSubmittedCount = students.filter(s => isSubmittedAssignment(submissionStatus(s.id))).length;
+  const assignmentLateCount = students.filter(s => submissionStatus(s.id) === "late").length;
   const unmarkedCount = students.filter(s => !roster[s.id]?.status).length;
 
   const markAllPresent = () => {
@@ -943,9 +905,7 @@ export function AttendanceEditor({
           [studentId]: {
             ...current,
             status: "absent",
-            attentive: false,
-            assignment_submitted: false,
-            is_late_submission: false
+            attentive: false
           }
         };
       }
@@ -979,62 +939,18 @@ export function AttendanceEditor({
     }));
   };
 
-  const toggleStudentAssignmentSubmission = (studentId: string) => {
+  const markAssignmentSubmissions = (studentIds: string[], submitted: boolean) => {
     if (!selectedAssignmentId) return;
-
-    setRoster(prev => {
-      const current = prev[studentId];
-      const currentlySubmitted = Boolean(current?.assignment_submitted);
-
-      if (currentlySubmitted) {
-        return {
-          ...prev,
-          [studentId]: {
-            ...current,
-            assignment_submitted: false,
-            is_late_submission: false
-          }
-        };
-      } else {
-        return {
-          ...prev,
-          [studentId]: {
-            ...current,
-            assignment_submitted: true,
-            is_late_submission: isCurrentAssignmentPastDue
-          }
-        };
+    const status = submitted ? (isCurrentAssignmentPastDue ? "late" : "submitted") : "not_submitted";
+    setSubmissionEdits(prev => {
+      const edits = { ...prev[selectedAssignmentId] };
+      for (const studentId of studentIds) {
+        const saved = savedSubmissions.get(studentId)?.status ?? "not_submitted";
+        if (isSubmittedAssignment(edits[studentId] ?? saved) === submitted) continue;
+        if (saved === status) delete edits[studentId];
+        else edits[studentId] = status;
       }
-    });
-  };
-
-  const markAllAssignmentsSubmitted = () => {
-    if (!selectedAssignmentId) return;
-    setRoster(prev => {
-      const next = { ...prev };
-      for (const s of students) {
-        next[s.id] = {
-          ...next[s.id],
-          assignment_submitted: true,
-          is_late_submission: isCurrentAssignmentPastDue
-        };
-      }
-      return next;
-    });
-  };
-
-  const clearAllAssignmentSubmissions = () => {
-    if (!selectedAssignmentId) return;
-    setRoster(prev => {
-      const next = { ...prev };
-      for (const s of students) {
-        next[s.id] = {
-          ...next[s.id],
-          assignment_submitted: false,
-          is_late_submission: false
-        };
-      }
-      return next;
+      return { ...prev, [selectedAssignmentId]: edits };
     });
   };
 
@@ -1064,6 +980,7 @@ export function AttendanceEditor({
   };
 
   async function submit() {
+    if (busy) return;
     setNotice("");
     if (!selectedBatch) {
       setNotice("Please select a class and batch.");
@@ -1120,41 +1037,46 @@ export function AttendanceEditor({
         subtopics: Array.from(selectedSubtopicIds),
         in_progress_subtopics: Array.from(inProgressSubtopicIds),
         roster: students.map(s => {
-          const isSub = selectedAssignmentId ? Boolean(roster[s.id]?.assignment_submitted) : false;
-          const isLate = Boolean(roster[s.id]?.is_late_submission || (isSub && isCurrentAssignmentPastDue));
+          const status = submissionStatus(s.id);
+          const isSub = selectedAssignmentId
+            ? isSubmittedAssignment(status)
+            : Boolean(savedAttendance.get(s.id)?.assignment_submitted);
           return {
             student_id: s.id,
             status: (roster[s.id]?.status ?? "present") as any,
             attentive: Boolean(roster[s.id]?.attentive),
             assignment_submitted: isSub,
-            remarks: roster[s.id]?.remarks || (isSub && isLate ? `Late submission for ${selectedAssignment?.title || "assignment"}` : null),
+            remarks: roster[s.id]?.remarks || (status === "late" ? `Late submission for ${selectedAssignment?.title || "assignment"}` : null),
             attentiveness: roster[s.id]?.attentive ? "attentive" : "not_observed",
             completed_classwork: isSub
           };
         })
       });
 
-      // Synchronize assignment submissions if an assignment was chosen
-      if (selectedAssignmentId) {
+      const submissionRows = students.flatMap(student => {
+        const status = editedSubmissions?.[student.id];
+        const saved = savedSubmissions.get(student.id);
+        if (!status || status === saved?.status) return [];
+        return [{
+          student_id: student.id,
+          status,
+          marks: saved?.marks == null ? null : Number(saved.marks),
+          feedback: saved?.feedback != null
+            ? String(saved.feedback)
+            : status === "late" ? "Late submission recorded during class session" : null,
+        }];
+      });
+      if (selectedAssignmentId && submissionRows.length > 0) {
         try {
           await run({
             operation: "roster",
             kind: "assignments",
             parent: selectedAssignmentId,
             draft: false,
-            rows: students.map(s => {
-              const isSub = Boolean(roster[s.id]?.assignment_submitted);
-              const isLate = Boolean(roster[s.id]?.is_late_submission || (isSub && isCurrentAssignmentPastDue));
-              return {
-                student_id: s.id,
-                status: isSub ? (isLate ? "late" : "submitted") : "not_submitted",
-                marks: null,
-                feedback: isLate ? "Late submission recorded during class session" : null
-              };
-            })
+            rows: submissionRows,
           });
         } catch (err) {
-          console.error("Assignment submission sync notice:", err);
+          throw new Error(`Attendance saved. Assignment submissions could not be saved. ${(err as Error).message}`);
         }
       }
 
@@ -1454,7 +1376,7 @@ export function AttendanceEditor({
               className="attendance-topic-picker-toggle"
               type="button"
               aria-expanded={showTopicSelector}
-              onClick={() => setShowTopicSelector(!showTopicSelector)}
+              onClick={() => setShowTopicSelector(open => !open)}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -1501,6 +1423,7 @@ export function AttendanceEditor({
                 <button
                   type="button"
                   onClick={() => {
+                    topicDraftEdited.current = true;
                     const subtopicless = filteredChapters.flatMap(c =>
                       visibleTopicsForChapter(c.id).filter(t => (topicSubtopicsMap[t.id] ?? []).length === 0).map(t => String(t.id))
                     );
@@ -1526,6 +1449,7 @@ export function AttendanceEditor({
                 <button
                   type="button"
                   onClick={() => {
+                    topicDraftEdited.current = true;
                     setSelectedTopicIds(new Set());
                     setSelectedSubtopicIds(new Set());
                     setInProgressSubtopicIds(new Set());
@@ -1600,12 +1524,10 @@ export function AttendanceEditor({
                           aria-label={`Topics in ${chapter.name}`}
                           aria-expanded={isExpanded}
                           onClick={() => {
-                            setExpandedChapters(prev => {
-                              const next = new Set(prev);
-                              if (next.has(chapter.id)) next.delete(chapter.id);
-                              else next.add(chapter.id);
-                              return next;
-                            });
+                            const next = new Set(expandedChapters);
+                            if (isExpanded) next.delete(chapter.id);
+                            else next.add(chapter.id);
+                            setExpandedChapters(next);
                           }}
                         >
                           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -1675,7 +1597,7 @@ export function AttendanceEditor({
                                     type="button"
                                     role="checkbox"
                                     aria-checked={isTopicChecked ? true : topicStatus === "in_progress" ? "mixed" : false}
-                                    onClick={() => toggleTopic(chapter.id, topic.id)}
+                                    onClick={() => toggleTopic(topic.id)}
                                     style={{
                                       fontSize: ".84rem",
                                       fontWeight: isTopicChecked || topicStatus === "in_progress" ? 600 : 500,
@@ -1738,7 +1660,7 @@ export function AttendanceEditor({
                                             type="button"
                                             role="checkbox"
                                             aria-checked={isSubChecked}
-                                            onClick={() => toggleSubtopic(chapter.id, topic.id, subId)}
+                                            onClick={() => toggleSubtopic(subId)}
                                             style={{
                                               fontSize: ".8rem",
                                               fontWeight: isSubChecked || isSubInProgress ? 600 : 400,
@@ -1766,7 +1688,7 @@ export function AttendanceEditor({
                                           <button
                                             className="attendance-subtopic-progress"
                                             type="button"
-                                            onClick={() => toggleSubtopicInProgress(chapter.id, topic.id, subId)}
+                                            onClick={() => toggleSubtopicInProgress(topic.id, subId)}
                                             aria-pressed={isSubInProgress}
                                             aria-label={`In Progress: ${subtopic.name}`}
                                             title="Mark subtopic In Progress (taught today, not finished within the day)"
@@ -1975,7 +1897,7 @@ export function AttendanceEditor({
                   <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     <button
                       type="button"
-                      onClick={markAllAssignmentsSubmitted}
+                      onClick={() => markAssignmentSubmissions(students.map(student => student.id), true)}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -1995,7 +1917,7 @@ export function AttendanceEditor({
                     </button>
                     <button
                       type="button"
-                      onClick={clearAllAssignmentSubmissions}
+                      onClick={() => markAssignmentSubmissions(students.map(student => student.id), false)}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -2215,8 +2137,11 @@ export function AttendanceEditor({
                   const isAbsent = currentStatus === "absent";
                   const isLate = currentStatus === "late";
                   const isAttentive = Boolean(roster[student.id]?.attentive);
-                  const isSubmitted = Boolean(roster[student.id]?.assignment_submitted);
-                  const isStudentLateSubmission = Boolean(roster[student.id]?.is_late_submission || (isSubmitted && isCurrentAssignmentPastDue));
+                  const workStatus = submissionStatus(student.id);
+                  const isSubmitted = isSubmittedAssignment(workStatus);
+                  const isStudentLateSubmission = workStatus === "late";
+                  const SubmissionIcon = isStudentLateSubmission ? Clock : isSubmitted ? Check : Square;
+                  const submissionLabel = isStudentLateSubmission ? "Late" : isSubmitted ? "Submitted" : "Not Submitted";
                   const rollCode = student.admission_number || `ST${1001 + idx}`;
 
                   return (
@@ -2370,58 +2295,55 @@ export function AttendanceEditor({
                             <Square size={13} /> Locked
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => toggleStudentAssignmentSubmission(student.id)}
-                            title={
-                              isSubmitted
-                                ? (isStudentLateSubmission ? "Marked Late Submission (click to remove)" : "Marked Submitted (click to remove)")
-                                : (isCurrentAssignmentPastDue ? "Click to mark Late Submission" : "Click to mark Submitted")
-                            }
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: 5,
-                              padding: "5px 12px",
-                              borderRadius: 6,
-                              fontSize: ".8rem",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              transition: "all 0.15s ease",
-                              border: isSubmitted
-                                ? (isStudentLateSubmission ? "1.5px solid #d97706" : "1.5px solid var(--cobalt)")
-                                : "1.5px solid #cbd5e1",
-                              background: isSubmitted
-                                ? (isStudentLateSubmission ? "#fffbeb" : "var(--cobalt-soft)")
-                                : "#ffffff",
-                              color: isSubmitted
-                                ? (isStudentLateSubmission ? "#b45309" : "var(--cobalt-dark)")
-                                : "#64748b",
-                              boxShadow: isSubmitted
-                                ? (isStudentLateSubmission ? "0 1px 3px rgba(217,119,6,0.2)" : "0 1px 3px rgba(29, 78, 216,0.2)")
-                                : "none"
-                            }}
-                          >
-                            {isSubmitted ? (
-                              isStudentLateSubmission ? (
-                                <>
-                                  <Clock size={13} strokeWidth={2.5} style={{ color: "#d97706" }} />
-                                  Late
-                                </>
-                              ) : (
-                                <>
-                                  <Check size={14} strokeWidth={3} style={{ color: "var(--cobalt)" }} />
-                                  Submitted
-                                </>
-                              )
-                            ) : (
-                              <>
-                                <Square size={13} style={{ color: "#94a3b8" }} />
-                                Not Submitted
-                              </>
+                          <div className="attendance-submission-controls">
+                            <button
+                              type="button"
+                              onClick={() => markAssignmentSubmissions([student.id], true)}
+                              title={
+                                isSubmitted
+                                  ? (isStudentLateSubmission ? "Marked Late Submission" : "Marked Submitted")
+                                  : (isCurrentAssignmentPastDue ? "Click to mark Late Submission" : "Click to mark Submitted")
+                              }
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 5,
+                                padding: "5px 12px",
+                                borderRadius: 6,
+                                fontSize: ".8rem",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                                border: isSubmitted
+                                  ? (isStudentLateSubmission ? "1.5px solid #d97706" : "1.5px solid var(--cobalt)")
+                                  : "1.5px solid #cbd5e1",
+                                background: isSubmitted
+                                  ? (isStudentLateSubmission ? "#fffbeb" : "var(--cobalt-soft)")
+                                  : "#ffffff",
+                                color: isSubmitted
+                                  ? (isStudentLateSubmission ? "#b45309" : "var(--cobalt-dark)")
+                                  : "#64748b",
+                                boxShadow: isSubmitted
+                                  ? (isStudentLateSubmission ? "0 1px 3px rgba(217,119,6,0.2)" : "0 1px 3px rgba(29, 78, 216,0.2)")
+                                  : "none"
+                              }}
+                            >
+                              <SubmissionIcon size={13} aria-hidden="true" />
+                              {submissionLabel}
+                            </button>
+                            {isSubmitted && (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Undo submission for ${student.name}`}
+                                title="Undo submission"
+                                onClick={() => markAssignmentSubmissions([student.id], false)}
+                              >
+                                <RotateCcw size={14} />
+                              </button>
                             )}
-                          </button>
+                          </div>
                         )}
                       </div>
                     </div>

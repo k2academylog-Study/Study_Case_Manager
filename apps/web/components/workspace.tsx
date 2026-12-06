@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Server } from "lucide-react";
@@ -240,6 +240,11 @@ export function Workspace({
   const base = (demo ? "/demo" : "") + "/" + role;
   const router = useRouter();
   const [local, setLocal] = useState<Data>(source);
+  const latestDemoData = useRef(source);
+  const updateDemoData = useCallback((updated: Data) => {
+    latestDemoData.current = updated;
+    setLocal(updated);
+  }, []);
   const [roster, setRoster] = useState<{ kind: "marks" | "assignments" | "student"; row: Item } | null>(null);
   const [feedback, setFeedback] = useState("");
   const [workTopics, setWorkTopics] = useState<{ kind: "assignments" | "assessments"; entry: Item } | null>(null);
@@ -250,7 +255,7 @@ export function Workspace({
     function loadDemo() {
       try {
         const saved = localStorage.getItem(storageKey);
-        if (saved) setLocal(JSON.parse(saved) as Data);
+        if (saved) updateDemoData(JSON.parse(saved) as Data);
       } catch {
         /* Use the initial demonstration records if older browser storage is invalid. */
       }
@@ -261,7 +266,7 @@ export function Workspace({
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [demo]);
+  }, [demo, updateDemoData]);
 
   useEffect(() => {
     if (demo || (effectiveRole === "admin" && route !== "notifications")) return;
@@ -376,7 +381,7 @@ export function Workspace({
         throw new Error("Administrator access is required.");
       }
       if (command.operation === "invite") {
-        const staffMember = list(local, "staff").find(s => s.id === command.id);
+        const staffMember = list(latestDemoData.current, "staff").find(s => s.id === command.id);
         return {
           id: command.id,
           email: String(staffMember?.email || "staff@demo.edu"),
@@ -386,8 +391,8 @@ export function Workspace({
         };
       }
       if (command.operation === "save" && command.module === "staff" && command.values.email) {
-        const result = applyDemo(local, command);
-        setLocal(result);
+        const result = applyDemo(latestDemoData.current, command);
+        updateDemoData(result);
         try {
           localStorage.setItem(storageKey, JSON.stringify(result));
         } catch {
@@ -401,8 +406,8 @@ export function Workspace({
           mustChangePassword: true,
         };
       }
-      const result = applyDemo(local, command, name);
-      setLocal(result);
+      const result = applyDemo(latestDemoData.current, command, name);
+      updateDemoData(result);
       try {
         localStorage.setItem(storageKey, JSON.stringify(result));
       } catch {
@@ -423,8 +428,8 @@ export function Workspace({
 
   const runPsych: PsychCommandRunner = async payload => {
     if (demo) {
-      const updated = applyPsychDemo(local, payload, psychologistId ?? "00000000-0000-4000-8000-000000003001");
-      setLocal(updated);
+      const updated = applyPsychDemo(latestDemoData.current, payload, psychologistId ?? "00000000-0000-4000-8000-000000003001");
+      updateDemoData(updated);
       try {
         localStorage.setItem(storageKey, JSON.stringify(updated));
       } catch {
