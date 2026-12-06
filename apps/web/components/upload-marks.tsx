@@ -10,6 +10,7 @@ import {
   FileCheck2,
   Plus,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import { label, list, type Data, type Item } from "@/lib/catalog";
 import { dateKey } from "@/lib/metrics";
@@ -264,8 +265,14 @@ export function UploadMarksPage({
     });
   };
 
-  const visibleTests = useMemo(() => filterRows(scopedAssessments), [scopedAssessments, filterClassId, filterBatchId, filterSubjectId, search]);
-  const visibleAssignments = useMemo(() => filterRows(scopedAssignments), [scopedAssignments, filterClassId, filterBatchId, filterSubjectId, search]);
+  const visibleTests = useMemo(
+    () => filterRows(scopedAssessments),
+    [scopedAssessments, filterClassId, filterBatchId, filterSubjectId, search]
+  );
+  const visibleAssignments = useMemo(
+    () => filterRows(scopedAssignments),
+    [scopedAssignments, filterClassId, filterBatchId, filterSubjectId, search]
+  );
 
   const availableFilterBatches = useMemo(
     () => (filterClassId ? allBatches.filter(b => b.class_id === filterClassId) : allBatches),
@@ -326,13 +333,14 @@ export function UploadMarksPage({
       return;
     }
 
-    const matchingAssignment = list(data, "staff_assignments").find(
-      a =>
-        a.active !== false &&
-        a.batch_id === formBatchId &&
-        a.subject_id === formSubjectId &&
-        (!staffScope.staff?.id || a.staff_id === staffScope.staff.id)
-    ) ??
+    const matchingAssignment =
+      list(data, "staff_assignments").find(
+        a =>
+          a.active !== false &&
+          a.batch_id === formBatchId &&
+          a.subject_id === formSubjectId &&
+          (!staffScope.staff?.id || a.staff_id === staffScope.staff.id)
+      ) ??
       list(data, "staff_assignments").find(
         a => a.active !== false && a.batch_id === formBatchId && a.subject_id === formSubjectId
       );
@@ -378,7 +386,7 @@ export function UploadMarksPage({
   }
 
   return (
-    <div className="stack">
+    <div className="panel-stack">
       <PageHeading
         title="Upload Marks"
         detail="Upload test marks and class session assignment marks for your assigned subjects. All uploaded scores reflect directly in student performance and admin reports."
@@ -406,84 +414,221 @@ export function UploadMarksPage({
             flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "0.75rem",
-            padding: "0.85rem 1.1rem",
+            gap: "12px",
+            padding: "13px 16px",
+            background: "linear-gradient(135deg, #f6f2ff 0%, #eff5ff 100%)",
+            borderColor: "#dfd2fb",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
-            <BookOpen size={17} style={{ color: "var(--accent-strong)" }} />
-            <span style={{ fontSize: "0.88rem", color: "var(--muted)" }}>Your subject scope:</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <span
+              className="small-icon"
+              style={{
+                background: "var(--purple)",
+                color: "#fff",
+                boxShadow: "0 4px 10px rgba(124, 58, 237, 0.25)",
+              }}
+            >
+              <BookOpen size={16} />
+            </span>
+            <span style={{ fontSize: "0.86rem", fontWeight: 650, color: "#44346a" }}>
+              Your subject scope:
+            </span>
             {subjectChoices.map(sub => (
               <span
                 key={sub.id}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "0.35rem",
-                  padding: "0.2rem 0.65rem",
+                  gap: "6px",
+                  padding: "4px 12px",
                   borderRadius: "999px",
-                  background: "var(--accent-soft)",
-                  color: "var(--accent-strong)",
+                  background: "#ffffff",
+                  border: "1px solid #d8c6fb",
+                  color: "#5b21b6",
                   fontSize: "0.82rem",
-                  fontWeight: 600,
+                  fontWeight: 700,
+                  boxShadow: "0 2px 6px rgba(124, 58, 237, 0.08)",
                 }}
               >
                 {sub.name}
               </span>
             ))}
           </div>
-          <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-            Subject isolation is enforced on both portal &amp; server
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "0.78rem",
+              fontWeight: 600,
+              color: "#5b4e7d",
+              background: "rgba(255,255,255,0.75)",
+              padding: "4px 10px",
+              borderRadius: "999px",
+              border: "1px solid #e6def8",
+            }}
+          >
+            <ShieldCheck size={14} style={{ color: "#059669" }} />
+            Subject isolation enforced
           </span>
         </div>
       )}
 
-      {notice.error && <Notice type="error" onDismiss={() => setNotice({})}>{notice.error}</Notice>}
-      {notice.success && <Notice type="success" onDismiss={() => setNotice({})}>{notice.success}</Notice>}
+      {notice.error && (
+        <Notice type="error" onDismiss={() => setNotice({})}>
+          {notice.error}
+        </Notice>
+      )}
+      {notice.success && (
+        <Notice type="success" onDismiss={() => setNotice({})}>
+          {notice.success}
+        </Notice>
+      )}
 
-      {/* Summary metrics */}
-      <div className="metric-grid">
-        <div className="metric-card">
-          <div className="metric-label">Tests in Your Subjects</div>
-          <div className="metric-value">{scopedAssessments.length}</div>
-          <div className="metric-note">Unit tests, quizzes &amp; term exams</div>
+      {/* Colorful KPI Summary Cards */}
+      <div
+        className="stats-grid"
+        style={{
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          marginBottom: 0,
+        }}
+      >
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #f6f1ff 100%)",
+            borderColor: "#ded0fb",
+            borderLeft: "4px solid #7c3aed",
+            boxShadow: "0 6px 18px rgba(124, 58, 237, 0.08)",
+          }}
+        >
+          <span
+            className="feature-icon"
+            style={{ background: "#ede9fe", color: "#6d28d9" }}
+          >
+            <Award size={19} />
+          </span>
+          <span className="stat-label" style={{ color: "#4c1d95" }}>
+            Tests in Your Subjects
+          </span>
+          <strong style={{ color: "#5b21b6" }}>{scopedAssessments.length}</strong>
+          <span className="stat-note">Unit tests, quizzes &amp; term exams</span>
         </div>
-        <div className="metric-card">
-          <div className="metric-label">Session Assignments</div>
-          <div className="metric-value">{scopedAssignments.length}</div>
-          <div className="metric-note">Homework &amp; class session tasks</div>
+
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)",
+            borderColor: "#cbe0ff",
+            borderLeft: "4px solid #2563eb",
+            boxShadow: "0 6px 18px rgba(37, 99, 235, 0.08)",
+            animationDelay: "60ms",
+          }}
+        >
+          <span
+            className="feature-icon"
+            style={{ background: "#dbeafe", color: "#1d4ed8" }}
+          >
+            <ClipboardCheck size={19} />
+          </span>
+          <span className="stat-label" style={{ color: "#1e3a8a" }}>
+            Session Assignments
+          </span>
+          <strong style={{ color: "#1d4ed8" }}>{scopedAssignments.length}</strong>
+          <span className="stat-note">Homework &amp; class session tasks</span>
         </div>
-        <div className="metric-card">
-          <div className="metric-label">Marks Uploaded</div>
-          <div className="metric-value">{totalEvaluatedScores}</div>
-          <div className="metric-note">Student scores visible to Admin</div>
+
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%)",
+            borderColor: "#bdeed3",
+            borderLeft: "4px solid #10b981",
+            boxShadow: "0 6px 18px rgba(16, 185, 129, 0.08)",
+            animationDelay: "120ms",
+          }}
+        >
+          <span
+            className="feature-icon"
+            style={{ background: "#d1fae5", color: "#047857" }}
+          >
+            <CheckCircle2 size={19} />
+          </span>
+          <span className="stat-label" style={{ color: "#065f46" }}>
+            Marks Uploaded
+          </span>
+          <strong style={{ color: "#059669" }}>{totalEvaluatedScores}</strong>
+          <span className="stat-note">Student scores visible to Admin</span>
         </div>
       </div>
 
-      {/* Tabs + Filters */}
-      <div className="panel stack" style={{ padding: "1.1rem" }}>
+      {/* Tabs, Filters & Table */}
+      <div className="panel padded-panel" style={{ display: "grid", gap: "14px", marginBottom: 0 }}>
         <div
           style={{
             display: "flex",
             flexWrap: "wrap",
-            gap: "0.65rem",
+            gap: "12px",
             alignItems: "center",
             justifyContent: "space-between",
           }}
         >
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <div
+            role="tablist"
+            aria-label="Marks upload category"
+            style={{
+              display: "inline-flex",
+              flexWrap: "wrap",
+              gap: "4px",
+              background: "#f2effa",
+              padding: "4px",
+              borderRadius: "10px",
+              border: "1px solid #e5dcf8",
+            }}
+          >
             <button
               type="button"
-              className={`button ${tab === "tests" ? "button-primary" : "button-secondary"}`}
+              role="tab"
+              aria-selected={tab === "tests"}
               onClick={() => setTab("tests")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "7px",
+                padding: "8px 14px",
+                borderRadius: "7px",
+                border: "none",
+                fontSize: "0.85rem",
+                fontWeight: 700,
+                background: tab === "tests" ? "#ffffff" : "transparent",
+                color: tab === "tests" ? "#6d28d9" : "#555070",
+                boxShadow: tab === "tests" ? "0 2px 6px rgba(109, 40, 217, 0.12)" : "none",
+                transition: "all 150ms ease",
+              }}
             >
               <Award size={15} />
               <span>Test / Exam Marks ({scopedAssessments.length})</span>
             </button>
             <button
               type="button"
-              className={`button ${tab === "assignments" ? "button-primary" : "button-secondary"}`}
+              role="tab"
+              aria-selected={tab === "assignments"}
               onClick={() => setTab("assignments")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "7px",
+                padding: "8px 14px",
+                borderRadius: "7px",
+                border: "none",
+                fontSize: "0.85rem",
+                fontWeight: 700,
+                background: tab === "assignments" ? "#ffffff" : "transparent",
+                color: tab === "assignments" ? "#1d4ed8" : "#555070",
+                boxShadow: tab === "assignments" ? "0 2px 6px rgba(37, 99, 235, 0.12)" : "none",
+                transition: "all 150ms ease",
+              }}
             >
               <ClipboardCheck size={15} />
               <span>Class Session Assignment Marks ({scopedAssignments.length})</span>
@@ -494,33 +639,22 @@ export function UploadMarksPage({
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: "0.6rem",
-              flex: "1 1 420px",
-              maxWidth: "700px",
+              gap: "8px",
+              flex: "1 1 380px",
+              maxWidth: "680px",
             }}
           >
-            <label style={{ display: "flex", alignItems: "center", position: "relative" }}>
-              <Search
-                size={14}
-                style={{
-                  position: "absolute",
-                  left: "0.65rem",
-                  color: "var(--muted)",
-                  pointerEvents: "none",
-                }}
-              />
+            <label className="search-field">
+              <Search size={15} />
               <input
                 type="search"
-                className="input"
                 placeholder="Search test or assignment..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                style={{ paddingLeft: "2rem", width: "100%" }}
               />
             </label>
 
             <select
-              className="select"
               value={filterClassId}
               onChange={e => {
                 setFilterClassId(e.target.value);
@@ -537,7 +671,6 @@ export function UploadMarksPage({
             </select>
 
             <select
-              className="select"
               value={filterBatchId}
               onChange={e => setFilterBatchId(e.target.value)}
               aria-label="Filter by batch"
@@ -552,7 +685,6 @@ export function UploadMarksPage({
 
             {subjectChoices.length > 1 && (
               <select
-                className="select"
                 value={filterSubjectId}
                 onChange={e => setFilterSubjectId(e.target.value)}
                 aria-label="Filter by subject"
@@ -580,8 +712,8 @@ export function UploadMarksPage({
               }
             />
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
+            <div className="table-scroll">
+              <table>
                 <thead>
                   <tr>
                     <th>Test / Exam</th>
@@ -603,22 +735,38 @@ export function UploadMarksPage({
                     return (
                       <tr key={item.id}>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{String(item.title ?? "Untitled test")}</div>
-                          <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                          <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                            {String(item.title ?? "Untitled test")}
+                          </div>
+                          <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
                             {label(String(item.assessment_type ?? "unit_test"))}
                           </div>
                         </td>
                         <td>
-                          <span className="pill">{meta.subjectName}</span>
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              padding: "3px 10px",
+                              borderRadius: "999px",
+                              background: "#f2ecff",
+                              border: "1px solid #dfd2fa",
+                              color: "#5b21b6",
+                              fontSize: "0.76rem",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {meta.subjectName}
+                          </span>
                         </td>
                         <td>
-                          <div>{meta.batchName}</div>
+                          <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
                           {meta.className && (
-                            <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{meta.className}</div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
                           )}
                         </td>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
                             <CalendarDays size={13} style={{ color: "var(--muted)" }} />
                             {String(item.assessment_on ?? "—")}
                           </span>
@@ -628,11 +776,9 @@ export function UploadMarksPage({
                           <span style={{ color: "var(--muted)" }}> / {Number(item.pass_marks ?? 0)} pass</span>
                         </td>
                         <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                            <Status
-                              value={evaluated > 0 ? "evaluated" : "pending"}
-                            />
-                            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <Status value={evaluated > 0 ? "evaluated" : "pending"} />
+                            <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
                               {evaluated}
                               {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
                               {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
@@ -643,6 +789,7 @@ export function UploadMarksPage({
                           <button
                             type="button"
                             className="button button-primary"
+                            style={{ padding: "7px 12px", fontSize: "0.8rem" }}
                             onClick={() => setActiveRoster({ kind: "marks", parent: item })}
                           >
                             <FileCheck2 size={14} />
@@ -666,8 +813,8 @@ export function UploadMarksPage({
               text="Assign class work in Class Sessions for your subject to grade student submissions and upload marks here."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
+            <div className="table-scroll">
+              <table>
                 <thead>
                   <tr>
                     <th>Assignment</th>
@@ -686,17 +833,20 @@ export function UploadMarksPage({
                       ? eligibleRoster(data, item).length
                       : 0;
                     const graded = stats?.graded ?? 0;
-                    const maxMarks = item.max_marks !== null && item.max_marks !== undefined && Number(item.max_marks) > 0
-                      ? Number(item.max_marks)
-                      : 20;
+                    const maxMarks =
+                      item.max_marks !== null && item.max_marks !== undefined && Number(item.max_marks) > 0
+                        ? Number(item.max_marks)
+                        : 20;
                     return (
                       <tr key={item.id}>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{String(item.title ?? "Untitled assignment")}</div>
+                          <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                            {String(item.title ?? "Untitled assignment")}
+                          </div>
                           {Boolean(item.description) && (
                             <div
                               style={{
-                                fontSize: "0.78rem",
+                                fontSize: "0.76rem",
                                 color: "var(--muted)",
                                 maxWidth: "28ch",
                                 overflow: "hidden",
@@ -709,17 +859,31 @@ export function UploadMarksPage({
                           )}
                         </td>
                         <td>
-                          <span className="pill">{meta.subjectName}</span>
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              padding: "3px 10px",
+                              borderRadius: "999px",
+                              background: "#eff6ff",
+                              border: "1px solid #bfdbfe",
+                              color: "#1d4ed8",
+                              fontSize: "0.76rem",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {meta.subjectName}
+                          </span>
                         </td>
                         <td>
-                          <div>{meta.batchName}</div>
+                          <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
                           {meta.className && (
-                            <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{meta.className}</div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
                           )}
                         </td>
                         <td>
                           <div>{String(item.assigned_on ?? "—")}</div>
-                          <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                          <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
                             Due {String(item.due_on ?? "—")}
                           </div>
                         </td>
@@ -730,9 +894,9 @@ export function UploadMarksPage({
                           )}
                         </td>
                         <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                             <Status value={graded > 0 ? "evaluated" : "pending"} />
-                            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                            <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
                               {graded}
                               {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
                               {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
@@ -743,6 +907,7 @@ export function UploadMarksPage({
                           <button
                             type="button"
                             className="button button-primary"
+                            style={{ padding: "7px 12px", fontSize: "0.8rem" }}
                             onClick={() => setActiveRoster({ kind: "assignments", parent: item })}
                           >
                             <CheckCircle2 size={14} />
@@ -767,21 +932,15 @@ export function UploadMarksPage({
             if (!busy) setCreateOpen(false);
           }}
         >
-          <form className="stack" onSubmit={handleCreateTest}>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
+          <form className="record-form" onSubmit={handleCreateTest}>
+            <p style={{ margin: 0, fontSize: "0.88rem" }}>
               Create a test for your assigned subject and enter student scores right away.
             </p>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: "0.85rem",
-              }}
-            >
-              <label className="field">
+
+            <div className="form-grid">
+              <label>
                 <span>Subject *</span>
                 <select
-                  className="select"
                   required
                   value={formSubjectId}
                   onChange={e => setFormSubjectId(e.target.value)}
@@ -794,10 +953,9 @@ export function UploadMarksPage({
                 </select>
               </label>
 
-              <label className="field">
+              <label>
                 <span>Class</span>
                 <select
-                  className="select"
                   value={formClassId}
                   onChange={e => {
                     const nextClass = e.target.value;
@@ -814,10 +972,9 @@ export function UploadMarksPage({
                 </select>
               </label>
 
-              <label className="field">
+              <label>
                 <span>Batch *</span>
                 <select
-                  className="select"
                   required
                   value={formBatchId}
                   onChange={e => setFormBatchId(e.target.value)}
@@ -830,31 +987,21 @@ export function UploadMarksPage({
                   ))}
                 </select>
               </label>
-            </div>
 
-            <label className="field">
-              <span>Test Title *</span>
-              <input
-                type="text"
-                className="input"
-                required
-                placeholder="e.g. Kinematics Unit Test 1"
-                value={formTitle}
-                onChange={e => setFormTitle(e.target.value)}
-              />
-            </label>
+              <label>
+                <span>Test Title *</span>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Kinematics Unit Test 1"
+                  value={formTitle}
+                  onChange={e => setFormTitle(e.target.value)}
+                />
+              </label>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                gap: "0.85rem",
-              }}
-            >
-              <label className="field">
+              <label>
                 <span>Type</span>
                 <select
-                  className="select"
                   value={formType}
                   onChange={e => setFormType(e.target.value)}
                 >
@@ -866,22 +1013,20 @@ export function UploadMarksPage({
                 </select>
               </label>
 
-              <label className="field">
+              <label>
                 <span>Test Date *</span>
                 <input
                   type="date"
-                  className="input"
                   required
                   value={formDate}
                   onChange={e => setFormDate(e.target.value)}
                 />
               </label>
 
-              <label className="field">
+              <label>
                 <span>Max Marks *</span>
                 <input
                   type="number"
-                  className="input"
                   min={1}
                   step="0.5"
                   required
@@ -890,11 +1035,10 @@ export function UploadMarksPage({
                 />
               </label>
 
-              <label className="field">
+              <label>
                 <span>Pass Marks *</span>
                 <input
                   type="number"
-                  className="input"
                   min={0}
                   step="0.5"
                   required
@@ -904,10 +1048,9 @@ export function UploadMarksPage({
               </label>
             </div>
 
-            <label className="field">
+            <label className="stack-field">
               <span>Syllabus / Instructions (optional)</span>
               <textarea
-                className="textarea"
                 rows={2}
                 placeholder="Optional chapter coverage or grading note"
                 value={formInstructions}
@@ -915,7 +1058,7 @@ export function UploadMarksPage({
               />
             </label>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem" }}>
+            <div className="form-actions">
               <button
                 type="button"
                 className="button button-secondary"
