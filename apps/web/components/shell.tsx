@@ -56,7 +56,6 @@ const adminMain: Nav[] = [
   ["academics", "Academic management", BookOpen, academics],
   ["attendance", "Attendance", ClipboardCheck],
   ["class-sessions", "Class sessions", ListChecks],
-  ["assignments", "Assignments", ClipboardList],
   ["calendar", "Calendar & timetable", CalendarDays],
   ["guidance-reports", "Guidance reports", FileCheck2],
   ["ai", "AI agents", Sparkles],

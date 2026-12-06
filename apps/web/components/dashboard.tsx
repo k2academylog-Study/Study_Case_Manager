@@ -81,24 +81,24 @@ function assessmentBadge(type: unknown) {
     </span>
   );
 }
-export function Dashboard({data,role,base,name,demo,staffId,analytics,initialStudentId,renderStudentReport,initialStaffId,renderStaffReport}:{data:Data;role:Role;base:string;name:string;demo:boolean;staffId?:string|null;analytics?:string;initialStudentId?:string;renderStudentReport?:(studentId:string)=>ReactNode;initialStaffId?:string;renderStaffReport?:(staffId:string)=>ReactNode}){
-  const academic=analytics==="academic";
-  const [filters,setFilters]=useState<Filters>({});
-  const [showFilters,setShowFilters]=useState(Boolean(analytics));
-  const [metric,setMetric]=useState<"Attendance"|"Assessment"|"Submissions">("Attendance");
-  const [activeStaffFilter,setActiveStaffFilter]=useState("");
-  const [selectedStudentId,setSelectedStudentId]=useState(initialStudentId??"");
-  const [studentSearch,setStudentSearch]=useState("");
-  const [selectedStaffId,setSelectedStaffId]=useState(initialStaffId??"");
-  const [staffSearch,setStaffSearch]=useState("");
-  const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
-  const settings=list(data,"institution_settings")[0];
-  const scoped=useMemo(()=>scope(data,filters),[data,filters]);
-  const allStaffAssignments=list(data,"staff_assignments");
-  const assignmentMap=useMemo(()=>new Map(allStaffAssignments.map(a=>[a.id,a])),[allStaffAssignments]);
-  const staffMap=useMemo(()=>new Map(list(data,"staff").map(s=>[s.id,s])),[data]);
-  const allScores=list(data,"assessment_scores");
-  const staffAssessments=useMemo(()=>{
+export function Dashboard({ data, role, base, name, demo, staffId, analytics, initialStudentId, renderStudentReport, initialStaffId, renderStaffReport }: { data: Data; role: Role; base: string; name: string; demo: boolean; staffId?: string | null; analytics?: string; initialStudentId?: string; renderStudentReport?: (studentId: string) => ReactNode; initialStaffId?: string; renderStaffReport?: (staffId: string) => ReactNode }) {
+  const academic = analytics === "academic";
+  const [filters, setFilters] = useState<Filters>({});
+  const [showFilters, setShowFilters] = useState(Boolean(analytics));
+  const [metric, setMetric] = useState<"Attendance" | "Assessment" | "Submissions">("Attendance");
+  const [activeStaffFilter, setActiveStaffFilter] = useState("");
+  const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId ?? "");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [selectedStaffId, setSelectedStaffId] = useState(initialStaffId ?? "");
+  const [staffSearch, setStaffSearch] = useState("");
+  const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
+  const settings = list(data, "institution_settings")[0];
+  const scoped = useMemo(() => scope(data, filters), [data, filters]);
+  const allStaffAssignments = list(data, "staff_assignments");
+  const assignmentMap = useMemo(() => new Map(allStaffAssignments.map(a => [a.id, a])), [allStaffAssignments]);
+  const staffMap = useMemo(() => new Map(list(data, "staff").map(s => [s.id, s])), [data]);
+  const allScores = list(data, "assessment_scores");
+  const staffAssessments = useMemo(() => {
     return scoped.assessments
       .filter(a => {
         if (!activeStaffFilter) return true;
@@ -106,18 +106,18 @@ export function Dashboard({data,role,base,name,demo,staffId,analytics,initialStu
         return asgn?.staff_id === activeStaffFilter;
       })
       .slice()
-      .sort((a,b)=>String(b.assessment_on).localeCompare(String(a.assessment_on)));
-  },[scoped.assessments,activeStaffFilter,assignmentMap]);
-  const totalAttendance=attendance(scoped.records,settings).rate;
-  const latest=scope(data,{...filters,from:today,to:today});
-  const work=workCompletion(data,scoped,today);
-  const needsSupport=support(data,scoped);
-  const bySubject=useMemo(()=>subjectBreakdown(data,scoped),[data,scoped]);
-  const staffSubjectScope=useMemo(()=>role==="staff"?resolveStaffSubjectScope(data,staffId,name):null,[data,name,role,staffId]);
-  const targetRows=list(data,"syllabus_targets");
-  const planned=average(scoped.assignments.flatMap(assignment=>{
-    const latest=targetRows.filter(row=>row.staff_assignment_id===assignment.id&&String(row.target_on)<=(filters.to??today)).sort((a,b)=>String(b.target_on).localeCompare(String(a.target_on)))[0];
-    return latest?[Number(latest.target_completion)]:[];
+      .sort((a, b) => String(b.assessment_on).localeCompare(String(a.assessment_on)));
+  }, [scoped.assessments, activeStaffFilter, assignmentMap]);
+  const totalAttendance = attendance(scoped.records, settings).rate;
+  const latest = scope(data, { ...filters, from: today, to: today });
+  const work = workCompletion(data, scoped, today);
+  const needsSupport = support(data, scoped);
+  const bySubject = useMemo(() => subjectBreakdown(data, scoped), [data, scoped]);
+  const staffSubjectScope = useMemo(() => role === "staff" ? resolveStaffSubjectScope(data, staffId, name) : null, [data, name, role, staffId]);
+  const targetRows = list(data, "syllabus_targets");
+  const planned = average(scoped.assignments.flatMap(assignment => {
+    const latest = targetRows.filter(row => row.staff_assignment_id === assignment.id && String(row.target_on) <= (filters.to ?? today)).sort((a, b) => String(b.target_on).localeCompare(String(a.target_on)))[0];
+    return latest ? [Number(latest.target_completion)] : [];
   }));
   const latestAnalysis = list(data, "ai_analysis_results")[0];
   const staffMessages = list(data, "sent_staff_messages").slice(0, 4);
@@ -249,8 +249,8 @@ export function Dashboard({data,role,base,name,demo,staffId,analytics,initialStu
       renderStaffReport(selectedStaffId)
     ) : (
       <>
-        {!academic&&<div className="dashboard-grid">
-          <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{staffSubjectScope&&staffSubjectScope.handledSubjects.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>{staffSubjectScope.handledSubjects.map(sub=><span key={sub.id} style={{display:"inline-flex",alignItems:"center",padding:"3px 10px",borderRadius:999,fontSize:".78rem",fontWeight:700,background:"#f5f3ff",color:"#5b21b6",border:"1px solid #ddd6fe"}}>{sub.name}</span>)}</div>}{bySubject.length?<div className="subject-rows">{bySubject.slice(0,8).map(row=><div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"]??0} label={row.name+" average score"}/><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div>:<Empty text={staffSubjectScope&&staffSubjectScope.handledSubjects.length>0?"Subject metrics will appear once sessions or assessments are recorded.":""}/>}</section>
+        {!academic && <div className="dashboard-grid">
+          <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{staffSubjectScope && staffSubjectScope.handledSubjects.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>{staffSubjectScope.handledSubjects.map(sub => <span key={sub.id} style={{ display: "inline-flex", alignItems: "center", padding: "3px 10px", borderRadius: 999, fontSize: ".78rem", fontWeight: 700, background: "#f5f3ff", color: "#5b21b6", border: "1px solid #ddd6fe" }}>{sub.name}</span>)}</div>}{bySubject.length ? <div className="subject-rows">{bySubject.slice(0, 8).map(row => <div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"] ?? 0} label={row.name + " average score"} /><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div> : <Empty text={staffSubjectScope && staffSubjectScope.handledSubjects.length > 0 ? "Subject metrics will appear once sessions or assessments are recorded." : ""} />}</section>
           {upcomingEvents}
         </div>}
         {role === "staff" && <div className="quick-grid">{tabs.map(({ name, icon: Icon, href }) => <Link href={base + "/" + href} key={href}><Icon size={19} /><span>{name}</span></Link>)}</div>}
@@ -261,7 +261,7 @@ export function Dashboard({data,role,base,name,demo,staffId,analytics,initialStu
           <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{analytics ? "Academic snapshot" : "Today at a glance"}</h2><p>{analytics ? "Progress in the selected scope" : "Classes and work that need your attention"}</p></div><span className="feature-icon purple"><CalendarClock size={19} /></span></div>
             <div className="snapshot">{[
               [academic ? "Scheduled today" : "Scheduled classes", activeSession.length, CalendarDays, "purple", "calendar"], [academic ? "Completed today" : "Completed sessions", latest.sessions.length, ClipboardCheck, "green", "class-sessions"], ["Pending session records", pastWithoutSession.length, ClipboardList, "amber", "class-sessions"],
-              ...(role === "admin" ? [["Overdue assignments", work.overdue, BookOpen, "blue", "assignments"], ["Assessment average", pct(average(marks(data, scoped.scores))), Activity, "purple", "#staff-assessments"]] : []),
+              ...(role === "admin" ? [["Overdue assignments", work.overdue, BookOpen, "blue", "class-sessions"], ["Assessment average", pct(average(marks(data, scoped.scores))), Activity, "purple", "#staff-assessments"]] : []),
             ].map(([text, value, icon, tone, url]) => { const Icon = icon as LucideIcon; return <Link href={base + "/" + url} key={String(text)}><span className={"small-icon " + tone}><Icon size={16} /></span><span>{String(text)}</span><strong>{String(value)}</strong></Link>; })}</div>
           </section>
         </div>

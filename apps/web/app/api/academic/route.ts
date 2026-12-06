@@ -313,8 +313,19 @@ export async function POST(request: Request) {
       if (error?.code === "PGRST202") return fail("In-app messaging is unavailable until the database update is applied.", 503);
       return error ? databaseError(error) : NextResponse.json({ id: message.requestId, count });
     }
-    const permission = cmd.operation === "work-topics" ? cmd.kind : cmd.operation === "session" ? "record_sessions" : cmd.operation === "roster" ? (cmd.kind === "marks" ? "assessments" : "assignments") :
-      cmd.operation === "save" && ["syllabus", "assignments", "assessments"].includes(cmd.module) ? cmd.module : null;
+    const isAssignmentAction =
+      (cmd.operation === "save" && cmd.module === "assignments") ||
+      (cmd.operation === "delete" && cmd.module === "assignments") ||
+      (cmd.operation === "work-topics" && cmd.kind === "assignments") ||
+      (cmd.operation === "roster" && cmd.kind === "assignments");
+    if (admin && isAssignmentAction) {
+      return fail("Class assignments are managed independently by teaching staff; administrators have view-only access.", 403);
+    }
+    const permission =
+      cmd.operation === "work-topics" ? (cmd.kind === "assessments" ? "assessments" : null) :
+      cmd.operation === "session" ? "record_sessions" :
+      cmd.operation === "roster" ? (cmd.kind === "marks" ? "assessments" : null) :
+      cmd.operation === "save" && ["syllabus", "assessments"].includes(cmd.module) ? cmd.module : null;
     if (!admin && permission) {
       const { data, error } = await client.rpc("actor_permission", { capability: permission });
       if (error || data !== true) return fail("This capability is unavailable to staff.", 403);
@@ -513,8 +524,8 @@ export async function POST(request: Request) {
       return err ? databaseError(err) : NextResponse.json({ deleted: cmd.ids.length });
     }
     if (cmd.operation === "delete") {
-      const isAttendanceDelete = cmd.module === "class-sessions" || cmd.module === "attendance";
-      if (!admin && !isAttendanceDelete) return fail("This operation requires administrator approval.", 403);
+      const isStaffDelete = cmd.module === "class-sessions" || cmd.module === "attendance" || cmd.module === "assignments";
+      if (!admin && !isStaffDelete) return fail("This operation requires administrator approval.", 403);
       const module = modules[cmd.module];
       if (!module) return fail("Invalid module.", 400);
       const service = serviceDb();
@@ -522,6 +533,33 @@ export async function POST(request: Request) {
       if (cmd.module === "teaching-assignments") {
         const err = await cascadeDeleteStaffAssignments(service, [cmd.id], institution_id);
         return err ? databaseError(err) : NextResponse.json({ deleted: true });
+      }
+
+      if (cmd.module === "assignments") {
+        const { data: workRow } = await service
+          .from("assignments")
+          .select("id, staff_assignment_id, institution_id")
+          .eq("id", cmd.id)
+          .eq("institution_id", institution_id)
+          .maybeSingle();
+
+        if (!workRow) return fail("Assignment record not found.", 404);
+
+        if (!admin && user.staff_id && workRow.staff_assignment_id) {
+          const { data: asgn } = await service
+            .from("staff_assignments")
+            .select("staff_id")
+            .eq("id", workRow.staff_assignment_id)
+            .maybeSingle();
+          if (asgn && asgn.staff_id && asgn.staff_id !== user.staff_id) {
+            return fail("You can only delete assignments you created.", 403);
+          }
+        }
+
+        await service.from("assignment_submissions").delete().eq("assignment_id", cmd.id).eq("institution_id", institution_id);
+        await service.from("assignment_topics").delete().eq("assignment_id", cmd.id).eq("institution_id", institution_id);
+        const { error } = await service.from("assignments").delete().eq("id", cmd.id).eq("institution_id", institution_id);
+        return error ? databaseError(error) : NextResponse.json({ deleted: true });
       }
 
       if (cmd.module === "class-sessions") {

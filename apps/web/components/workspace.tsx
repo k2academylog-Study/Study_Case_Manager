@@ -621,9 +621,10 @@ export function Workspace({
       );
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
   } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
-  else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={first === "attendance" && role === "admin" ? false : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
+  else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={role === "admin" ? false : first === "class-sessions" ? true : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
   else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} staffId={staffId} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
+  else if (role === "admin" && first === "assignments") page = <div className="panel"><Empty title="Page not found" /></div>;
   else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent enabled={enabled} base={base} role={role} />;
   else if (route === "ai/student-performance") page = <PerformanceAgent data={data} base={base} enabled={enabled} demo={demo} />;
   else if (route === "ai/communication") page = <CommunicationAgent data={data} base={base} run={run} studentId={query.student} recipientId={query.recipient} />;

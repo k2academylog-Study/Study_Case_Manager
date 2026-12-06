@@ -38,6 +38,6 @@ export function validRoute(portalRole: Role, route: string, actorRole?: ActorRol
   return (
     adminSpecial.test(route) ||
     (Object.hasOwn(modules, route) &&
-      !["my-classes", "marks", "student-performance", "profile", "student-observations"].includes(route))
+      !["my-classes", "assignments", "marks", "student-performance", "profile", "student-observations"].includes(route))
   );
 }

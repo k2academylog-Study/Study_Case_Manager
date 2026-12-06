@@ -207,7 +207,7 @@ export function AcademicCharts({ base, data, filters, scoped, subjects, today }:
   const stats = [
     { key: "Attendance", value: attend.rate, detail: `${number.format(attend.attended)} of ${number.format(attend.eligible)} counted as attended`, href: base + "/attendance" },
     { key: "Assessment", value: average(scores), detail: `${number.format(scores.length)} finalized scores`, href: "#staff-assessments" },
-    { key: "Submissions", value: submissions.rate, detail: `${number.format(submissions.handedIn)} of ${number.format(submissions.expected)} expected`, href: base + "/assignments" },
+    { key: "Submissions", value: submissions.rate, detail: `${number.format(submissions.handedIn)} of ${number.format(submissions.expected)} expected`, href: base + "/class-sessions" },
     { key: "Syllabus", value: syllabus, detail: "Current weighted topic completion", href: base + "/syllabus" },
   ] as const;
 

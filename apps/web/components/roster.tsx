@@ -2867,7 +2867,7 @@ export function ClassSessionAssignmentEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <BookOpen size={16} style={{ color: "#7c3aed" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
-          {handledSubjects.length > 1 ? (
+          {handledSubjects.length > 0 ? (
             <select
               value={selectedSubject}
               onChange={e => setSelectedSubject(e.target.value)}
@@ -2884,10 +2884,6 @@ export function ClassSessionAssignmentEditor({
                 </optgroup>
               )}
             </select>
-          ) : handledSubjects.length === 1 ? (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid #7c3aed", background: "#f5f3ff", fontWeight: 700, fontSize: ".9rem", color: "#5b21b6" }}>
-              <span>{String(handledSubjects[0].name)}</span>
-            </div>
           ) : (
             <select
               value={selectedSubject}
@@ -3289,8 +3285,8 @@ export function SessionsPage({
   userName?: string;
 }) {
   const isAdmin = role === "admin";
-  const canEdit = editable && !(attendance && isAdmin);
-  const canDelete = editable && !(attendance && isAdmin);
+  const canEdit = !isAdmin && (attendance ? Boolean(editable) : true);
+  const canDelete = !isAdmin && (attendance ? Boolean(editable) : true);
 
   // Modals state
   const [selected, setSelected] = useState<Item | true | null>(create && canEdit && attendance ? true : null);
@@ -3676,7 +3672,9 @@ export function SessionsPage({
         detail={
           attendance
             ? "View and manage attendance by Class and Batch with real-time present, absent, attentiveness, and submission metrics."
-            : "Assign classwork, quizzes, seminars, and written assignments with syllabus topic coverage and submission deadlines."
+            : isAdmin
+              ? "View assignments, quizzes, seminars, and deadlines given by teaching staff."
+              : "Assign classwork, quizzes, seminars, and written assignments with syllabus topic coverage and submission deadlines."
         }
       >
         {canEdit && (
@@ -4709,7 +4707,9 @@ export function SessionsPage({
                 <FileText size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
                 <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No class session assignments found</p>
                 <small style={{ fontSize: ".85rem", color: "#64748b" }}>
-                  Staff can assign quizzes, seminars, and written assignments with submission deadlines using &ldquo;New Class Assignment&rdquo;.
+                  {isAdmin
+                    ? "Assignments, quizzes, and seminars assigned by teaching staff will appear here."
+                    : "Staff can assign quizzes, seminars, and written assignments with submission deadlines using \u201CNew Class Assignment\u201D."}
                 </small>
               </div>
             )}
@@ -4984,18 +4984,20 @@ export function SessionsPage({
             </div>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => {
-                  const item = inspectAssignment.item;
-                  setInspectAssignment(null);
-                  setActiveRoster(item);
-                }}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: ".86rem" }}
-              >
-                <ClipboardList size={14} /> Review Student Submissions
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => {
+                    const item = inspectAssignment.item;
+                    setInspectAssignment(null);
+                    setActiveRoster(item);
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: ".86rem" }}
+                >
+                  <ClipboardList size={14} /> Review Student Submissions
+                </button>
+              )}
               <button
                 type="button"
                 className="button button-secondary"
