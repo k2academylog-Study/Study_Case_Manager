@@ -333,33 +333,90 @@ export function SyllabusTracker({ data }: { data: Data }) {
       </section>
 
       {/* Period Summary KPIs */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span className="feature-icon purple"><CalendarDays size={20} /></span>
-          <span className="stat-label">Teaching logs ({allDates ? "All" : period})</span>
-          <strong>{tracker.kpis.sessionsLogged}</strong>
-          <span className="stat-note">{tracker.kpis.activeTeachers} active {tracker.kpis.activeTeachers === 1 ? "teacher" : "teachers"} logged</span>
+      <div className="stats-grid" style={{ marginBottom: 0 }}>
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #f5f1ff 100%)",
+            borderColor: "#ded0fb",
+            borderLeft: "4px solid #7c3aed",
+            boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+          }}
+        >
+          <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+            <CalendarDays size={20} />
+          </span>
+          <span className="stat-label" style={{ color: "#4c1d95" }}>
+            Teaching logs ({allDates ? "All" : period})
+          </span>
+          <strong style={{ color: "#5b21b6" }}>{tracker.kpis.sessionsLogged}</strong>
+          <span className="stat-note">
+            {tracker.kpis.activeTeachers} active {tracker.kpis.activeTeachers === 1 ? "teacher" : "teachers"} logged
+          </span>
         </div>
 
-        <div className="stat-card">
-          <span className="feature-icon green"><CheckCircle2 size={20} /></span>
-          <span className="stat-label">Completed items logged</span>
-          <strong>{tracker.kpis.completedEntries}</strong>
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%)",
+            borderColor: "#bdeed3",
+            borderLeft: "4px solid #10b981",
+            boxShadow: "0 6px 16px rgba(16, 185, 129, 0.08)",
+            animationDelay: "50ms",
+          }}
+        >
+          <span className="feature-icon" style={{ background: "#d1fae5", color: "#047857" }}>
+            <CheckCircle2 size={20} />
+          </span>
+          <span className="stat-label" style={{ color: "#065f46" }}>
+            Completed items logged
+          </span>
+          <strong style={{ color: "#059669" }}>{tracker.kpis.completedEntries}</strong>
           <span className="stat-note">Topics &amp; subtopics completed in period</span>
         </div>
 
-        <div className="stat-card">
-          <span className="feature-icon amber"><Clock size={20} /></span>
-          <span className="stat-label">In progress items</span>
-          <strong>{tracker.kpis.inProgressEntries}</strong>
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #fffbeb 100%)",
+            borderColor: "#fde68a",
+            borderLeft: "4px solid #f59e0b",
+            boxShadow: "0 6px 16px rgba(245, 158, 11, 0.08)",
+            animationDelay: "100ms",
+          }}
+        >
+          <span className="feature-icon" style={{ background: "#fef3c7", color: "#b45309" }}>
+            <Clock size={20} />
+          </span>
+          <span className="stat-label" style={{ color: "#92400e" }}>
+            In progress items
+          </span>
+          <strong style={{ color: "#d97706" }}>{tracker.kpis.inProgressEntries}</strong>
           <span className="stat-note">Taught, pending full completion</span>
         </div>
 
-        <div className="stat-card">
-          <span className="feature-icon blue"><BookOpen size={20} /></span>
-          <span className="stat-label">Weighted syllabus progress</span>
-          <strong>{tracker.kpis.overallCompletion === null ? "—" : `${tracker.kpis.overallCompletion}%`}</strong>
-          <span className="stat-note">{tracker.summaries.length} scoped teaching {tracker.summaries.length === 1 ? "assignment" : "assignments"}</span>
+        <div
+          className="stat-card animated-card"
+          style={{
+            background: "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)",
+            borderColor: "#bfdbfe",
+            borderLeft: "4px solid #2563eb",
+            boxShadow: "0 6px 16px rgba(37, 99, 235, 0.08)",
+            animationDelay: "150ms",
+          }}
+        >
+          <span className="feature-icon" style={{ background: "#dbeafe", color: "#1d4ed8" }}>
+            <BookOpen size={20} />
+          </span>
+          <span className="stat-label" style={{ color: "#1e40af" }}>
+            Weighted syllabus progress
+          </span>
+          <strong style={{ color: "#1d4ed8" }}>
+            {tracker.kpis.overallCompletion === null ? "—" : `${tracker.kpis.overallCompletion}%`}
+          </strong>
+          <span className="stat-note">
+            {tracker.summaries.length} scoped teaching {tracker.summaries.length === 1 ? "assignment" : "assignments"}
+          </span>
         </div>
       </div>
 

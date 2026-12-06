@@ -4168,53 +4168,129 @@ export function SessionsPage({
               </div>
 
               {/* KPI Summary Cards */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Sessions Recorded</span>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{kpiStats.totalSessions}</strong>
-                    <span style={{ fontSize: ".78rem", color: "#64748b" }}>sessions</span>
+              <div
+                className="stats-grid"
+                style={{
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+                  gap: 13,
+                  marginBottom: 0,
+                }}
+              >
+                <div
+                  className="stat-card animated-card"
+                  style={{
+                    background: "linear-gradient(145deg, #ffffff 0%, #f5f3ff 100%)",
+                    borderColor: "#ddd6fe",
+                    borderLeft: "4px solid #6366f1",
+                    boxShadow: "0 6px 16px rgba(99, 102, 241, 0.08)",
+                  }}
+                >
+                  <span className="feature-icon" style={{ background: "#e0e7ff", color: "#4338ca" }}>
+                    <Calendar size={19} />
+                  </span>
+                  <span className="stat-label" style={{ color: "#3730a3", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                    Sessions Recorded
+                  </span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <strong style={{ color: "#312e81" }}>{kpiStats.totalSessions}</strong>
+                    <span style={{ fontSize: ".78rem", color: "#6366f1", fontWeight: 600 }}>sessions</span>
                   </div>
-                  <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching classes"}</small>
+                  <span className="stat-note">{filterBatch ? "In selected batch" : "Across matching classes"}</span>
                 </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Avg Attendance</span>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                    <strong style={{
-                      fontSize: "1.5rem",
-                      fontWeight: 800,
-                      color: kpiStats.avgRate >= 85 ? "#059669" : kpiStats.avgRate >= 75 ? "#d97706" : "#dc2626"
-                    }}>
-                      {kpiStats.avgRate}%
-                    </strong>
-                    <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>avg present</span>
+                {(() => {
+                  const tone = kpiStats.avgRate >= 85
+                    ? { bg: "linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%)", border: "#bbf7d0", accent: "#10b981", iconBg: "#d1fae5", iconFg: "#047857", titleFg: "#065f46" }
+                    : kpiStats.avgRate >= 75
+                      ? { bg: "linear-gradient(145deg, #ffffff 0%, #fffbeb 100%)", border: "#fde68a", accent: "#f59e0b", iconBg: "#fef3c7", iconFg: "#b45309", titleFg: "#92400e" }
+                      : { bg: "linear-gradient(145deg, #ffffff 0%, #fff1f2 100%)", border: "#fecdd3", accent: "#f43f5e", iconBg: "#ffe4e6", iconFg: "#be123c", titleFg: "#9f1239" };
+                  return (
+                    <div
+                      className="stat-card animated-card"
+                      style={{
+                        background: tone.bg,
+                        borderColor: tone.border,
+                        borderLeft: `4px solid ${tone.accent}`,
+                        boxShadow: "0 6px 16px rgba(15, 23, 42, 0.06)",
+                        animationDelay: "50ms",
+                      }}
+                    >
+                      <span className="feature-icon" style={{ background: tone.iconBg, color: tone.iconFg }}>
+                        <CheckCircle2 size={19} />
+                      </span>
+                      <span className="stat-label" style={{ color: tone.titleFg, textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                        Avg Attendance
+                      </span>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                        <strong style={{ color: tone.iconFg }}>{kpiStats.avgRate}%</strong>
+                        <span style={{ fontSize: ".78rem", fontWeight: 650, color: tone.iconFg }}>avg present</span>
+                      </div>
+                      <span className="stat-note">{kpiStats.totalPresent} Present · {kpiStats.totalAbsent} Absent</span>
+                    </div>
+                  );
+                })()}
+
+                <div
+                  className="stat-card animated-card"
+                  style={{
+                    background: "linear-gradient(145deg, #ffffff 0%, #faf5ff 100%)",
+                    borderColor: "#e9d5ff",
+                    borderLeft: "4px solid #7c3aed",
+                    boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+                    animationDelay: "100ms",
+                  }}
+                >
+                  <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+                    <Zap size={19} />
+                  </span>
+                  <span className="stat-label" style={{ color: "#5b21b6", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                    Attentiveness
+                  </span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <strong style={{ color: "#6d28d9" }}>{kpiStats.attentiveRate}%</strong>
+                    <span style={{ fontSize: ".78rem", color: "#7c3aed", fontWeight: 600 }}>observed</span>
                   </div>
-                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>{kpiStats.totalPresent} Present · {kpiStats.totalAbsent} Absent</small>
+                  <span className="stat-note">Students rated attentive</span>
                 </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Attentiveness</span>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{kpiStats.attentiveRate}%</strong>
-                    <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>observed</span>
+                <div
+                  className="stat-card animated-card"
+                  style={{
+                    background: "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)",
+                    borderColor: "#bfdbfe",
+                    borderLeft: "4px solid #2563eb",
+                    boxShadow: "0 6px 16px rgba(37, 99, 235, 0.08)",
+                    animationDelay: "150ms",
+                  }}
+                >
+                  <span className="feature-icon" style={{ background: "#dbeafe", color: "#1d4ed8" }}>
+                    <ClipboardCheck size={19} />
+                  </span>
+                  <span className="stat-label" style={{ color: "#1e40af", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                    Homework / Submissions
+                  </span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <strong style={{ color: "#1d4ed8" }}>{kpiStats.submissionRate}%</strong>
+                    <span style={{ fontSize: ".78rem", color: "#2563eb", fontWeight: 600 }}>submitted</span>
                   </div>
-                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>Students rated attentive</small>
-                </div>
-
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-                  <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Homework / Submissions</span>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                    <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{kpiStats.submissionRate}%</strong>
-                    <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>submitted</span>
-                  </div>
-                  <small style={{ fontSize: ".74rem", color: "#64748b" }}>Assignment submission rate</small>
+                  <span className="stat-note">Assignment submission rate</span>
                 </div>
               </div>
 
               {/* Quick Batch Filter Chips */}
               {batchSummaries.length > 0 && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    alignItems: "center",
+                    padding: "10px 14px",
+                    borderRadius: 12,
+                    background: "linear-gradient(135deg, #f8f7ff 0%, #f1f5f9 100%)",
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
                   <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <Filter size={13} /> Filter Batch:
                   </span>
@@ -4500,12 +4576,21 @@ export function SessionsPage({
                     </div>
                   </>
                 ) : (
-                  <div style={{ padding: "40px 20px", textAlign: "center", color: "#64748b" }}>
-                    <Users size={32} style={{ color: "#94a3b8", marginBottom: 8 }} />
-                    <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#334155" }}>No attendance sessions match the selected filters</p>
-                    <small style={{ fontSize: ".85rem", color: "#64748b" }}>
+                  <div
+                    className="empty"
+                    style={{
+                      background: "linear-gradient(180deg, #faf8ff 0%, #ffffff 100%)",
+                      padding: "42px 20px",
+                      borderRadius: 12,
+                    }}
+                  >
+                    <span style={{ width: 46, height: 46 }}>
+                      <Users size={22} />
+                    </span>
+                    <strong>No attendance sessions match the selected filters</strong>
+                    <p style={{ margin: 0 }}>
                       Try choosing a different class, batch, or date, or click &ldquo;Reset&rdquo; to view all sessions.
-                    </small>
+                    </p>
                   </div>
                 )}
               </div>
@@ -4693,47 +4778,120 @@ export function SessionsPage({
           </div>
 
           {/* KPI Summary Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12 }}>
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Class Assignments</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0f172a" }}>{assignmentKpis.total}</strong>
-                <span style={{ fontSize: ".78rem", color: "#64748b" }}>assigned</span>
+          <div
+            className="stats-grid"
+            style={{
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+              gap: 13,
+              marginBottom: 0,
+            }}
+          >
+            <div
+              className="stat-card animated-card"
+              style={{
+                background: "linear-gradient(145deg, #ffffff 0%, #f5f3ff 100%)",
+                borderColor: "#ddd6fe",
+                borderLeft: "4px solid #6366f1",
+                boxShadow: "0 6px 16px rgba(99, 102, 241, 0.08)",
+              }}
+            >
+              <span className="feature-icon" style={{ background: "#e0e7ff", color: "#4338ca" }}>
+                <ClipboardList size={19} />
+              </span>
+              <span className="stat-label" style={{ color: "#3730a3", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                Class Assignments
+              </span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <strong style={{ color: "#312e81" }}>{assignmentKpis.total}</strong>
+                <span style={{ fontSize: ".78rem", color: "#6366f1", fontWeight: 600 }}>assigned</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#94a3b8" }}>{filterBatch ? "In selected batch" : "Across matching batches"}</small>
+              <span className="stat-note">{filterBatch ? "In selected batch" : "Across matching batches"}</span>
             </div>
 
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Active / Due Soon</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#059669" }}>{assignmentKpis.active}</strong>
-                <span style={{ fontSize: ".78rem", fontWeight: 600, color: "#059669" }}>open</span>
+            <div
+              className="stat-card animated-card"
+              style={{
+                background: "linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%)",
+                borderColor: "#bdeed3",
+                borderLeft: "4px solid #10b981",
+                boxShadow: "0 6px 16px rgba(16, 185, 129, 0.08)",
+                animationDelay: "50ms",
+              }}
+            >
+              <span className="feature-icon" style={{ background: "#d1fae5", color: "#047857" }}>
+                <Clock size={19} />
+              </span>
+              <span className="stat-label" style={{ color: "#065f46", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                Active / Due Soon
+              </span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <strong style={{ color: "#059669" }}>{assignmentKpis.active}</strong>
+                <span style={{ fontSize: ".78rem", fontWeight: 650, color: "#059669" }}>open</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Open for student submissions</small>
+              <span className="stat-note">Open for student submissions</span>
             </div>
 
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Quizzes & Seminars</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#7c3aed" }}>{assignmentKpis.quizzesAndSeminars}</strong>
-                <span style={{ fontSize: ".78rem", color: "#6d28d9" }}>sessions</span>
+            <div
+              className="stat-card animated-card"
+              style={{
+                background: "linear-gradient(145deg, #ffffff 0%, #faf5ff 100%)",
+                borderColor: "#e9d5ff",
+                borderLeft: "4px solid #7c3aed",
+                boxShadow: "0 6px 16px rgba(124, 58, 237, 0.08)",
+                animationDelay: "100ms",
+              }}
+            >
+              <span className="feature-icon" style={{ background: "#ede9fe", color: "#6d28d9" }}>
+                <Sparkles size={19} />
+              </span>
+              <span className="stat-label" style={{ color: "#5b21b6", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                Quizzes &amp; Seminars
+              </span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <strong style={{ color: "#6d28d9" }}>{assignmentKpis.quizzesAndSeminars}</strong>
+                <span style={{ fontSize: ".78rem", color: "#7c3aed", fontWeight: 600 }}>sessions</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Interactive assignment types</small>
+              <span className="stat-note">Interactive assignment types</span>
             </div>
 
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-              <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".03em" }}>Syllabus Topics Covered</span>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
-                <strong style={{ fontSize: "1.5rem", fontWeight: 800, color: "#2563eb" }}>{assignmentKpis.totalTopicsAssigned}</strong>
-                <span style={{ fontSize: ".78rem", color: "#1d4ed8" }}>topics</span>
+            <div
+              className="stat-card animated-card"
+              style={{
+                background: "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)",
+                borderColor: "#bfdbfe",
+                borderLeft: "4px solid #2563eb",
+                boxShadow: "0 6px 16px rgba(37, 99, 235, 0.08)",
+                animationDelay: "150ms",
+              }}
+            >
+              <span className="feature-icon" style={{ background: "#dbeafe", color: "#1d4ed8" }}>
+                <BookOpen size={19} />
+              </span>
+              <span className="stat-label" style={{ color: "#1e40af", textTransform: "uppercase", fontSize: ".73rem", letterSpacing: ".03em" }}>
+                Syllabus Topics Covered
+              </span>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <strong style={{ color: "#1d4ed8" }}>{assignmentKpis.totalTopicsAssigned}</strong>
+                <span style={{ fontSize: ".78rem", color: "#2563eb", fontWeight: 600 }}>topics</span>
               </div>
-              <small style={{ fontSize: ".74rem", color: "#64748b" }}>Mapped in assignments</small>
+              <span className="stat-note">Mapped in assignments</span>
             </div>
           </div>
 
           {/* Quick Batch Filter Chips */}
           {batchSummaries.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+                padding: "10px 14px",
+                borderRadius: 12,
+                background: "linear-gradient(135deg, #f8f7ff 0%, #f1f5f9 100%)",
+                border: "1px solid #e2e8f0",
+              }}
+            >
               <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4 }}>
                 <Filter size={13} /> Filter Batch:
               </span>
