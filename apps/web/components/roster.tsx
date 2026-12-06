@@ -1992,7 +1992,7 @@ export function AttendanceEditor({
 
               {/* Controls row */}
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 320px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 220px", flexWrap: "wrap" }}>
                   <label style={{ fontSize: ".84rem", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
                     Assignment Given:
                   </label>
@@ -4171,7 +4171,6 @@ export function SessionsPage({
               <div
                 className="stats-grid"
                 style={{
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
                   gap: 13,
                   marginBottom: 0,
                 }}
@@ -4781,7 +4780,6 @@ export function SessionsPage({
           <div
             className="stats-grid"
             style={{
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
               gap: 13,
               marginBottom: 0,
             }}
@@ -5708,7 +5706,7 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
       <p>{parent.max_marks != null ? "Maximum score " + parent.max_marks + ". " : ""}{students.length} eligible students.</p>
       <div className="row-field">{marks ? <label className="button button-secondary upload-label"><Upload size={15} /> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e => void importMarks(e.target.files?.[0])} /></label> : <KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value => { if (value) setRows(old => Object.fromEntries(Object.entries(old).map(([id, row]) => [id, { ...row, status: value }]))); }} />}</div>
       {questions.length > 0 && <label className="checkbox-field"><input type="checkbox" checked={showQuestions} onChange={e => setShowQuestions(e.target.checked)} /> Enter question marks</label>}
-      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td>{String(s.name)}</td><td><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td><input type="number" aria-label={"Marks for " + s.name} min="0" max={parent.max_marks != null ? Number(parent.max_marks) : undefined} step="any" disabled={marks ? rows[s.id].status === "absent" : rows[s.id].status === "excused"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
+      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td data-label="Student">{String(s.name)}</td><td data-label="Status"><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td data-label="Marks"><input type="number" aria-label={"Marks for " + s.name} min="0" max={parent.max_marks != null ? Number(parent.max_marks) : undefined} step="any" disabled={marks ? rows[s.id].status === "absent" : rows[s.id].status === "excused"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td data-label="Feedback"><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id} data-label={`Q${q.question_number} / ${q.max_marks}`}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
       {notice && <Notice type="error">{notice}</Notice>}
       <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks && !previous.some(row => row.draft === false) && <button className="button button-secondary" disabled={busy || !students.length} onClick={() => save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy || !students.length} onClick={() => save(false)}>{marks ? "Submit final marks" : "Save marks & submissions"}</button></div>
     </div>

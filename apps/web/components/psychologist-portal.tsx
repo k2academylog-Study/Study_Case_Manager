@@ -33,15 +33,13 @@ function PsychStat({
   tone: "purple" | "green" | "amber" | "blue";
 }) {
   return (
-    <AnimatedCard>
-      <div className="stat-card">
+    <AnimatedCard interactive>
+      <div className={`stat-card tone-${tone}`}>
         <span className={`feature-icon ${tone}`}>
           <Icon size={20} />
         </span>
-        <div>
-          <strong>{typeof value === "number" ? <AnimatedCounter value={value} /> : value}</strong>
-          <small>{label}</small>
-        </div>
+        <span className="stat-label">{label}</span>
+        <strong>{typeof value === "number" ? <AnimatedCounter value={value} /> : value}</strong>
       </div>
     </AnimatedCard>
   );
@@ -198,7 +196,7 @@ export function PsychologistDashboard({
         </span>
       </div>
 
-      <section className="stats-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+      <section className="stats-grid" style={{ marginBottom: 0 }}>
         <PsychStat label="Total assigned students" value={students.length} icon={Users} tone="purple" />
         <PsychStat label="Assessed this month" value={assessedThisMonthIds.size} icon={CheckCircle2} tone="green" />
         <PsychStat label="Pending assessment" value={pendingAssessmentCount} icon={ClipboardList} tone="amber" />
@@ -293,76 +291,143 @@ export function PsychologistDashboard({
           </Link>
         </div>
         {students.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>ID</th>
-                  <th>Class &amp; Batch</th>
-                  <th>Last Assessed</th>
-                  <th>Current Stress Level</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students.slice(0, 12).map(st => {
-                  const batch = list(data, "batches").find(b => b.id === st.batch_id);
-                  const latest = assessments.find(a => a.student_id === st.id);
-                  const stress = latestStressByStudent.get(st.id);
-                  const desc = stressDescriptor(stress?.stress_level as number | undefined);
-                  return (
-                    <tr key={st.id}>
-                      <td>
-                        <span className="person-cell">
-                          <Initials name={String(st.name)} />
-                          {String(st.name)}
-                        </span>
-                      </td>
-                      <td>{String(st.admission_number ?? "—")}</td>
-                      <td>
-                        {batch ? rowName(data, "classes", batch.class_id) + " · " + String(batch.name) : "—"}
-                      </td>
-                      <td>{latest ? String(latest.assessment_date) : "Not yet assessed"}</td>
-                      <td>
-                        {desc ? (
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 6,
-                              padding: "2px 10px",
-                              borderRadius: 999,
-                              fontSize: ".75rem",
-                              fontWeight: 700,
-                              background: desc.bg,
-                              color: desc.color,
-                              border: `1px solid ${desc.border}`,
-                            }}
-                          >
-                            <i style={{ width: 8, height: 8, borderRadius: "50%", background: desc.swatch }} />
-                            Level {desc.value} · {desc.label}
+          <>
+            <div className="desktop-table-only table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>ID</th>
+                    <th>Class &amp; Batch</th>
+                    <th>Last Assessed</th>
+                    <th>Current Stress Level</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.slice(0, 12).map(st => {
+                    const batch = list(data, "batches").find(b => b.id === st.batch_id);
+                    const latest = assessments.find(a => a.student_id === st.id);
+                    const stress = latestStressByStudent.get(st.id);
+                    const desc = stressDescriptor(stress?.stress_level as number | undefined);
+                    return (
+                      <tr key={st.id}>
+                        <td>
+                          <span className="person-cell">
+                            <Initials name={String(st.name)} />
+                            {String(st.name)}
                           </span>
-                        ) : (
-                          <span style={{ color: "var(--muted)", fontSize: ".82rem" }}>Not Assessed</span>
-                        )}
-                      </td>
-                      <td>
-                        <div className="row-field">
-                          <Link className="text-link" href={`${base}/psychology/assessment?student=${st.id}`}>
-                            Create New Assessment
-                          </Link>
-                          <Link className="text-link" href={`${base}/psychology/stress?student=${st.id}`}>
-                            Stress
-                          </Link>
+                        </td>
+                        <td>{String(st.admission_number ?? "—")}</td>
+                        <td>
+                          {batch ? rowName(data, "classes", batch.class_id) + " · " + String(batch.name) : "—"}
+                        </td>
+                        <td>{latest ? String(latest.assessment_date) : "Not yet assessed"}</td>
+                        <td>
+                          {desc ? (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 6,
+                                padding: "2px 10px",
+                                borderRadius: 999,
+                                fontSize: ".75rem",
+                                fontWeight: 700,
+                                background: desc.bg,
+                                color: desc.color,
+                                border: `1px solid ${desc.border}`,
+                              }}
+                            >
+                              <i style={{ width: 8, height: 8, borderRadius: "50%", background: desc.swatch }} />
+                              Level {desc.value} · {desc.label}
+                            </span>
+                          ) : (
+                            <span style={{ color: "var(--muted)", fontSize: ".82rem" }}>Not Assessed</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="row-field">
+                            <Link className="text-link" href={`${base}/psychology/assessment?student=${st.id}`}>
+                              Create New Assessment
+                            </Link>
+                            <Link className="text-link" href={`${base}/psychology/stress?student=${st.id}`}>
+                              Stress
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards-only">
+              {students.slice(0, 12).map(st => {
+                const batch = list(data, "batches").find(b => b.id === st.batch_id);
+                const latest = assessments.find(a => a.student_id === st.id);
+                const stress = latestStressByStudent.get(st.id);
+                const desc = stressDescriptor(stress?.stress_level as number | undefined);
+                return (
+                  <div key={st.id} className="mobile-record-card">
+                    <div className="mobile-record-card-head">
+                      <span className="person-cell">
+                        <Initials name={String(st.name)} />
+                        <div>
+                          <strong>{String(st.name)}</strong>
+                          <small style={{ display: "block", color: "var(--muted)" }}>
+                            {String(st.admission_number ?? "—")}
+                          </small>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                      {desc ? (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            padding: "3px 9px",
+                            borderRadius: 999,
+                            fontSize: ".73rem",
+                            fontWeight: 700,
+                            background: desc.bg,
+                            color: desc.color,
+                            border: `1px solid ${desc.border}`,
+                          }}
+                        >
+                          <i style={{ width: 7, height: 7, borderRadius: "50%", background: desc.swatch }} />
+                          L{desc.value} · {desc.label}
+                        </span>
+                      ) : (
+                        <span className="tag">Not Assessed</span>
+                      )}
+                    </div>
+
+                    <div className="mobile-record-card-meta">
+                      <div>
+                        <small>Class &amp; Batch</small>
+                        <strong>{batch ? rowName(data, "classes", batch.class_id) + " · " + String(batch.name) : "—"}</strong>
+                      </div>
+                      <div>
+                        <small>Last Assessed</small>
+                        <strong>{latest ? String(latest.assessment_date) : "Not yet assessed"}</strong>
+                      </div>
+                    </div>
+
+                    <div className="mobile-record-card-actions">
+                      <Link className="button button-primary" href={`${base}/psychology/assessment?student=${st.id}`}>
+                        New Assessment
+                      </Link>
+                      <Link className="button button-secondary" href={`${base}/psychology/stress?student=${st.id}`}>
+                        Stress Log
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         ) : (
           <Empty title="No students assigned yet" text="Ask an administrator to assign classes, batches, or students in Psychologist Management." />
         )}
@@ -665,30 +730,24 @@ export function PsychologistStudentsPage({
                 </Link>
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 155px), 1fr))",
-                  gap: 10,
-                }}
-              >
-                <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
-                  <small style={{ color: "var(--muted)", display: "block" }}>Last Assessment Date</small>
-                  <strong>{selectedAssessments[0]?.assessment_date ? String(selectedAssessments[0].assessment_date) : "None yet"}</strong>
+              <div className="stats-grid-3">
+                <div style={{ padding: "12px 14px", borderRadius: 12, background: "linear-gradient(145deg, #ffffff 0%, #f5f1ff 100%)", border: "1px solid #ded0fb", borderLeft: "4px solid #7c3aed" }}>
+                  <small style={{ color: "#5b21b6", fontWeight: 700, display: "block", marginBottom: 4 }}>Last Assessment Date</small>
+                  <strong style={{ color: "#312e81" }}>{selectedAssessments[0]?.assessment_date ? String(selectedAssessments[0].assessment_date) : "None yet"}</strong>
                 </div>
-                <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
-                  <small style={{ color: "var(--muted)", display: "block" }}>Current Stress Level</small>
+                <div style={{ padding: "12px 14px", borderRadius: 12, background: stressDesc ? stressDesc.bg : "linear-gradient(145deg, #ffffff 0%, #fffbeb 100%)", border: `1px solid ${stressDesc ? stressDesc.border : "#fde68a"}`, borderLeft: `4px solid ${stressDesc ? stressDesc.color : "#f59e0b"}` }}>
+                  <small style={{ color: stressDesc ? stressDesc.color : "#92400e", fontWeight: 700, display: "block", marginBottom: 4 }}>Current Stress Level</small>
                   {stressDesc ? (
                     <strong style={{ color: stressDesc.color }}>
                       Level {stressDesc.value} · {stressDesc.label}
                     </strong>
                   ) : (
-                    <strong>Not Assessed</strong>
+                    <strong style={{ color: "#b45309" }}>Not Assessed</strong>
                   )}
                 </div>
-                <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
-                  <small style={{ color: "var(--muted)", display: "block" }}>Follow-up Status</small>
-                  <strong style={{ textTransform: "capitalize" }}>
+                <div style={{ padding: "12px 14px", borderRadius: 12, background: "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)", border: "1px solid #bfdbfe", borderLeft: "4px solid #2563eb" }}>
+                  <small style={{ color: "#1e40af", fontWeight: 700, display: "block", marginBottom: 4 }}>Follow-up Status</small>
+                  <strong style={{ textTransform: "capitalize", color: "#1d4ed8" }}>
                     {selectedFollowups[0]
                       ? `${String(selectedFollowups[0].status)} (${String(selectedFollowups[0].scheduled_date)})`
                       : "None scheduled"}

@@ -1736,6 +1736,342 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   border-color: #c4b5fd;
 }
 
+/* Color-tinted KPI Stat Card Variants (Admin, Staff & Psychologist Portals) */
+.stat-card.tone-purple {
+  background: linear-gradient(145deg, #ffffff 0%, #f5f1ff 100%);
+  border-color: #ded0fb;
+  border-left: 4px solid #7c3aed;
+  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.08);
+}
+.stat-card.tone-purple .stat-label { color: #4c1d95; }
+.stat-card.tone-purple strong { color: #5b21b6; }
+
+.stat-card.tone-green {
+  background: linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%);
+  border-color: #bdeed3;
+  border-left: 4px solid #10b981;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.08);
+}
+.stat-card.tone-green .stat-label { color: #065f46; }
+.stat-card.tone-green strong { color: #059669; }
+
+.stat-card.tone-amber {
+  background: linear-gradient(145deg, #ffffff 0%, #fffbeb 100%);
+  border-color: #fde68a;
+  border-left: 4px solid #f59e0b;
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.08);
+}
+.stat-card.tone-amber .stat-label { color: #92400e; }
+.stat-card.tone-amber strong { color: #d97706; }
+
+.stat-card.tone-blue {
+  background: linear-gradient(145deg, #ffffff 0%, #eff6ff 100%);
+  border-color: #bfdbfe;
+  border-left: 4px solid #2563eb;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08);
+}
+.stat-card.tone-blue .stat-label { color: #1e40af; }
+.stat-card.tone-blue strong { color: #1d4ed8; }
+
+/* Card List Rows & Pill Tags (Psychologist Workspace & Staff Observations) */
+.simple-list {
+  display: grid;
+  gap: 10px;
+}
+
+.simple-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid #e6e9f3;
+  background: linear-gradient(135deg, #ffffff 0%, #f9faff 100%);
+  transition: transform var(--dur-hover) var(--ease-smooth), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease;
+}
+
+.simple-item > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.simple-item strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.simple-item small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+@media (hover:hover) and (pointer:fine) {
+  .simple-item:hover {
+    border-color: #d4bff6;
+    background: #fcfaff;
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.08);
+    transform: translateY(-1px);
+  }
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #f1effb;
+  color: #5b21b6;
+  border: 1px solid #e2daf8;
+  white-space: nowrap;
+}
+
+/* Shared 3-column stat grid & mobile helpers across Admin, Staff & Psychologist portals */
+.stats-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.mobile-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.desktop-table-only {
+  display: block;
+}
+
+.mobile-cards-only {
+  display: none;
+}
+
+.mobile-record-card {
+  border: 1px solid #e4e7f2;
+  border-radius: 13px;
+  padding: 13px 14px;
+  background: linear-gradient(145deg, #ffffff 0%, #fafbff 100%);
+  box-shadow: 0 3px 10px rgba(17, 24, 39, 0.04);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mobile-record-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mobile-record-card-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #f7f8fc;
+  border: 1px solid #edf0f7;
+}
+
+.mobile-record-card-meta > div {
+  min-width: 0;
+}
+
+.mobile-record-card-meta small {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.mobile-record-card-meta strong {
+  display: block;
+  font-size: 0.83rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.mobile-record-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.mobile-record-card-actions > .button,
+.mobile-record-card-actions > a.button {
+  flex: 1 1 130px;
+  min-height: 42px;
+  justify-content: center;
+}
+
+@media (max-width: 960px) {
+  .stats-grid,
+  .stats-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+}
+
+@media (max-width: 720px) {
+  .desktop-table-only {
+    display: none;
+  }
+  .mobile-cards-only {
+    display: grid;
+    gap: 10px;
+  }
+  .table-scroll {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  th,
+  td {
+    padding: 9px 10px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 8px;
+  }
+  .page-actions .button {
+    flex: 1 1 140px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .mobile-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    max-width: none !important;
+    flex-basis: 100% !important;
+  }
+  .mobile-filter-grid .search-field {
+    grid-column: 1 / -1;
+  }
+  .filter-bar input:not([type="checkbox"]):not([type="radio"]),
+  .filter-bar select,
+  .mobile-filter-grid input,
+  .mobile-filter-grid select {
+    min-height: 44px;
+    width: 100%;
+  }
+  [role="tablist"] {
+    width: 100%;
+  }
+  [role="tablist"] > [role="tab"] {
+    flex: 1 1 130px;
+    justify-content: center;
+    min-height: 42px;
+    text-align: center;
+  }
+  .section-tabs a,
+  .section-tabs button,
+  .record-tabs .button {
+    min-height: 40px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .attendance-card select,
+  .attendance-card input[type="date"],
+  .attendance-card input[type="number"],
+  .attendance-card input[type="text"] {
+    min-height: 42px;
+  }
+  .attendance-control-cell button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .roster-table table,
+  .roster-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .roster-table thead {
+    display: none;
+  }
+  .roster-table tr {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+  .roster-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 0;
+    padding: 0;
+    white-space: normal;
+  }
+  .roster-table td::before {
+    content: attr(data-label);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--muted);
+    flex: 0 0 88px;
+  }
+  .roster-table td[data-label="Student"] {
+    font-weight: 750;
+    font-size: 0.94rem;
+    color: var(--ink);
+    padding-bottom: 6px;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+  .roster-table td[data-label="Student"]::before {
+    display: none;
+  }
+  .roster-table input,
+  .roster-table select {
+    flex: 1 1 auto;
+    min-height: 42px;
+    width: 100%;
+  }
+  .report-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .form-actions .button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 370px) {
+  .stats-grid,
+  .stats-grid-3,
+  .mobile-filter-grid,
+  .mobile-record-card-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

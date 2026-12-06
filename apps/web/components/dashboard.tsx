@@ -13,7 +13,7 @@ import { Empty, Initials, PageHeading, Status } from "./ui";
 
 const pct = (value: number | null) => value === null ? "—" : value + "%";
 function Stat({ title, value, suffix = "", note, icon: Icon, tone, link, index = 0 }: { title: string; value: number | null; suffix?: string; note: string; icon: LucideIcon; tone: string; link: string; index?: number }) {
-  return <AnimatedCard index={index} interactive><Link className="stat-card" href={link}><span className={"feature-icon " + tone}><Icon size={21} /></span><span className="stat-label">{title}</span><strong><AnimatedCounter value={value} suffix={suffix} /></strong><span className="stat-note">{note}</span></Link></AnimatedCard>;
+  return <AnimatedCard index={index} interactive><Link className={`stat-card tone-${tone}`} href={link}><span className={"feature-icon " + tone}><Icon size={21} /></span><span className="stat-label">{title}</span><strong><AnimatedCounter value={value} suffix={suffix} /></strong><span className="stat-note">{note}</span></Link></AnimatedCard>;
 }
 export function FilterBar({ data, filters, setFilters, dates = true, showStaff = true }: { data: Data; filters: Filters; setFilters: (filter: Filters) => void; dates?: boolean; showStaff?: boolean }) {
   const assignments = list(data, "staff_assignments");

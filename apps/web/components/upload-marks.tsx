@@ -488,11 +488,8 @@ export function UploadMarksPage({
 
       {/* Colorful KPI Summary Cards */}
       <div
-        className="stats-grid"
-        style={{
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          marginBottom: 0,
-        }}
+        className="stats-grid-3"
+        style={{ marginBottom: 0 }}
       >
         <div
           className="stat-card animated-card"
@@ -636,10 +633,8 @@ export function UploadMarksPage({
           </div>
 
           <div
+            className="mobile-filter-grid"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: "8px",
               flex: "1 1 380px",
               maxWidth: "680px",
             }}
@@ -712,96 +707,157 @@ export function UploadMarksPage({
               }
             />
           ) : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Test / Exam</th>
-                    <th>Subject</th>
-                    <th>Class &amp; Batch</th>
-                    <th>Date</th>
-                    <th>Max / Pass</th>
-                    <th>Marks Progress</th>
-                    <th style={{ textAlign: "right" }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleTests.map(({ item, meta }) => {
-                    const stats = scoresByAssessment.get(item.id);
-                    const eligibleCount = item.staff_assignment_id
-                      ? eligibleRoster(data, item).length
-                      : 0;
-                    const evaluated = stats?.evaluated ?? 0;
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+            <>
+              <div className="desktop-table-only table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Test / Exam</th>
+                      <th>Subject</th>
+                      <th>Class &amp; Batch</th>
+                      <th>Date</th>
+                      <th>Max / Pass</th>
+                      <th>Marks Progress</th>
+                      <th style={{ textAlign: "right" }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleTests.map(({ item, meta }) => {
+                      const stats = scoresByAssessment.get(item.id);
+                      const eligibleCount = item.staff_assignment_id
+                        ? eligibleRoster(data, item).length
+                        : 0;
+                      const evaluated = stats?.evaluated ?? 0;
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                              {String(item.title ?? "Untitled test")}
+                            </div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+                              {label(String(item.assessment_type ?? "unit_test"))}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                background: "#f2ecff",
+                                border: "1px solid #dfd2fa",
+                                color: "#5b21b6",
+                                fontSize: "0.76rem",
+                                fontWeight: 700,
+                              }}
+                            >
+                              {meta.subjectName}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
+                            {meta.className && (
+                              <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
+                            )}
+                          </td>
+                          <td>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                              <CalendarDays size={13} style={{ color: "var(--muted)" }} />
+                              {String(item.assessment_on ?? "—")}
+                            </span>
+                          </td>
+                          <td>
+                            <strong>{Number(item.max_marks ?? 0)}</strong>
+                            <span style={{ color: "var(--muted)" }}> / {Number(item.pass_marks ?? 0)} pass</span>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <Status value={evaluated > 0 ? "evaluated" : "pending"} />
+                              <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                                {evaluated}
+                                {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
+                                {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <button
+                              type="button"
+                              className="button button-primary"
+                              style={{ padding: "7px 12px", fontSize: "0.8rem" }}
+                              onClick={() => setActiveRoster({ kind: "marks", parent: item })}
+                            >
+                              <FileCheck2 size={14} />
+                              <span>{evaluated > 0 ? "Edit Marks" : "Upload Marks"}</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mobile-cards-only">
+                {visibleTests.map(({ item, meta }) => {
+                  const stats = scoresByAssessment.get(item.id);
+                  const eligibleCount = item.staff_assignment_id
+                    ? eligibleRoster(data, item).length
+                    : 0;
+                  const evaluated = stats?.evaluated ?? 0;
+                  return (
+                    <div key={item.id} className="mobile-record-card">
+                      <div className="mobile-record-card-head">
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 750, fontSize: "0.95rem", color: "var(--ink)" }}>
                             {String(item.title ?? "Untitled test")}
                           </div>
                           <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
                             {label(String(item.assessment_type ?? "unit_test"))}
                           </div>
-                        </td>
-                        <td>
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              padding: "3px 10px",
-                              borderRadius: "999px",
-                              background: "#f2ecff",
-                              border: "1px solid #dfd2fa",
-                              color: "#5b21b6",
-                              fontSize: "0.76rem",
-                              fontWeight: 700,
-                            }}
-                          >
-                            {meta.subjectName}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
-                          {meta.className && (
-                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
-                          )}
-                        </td>
-                        <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                            <CalendarDays size={13} style={{ color: "var(--muted)" }} />
-                            {String(item.assessment_on ?? "—")}
-                          </span>
-                        </td>
-                        <td>
-                          <strong>{Number(item.max_marks ?? 0)}</strong>
-                          <span style={{ color: "var(--muted)" }}> / {Number(item.pass_marks ?? 0)} pass</span>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                            <Status value={evaluated > 0 ? "evaluated" : "pending"} />
-                            <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-                              {evaluated}
-                              {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
-                              {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
-                            </span>
-                          </div>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="button button-primary"
-                            style={{ padding: "7px 12px", fontSize: "0.8rem" }}
-                            onClick={() => setActiveRoster({ kind: "marks", parent: item })}
-                          >
-                            <FileCheck2 size={14} />
-                            <span>{evaluated > 0 ? "Edit Marks" : "Upload Marks"}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                        <span className="tag">{meta.subjectName}</span>
+                      </div>
+
+                      <div className="mobile-record-card-meta">
+                        <div>
+                          <small>Class &amp; Batch</small>
+                          <strong>{meta.className ? `${meta.className} · ${meta.batchName}` : meta.batchName}</strong>
+                        </div>
+                        <div>
+                          <small>Test Date</small>
+                          <strong>{String(item.assessment_on ?? "—")}</strong>
+                        </div>
+                        <div>
+                          <small>Max / Pass</small>
+                          <strong>{Number(item.max_marks ?? 0)} / {Number(item.pass_marks ?? 0)} pass</strong>
+                        </div>
+                        <div>
+                          <small>Graded</small>
+                          <strong>
+                            {evaluated}{eligibleCount > 0 ? ` / ${eligibleCount}` : ""}
+                            {stats?.avgPct != null ? ` (${stats.avgPct}%)` : ""}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="mobile-record-card-actions">
+                        <Status value={evaluated > 0 ? "evaluated" : "pending"} />
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          onClick={() => setActiveRoster({ kind: "marks", parent: item })}
+                        >
+                          <FileCheck2 size={15} />
+                          <span>{evaluated > 0 ? "Edit Marks" : "Upload Marks"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )
         )}
 
@@ -813,113 +869,185 @@ export function UploadMarksPage({
               text="Assign class work in Class Sessions for your subject to grade student submissions and upload marks here."
             />
           ) : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Assignment</th>
-                    <th>Subject</th>
-                    <th>Class &amp; Batch</th>
-                    <th>Assigned / Due</th>
-                    <th>Max Marks</th>
-                    <th>Grading Progress</th>
-                    <th style={{ textAlign: "right" }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleAssignments.map(({ item, meta }) => {
-                    const stats = submissionsByAssignment.get(item.id);
-                    const eligibleCount = item.staff_assignment_id
-                      ? eligibleRoster(data, item).length
-                      : 0;
-                    const graded = stats?.graded ?? 0;
-                    const maxMarks =
-                      item.max_marks !== null && item.max_marks !== undefined && Number(item.max_marks) > 0
-                        ? Number(item.max_marks)
-                        : 20;
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+            <>
+              <div className="desktop-table-only table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Assignment</th>
+                      <th>Subject</th>
+                      <th>Class &amp; Batch</th>
+                      <th>Assigned / Due</th>
+                      <th>Max Marks</th>
+                      <th>Grading Progress</th>
+                      <th style={{ textAlign: "right" }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleAssignments.map(({ item, meta }) => {
+                      const stats = submissionsByAssignment.get(item.id);
+                      const eligibleCount = item.staff_assignment_id
+                        ? eligibleRoster(data, item).length
+                        : 0;
+                      const graded = stats?.graded ?? 0;
+                      const maxMarks =
+                        item.max_marks !== null && item.max_marks !== undefined && Number(item.max_marks) > 0
+                          ? Number(item.max_marks)
+                          : 20;
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <div style={{ fontWeight: 700, color: "var(--ink)" }}>
+                              {String(item.title ?? "Untitled assignment")}
+                            </div>
+                            {Boolean(item.description) && (
+                              <div
+                                style={{
+                                  fontSize: "0.76rem",
+                                  color: "var(--muted)",
+                                  maxWidth: "28ch",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {String(item.description)}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                background: "#eff6ff",
+                                border: "1px solid #bfdbfe",
+                                color: "#1d4ed8",
+                                fontSize: "0.76rem",
+                                fontWeight: 700,
+                              }}
+                            >
+                              {meta.subjectName}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
+                            {meta.className && (
+                              <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
+                            )}
+                          </td>
+                          <td>
+                            <div>{String(item.assigned_on ?? "—")}</div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+                              Due {String(item.due_on ?? "—")}
+                            </div>
+                          </td>
+                          <td>
+                            <strong>{maxMarks}</strong>
+                            {!item.max_marks && (
+                              <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}> (default)</span>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <Status value={graded > 0 ? "evaluated" : "pending"} />
+                              <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                                {graded}
+                                {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
+                                {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <button
+                              type="button"
+                              className="button button-primary"
+                              style={{ padding: "7px 12px", fontSize: "0.8rem" }}
+                              onClick={() => setActiveRoster({ kind: "assignments", parent: item })}
+                            >
+                              <CheckCircle2 size={14} />
+                              <span>{graded > 0 ? "Edit Marks" : "Upload Marks"}</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mobile-cards-only">
+                {visibleAssignments.map(({ item, meta }) => {
+                  const stats = submissionsByAssignment.get(item.id);
+                  const eligibleCount = item.staff_assignment_id
+                    ? eligibleRoster(data, item).length
+                    : 0;
+                  const graded = stats?.graded ?? 0;
+                  const maxMarks =
+                    item.max_marks !== null && item.max_marks !== undefined && Number(item.max_marks) > 0
+                      ? Number(item.max_marks)
+                      : 20;
+                  return (
+                    <div key={item.id} className="mobile-record-card">
+                      <div className="mobile-record-card-head">
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 750, fontSize: "0.95rem", color: "var(--ink)" }}>
                             {String(item.title ?? "Untitled assignment")}
                           </div>
                           {Boolean(item.description) && (
-                            <div
-                              style={{
-                                fontSize: "0.76rem",
-                                color: "var(--muted)",
-                                maxWidth: "28ch",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
+                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
                               {String(item.description)}
                             </div>
                           )}
-                        </td>
-                        <td>
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              padding: "3px 10px",
-                              borderRadius: "999px",
-                              background: "#eff6ff",
-                              border: "1px solid #bfdbfe",
-                              color: "#1d4ed8",
-                              fontSize: "0.76rem",
-                              fontWeight: 700,
-                            }}
-                          >
-                            {meta.subjectName}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{meta.batchName}</div>
-                          {meta.className && (
-                            <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>{meta.className}</div>
-                          )}
-                        </td>
-                        <td>
-                          <div>{String(item.assigned_on ?? "—")}</div>
-                          <div style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
-                            Due {String(item.due_on ?? "—")}
-                          </div>
-                        </td>
-                        <td>
-                          <strong>{maxMarks}</strong>
-                          {!item.max_marks && (
-                            <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}> (default)</span>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                            <Status value={graded > 0 ? "evaluated" : "pending"} />
-                            <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-                              {graded}
-                              {eligibleCount > 0 ? ` / ${eligibleCount}` : ""} graded
-                              {stats?.avgPct !== null && stats?.avgPct !== undefined ? ` · Avg ${stats.avgPct}%` : ""}
-                            </span>
-                          </div>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="button button-primary"
-                            style={{ padding: "7px 12px", fontSize: "0.8rem" }}
-                            onClick={() => setActiveRoster({ kind: "assignments", parent: item })}
-                          >
-                            <CheckCircle2 size={14} />
-                            <span>{graded > 0 ? "Edit Marks" : "Upload Marks"}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                        <span
+                          className="tag"
+                          style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1d4ed8" }}
+                        >
+                          {meta.subjectName}
+                        </span>
+                      </div>
+
+                      <div className="mobile-record-card-meta">
+                        <div>
+                          <small>Class &amp; Batch</small>
+                          <strong>{meta.className ? `${meta.className} · ${meta.batchName}` : meta.batchName}</strong>
+                        </div>
+                        <div>
+                          <small>Assigned / Due</small>
+                          <strong>{String(item.assigned_on ?? "—")} → {String(item.due_on ?? "—")}</strong>
+                        </div>
+                        <div>
+                          <small>Max Marks</small>
+                          <strong>{maxMarks}{!item.max_marks ? " (default)" : ""}</strong>
+                        </div>
+                        <div>
+                          <small>Graded</small>
+                          <strong>
+                            {graded}{eligibleCount > 0 ? ` / ${eligibleCount}` : ""}
+                            {stats?.avgPct != null ? ` (${stats.avgPct}%)` : ""}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="mobile-record-card-actions">
+                        <Status value={graded > 0 ? "evaluated" : "pending"} />
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          onClick={() => setActiveRoster({ kind: "assignments", parent: item })}
+                        >
+                          <CheckCircle2 size={15} />
+                          <span>{graded > 0 ? "Edit Marks" : "Upload Marks"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )
         )}
       </div>

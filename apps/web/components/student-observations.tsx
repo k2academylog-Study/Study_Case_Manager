@@ -308,6 +308,27 @@ export function StudentObservationsPage({
       {notice.error && <Notice type="error">{notice.error}</Notice>}
       {notice.success && <Notice type="success">{notice.success}</Notice>}
 
+      <div className="stats-grid-3" style={{ marginBottom: 0 }}>
+        <div className="stat-card animated-card tone-purple">
+          <span className="feature-icon purple"><BookOpen size={19} /></span>
+          <span className="stat-label">Observations Recorded</span>
+          <strong>{observationRows.length}</strong>
+          <span className="stat-note">Matching active filters</span>
+        </div>
+        <div className="stat-card animated-card tone-green" style={{ animationDelay: "50ms" }}>
+          <span className="feature-icon green"><UsersRound size={19} /></span>
+          <span className="stat-label">Completed Classwork</span>
+          <strong>{observationRows.filter(item => item.row.completed_classwork === true).length}</strong>
+          <span className="stat-note">Students marked complete</span>
+        </div>
+        <div className="stat-card animated-card tone-amber" style={{ animationDelay: "100ms" }}>
+          <span className="feature-icon amber"><CalendarDays size={19} /></span>
+          <span className="stat-label">Follow-up / Support</span>
+          <strong>{observationRows.filter(item => item.row.needs_support === true || item.row.follow_up === true).length}</strong>
+          <span className="stat-note">Flagged for attention</span>
+        </div>
+      </div>
+
       <section className="panel padded-panel">
         <div className="filter-bar" style={{ marginBottom: 14 }}>
           <select
@@ -356,93 +377,162 @@ export function StudentObservationsPage({
         </div>
 
         {observationRows.length > 0 ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Student</th>
-                  <th>Class &amp; Batch</th>
-                  <th>Subject</th>
-                  <th>Ratings</th>
-                  <th>Observation Note</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {observationRows.map(item => (
-                  <tr key={item.row.id}>
-                    <td style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{item.obsDate || "—"}</td>
-                    <td>
-                      <span className="person-cell">
-                        <Initials name={item.studentName} />
-                        <div>
-                          <strong>{item.studentName}</strong>
-                          {item.admissionNumber && (
-                            <small style={{ display: "block", color: "#64748b" }}>{item.admissionNumber}</small>
+          <>
+            <div className="desktop-table-only table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Student</th>
+                    <th>Class &amp; Batch</th>
+                    <th>Subject</th>
+                    <th>Ratings</th>
+                    <th>Observation Note</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {observationRows.map(item => (
+                    <tr key={item.row.id}>
+                      <td style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{item.obsDate || "—"}</td>
+                      <td>
+                        <span className="person-cell">
+                          <Initials name={item.studentName} />
+                          <div>
+                            <strong>{item.studentName}</strong>
+                            {item.admissionNumber && (
+                              <small style={{ display: "block", color: "#64748b" }}>{item.admissionNumber}</small>
+                            )}
+                          </div>
+                        </span>
+                      </td>
+                      <td>{item.className} · {item.batchName}</td>
+                      <td>
+                        <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                          {item.subjectName}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                          {Boolean(item.row.attentiveness) && (
+                            <span className="tag">{label(item.row.attentiveness)}</span>
+                          )}
+                          {Boolean(item.row.participation) && (
+                            <span className="tag">{label(item.row.participation)}</span>
+                          )}
+                          {Boolean(item.row.needs_support) && (
+                            <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: ".72rem", fontWeight: 700, background: "#fef2f2", color: "#dc2626" }}>
+                              Needs support
+                            </span>
+                          )}
+                          {Boolean(item.row.follow_up) && (
+                            <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: ".72rem", fontWeight: 700, background: "#fef3c7", color: "#b45309" }}>
+                              Follow-up
+                            </span>
                           )}
                         </div>
-                      </span>
-                    </td>
-                    <td>{item.className} · {item.batchName}</td>
-                    <td>
-                      <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
-                        {item.subjectName}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                        {Boolean(item.row.attentiveness) && (
-                          <span className="tag">{label(item.row.attentiveness)}</span>
-                        )}
-                        {Boolean(item.row.participation) && (
-                          <span className="tag">{label(item.row.participation)}</span>
-                        )}
-                        {Boolean(item.row.needs_support) && (
-                          <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: ".72rem", fontWeight: 700, background: "#fef2f2", color: "#dc2626" }}>
-                            Needs support
-                          </span>
-                        )}
-                        {Boolean(item.row.follow_up) && (
-                          <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: ".72rem", fontWeight: 700, background: "#fef3c7", color: "#b45309" }}>
-                            Follow-up
-                          </span>
-                        )}
+                      </td>
+                      <td style={{ maxWidth: 320 }}>
+                        <span style={{ color: "#0f172a" }}>{item.row.remarks ? String(item.row.remarks) : "—"}</span>
+                      </td>
+                      <td>
+                        <div className="row-field">
+                          {item.canModify ? (
+                            <>
+                              <button
+                                type="button"
+                                className="text-link"
+                                onClick={() => openEditModal(item.row)}
+                              >
+                                <Edit3 size={13} style={{ display: "inline", marginRight: 3 }} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="text-link"
+                                style={{ color: "#dc2626" }}
+                                onClick={() => setDeletingEntry(item.row)}
+                              >
+                                <Trash2 size={13} style={{ display: "inline", marginRight: 3 }} /> Delete
+                              </button>
+                            </>
+                          ) : (
+                            <small style={{ color: "#64748b" }}>From session</small>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards-only">
+              {observationRows.map(item => (
+                <div key={item.row.id} className="mobile-record-card">
+                  <div className="mobile-record-card-head">
+                    <span className="person-cell">
+                      <Initials name={item.studentName} />
+                      <div>
+                        <strong>{item.studentName}</strong>
+                        <small style={{ display: "block", color: "#64748b" }}>
+                          {item.className} · {item.batchName}
+                        </small>
                       </div>
-                    </td>
-                    <td style={{ maxWidth: 320 }}>
-                      <span style={{ color: "#0f172a" }}>{item.row.remarks ? String(item.row.remarks) : "—"}</span>
-                    </td>
-                    <td>
-                      <div className="row-field">
-                        {item.canModify ? (
-                          <>
-                            <button
-                              type="button"
-                              className="text-link"
-                              onClick={() => openEditModal(item.row)}
-                            >
-                              <Edit3 size={13} style={{ display: "inline", marginRight: 3 }} /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-link"
-                              style={{ color: "#dc2626" }}
-                              onClick={() => setDeletingEntry(item.row)}
-                            >
-                              <Trash2 size={13} style={{ display: "inline", marginRight: 3 }} /> Delete
-                            </button>
-                          </>
-                        ) : (
-                          <small style={{ color: "#64748b" }}>From session</small>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </span>
+                    <span className="tag">{item.subjectName}</span>
+                  </div>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                    <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#475569" }}>
+                      {item.obsDate || "—"}
+                    </span>
+                    {Boolean(item.row.attentiveness) && (
+                      <span className="tag">{label(item.row.attentiveness)}</span>
+                    )}
+                    {Boolean(item.row.participation) && (
+                      <span className="tag">{label(item.row.participation)}</span>
+                    )}
+                    {Boolean(item.row.needs_support) && (
+                      <span style={{ padding: "3px 9px", borderRadius: 999, fontSize: ".74rem", fontWeight: 700, background: "#fef2f2", color: "#dc2626" }}>
+                        Needs support
+                      </span>
+                    )}
+                    {Boolean(item.row.follow_up) && (
+                      <span style={{ padding: "3px 9px", borderRadius: 999, fontSize: ".74rem", fontWeight: 700, background: "#fef3c7", color: "#b45309" }}>
+                        Follow-up
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ padding: "8px 10px", borderRadius: 8, background: "#f8fafc", border: "1px solid #edf0f7", fontSize: ".86rem", color: "#0f172a" }}>
+                    {item.row.remarks ? String(item.row.remarks) : "—"}
+                  </div>
+
+                  {item.canModify ? (
+                    <div className="mobile-record-card-actions">
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={() => openEditModal(item.row)}
+                      >
+                        <Edit3 size={14} /> Edit Note
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        style={{ color: "#dc2626", borderColor: "#fecaca" }}
+                        onClick={() => setDeletingEntry(item.row)}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </div>
+                  ) : (
+                    <small style={{ color: "#64748b" }}>Recorded during class session</small>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
           <Empty
             title="No student observations recorded yet"
