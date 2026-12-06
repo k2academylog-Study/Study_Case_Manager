@@ -42,8 +42,47 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     return next;
   }
 
+  const resolveDemoAssignment=(batchId:string,rawSubject?:string|null,rawStaffId?:string|null)=>{
+    let subId=rawSubject?String(rawSubject).trim():null;
+    if(subId&&subId.startsWith("name:")){
+      const cleanName=subId.replace(/^name:/,"").trim();
+      const foundSub=rows("subjects").find(s=>String(s.name).toLowerCase()===cleanName.toLowerCase());
+      if(foundSub){
+        subId=foundSub.id;
+      }else{
+        const newSubId=crypto.randomUUID();
+        rows("subjects").push({id:newSubId,name:cleanName});
+        subId=newSubId;
+      }
+    }
+    const existing=rows("staff_assignments").find(
+      a=>a.active!==false&&a.batch_id===batchId&&(!rawStaffId||a.staff_id===rawStaffId)&&(!subId||a.subject_id===subId)
+    )??rows("staff_assignments").find(
+      a=>a.active!==false&&a.batch_id===batchId&&(!subId||a.subject_id===subId)
+    )??rows("staff_assignments").find(a=>a.active!==false&&a.batch_id===batchId);
+    if(existing)return existing.id;
+    const newAsgnId=crypto.randomUUID();
+    const resolvedSubId=subId??rows("subjects")[0]?.id??crypto.randomUUID();
+    const resolvedStaffId=rawStaffId??rows("staff")[0]?.id??crypto.randomUUID();
+    rows("staff_assignments").push({id:newAsgnId,staff_id:resolvedStaffId,batch_id:batchId,subject_id:resolvedSubId,active:true});
+    return newAsgnId;
+  };
   function save(module:string,values:Record<string,unknown>,id=crypto.randomUUID(),weeks=1){
     const table=modules[module].table;
+    if((module==="assignments"||module==="assessments")&&!values.staff_assignment_id){
+      let meta:{batch_id?:unknown;subject_id?:unknown}={};
+      if(typeof values.instructions==="string"&&values.instructions.startsWith("{")){
+        try{meta=JSON.parse(values.instructions) as typeof meta;}catch{}
+      }
+      const rawBatchId=values.batch_id??meta.batch_id;
+      if(rawBatchId){
+        values.staff_assignment_id=resolveDemoAssignment(
+          String(rawBatchId),
+          values.subject_id||meta.subject_id?String(values.subject_id??meta.subject_id):null,
+          values.staff_id?String(values.staff_id):null
+        );
+      }
+    }
     if(module==="students" && (!values.admission_number || String(values.admission_number).trim() === "")){
       const students = rows(table);
       let maxNum = 1000;
@@ -237,28 +276,11 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
   if(command.operation==="session"){
     const entry=command.session;
     if(!entry.staff_assignment_id && (entry as {batch_id?:string}).batch_id){
-      const batchId=(entry as {batch_id?:string}).batch_id;
-      const found=rows("staff_assignments").find(a=>a.batch_id===batchId);
-      if(found){
-        entry.staff_assignment_id=found.id;
-      }else{
-        const newAsgnId=crypto.randomUUID();
-        let subId=(entry as {subject_id?:string}).subject_id;
-        if(subId && String(subId).startsWith("name:")){
-          const cleanName = String(subId).replace(/^name:/, "").trim();
-          const foundSub = rows("subjects").find(s => String(s.name).toLowerCase() === cleanName.toLowerCase());
-          if (foundSub) {
-            subId = foundSub.id;
-          } else {
-            const newSubId = crypto.randomUUID();
-            rows("subjects").push({ id: newSubId, name: cleanName });
-            subId = newSubId;
-          }
-        }
-        subId = subId ?? rows("subjects")[0]?.id ?? crypto.randomUUID();
-        rows("staff_assignments").push({id:newAsgnId,batch_id:batchId,subject_id:subId,active:true});
-        entry.staff_assignment_id=newAsgnId;
-      }
+      entry.staff_assignment_id=resolveDemoAssignment(
+        String((entry as {batch_id?:string}).batch_id),
+        (entry as {subject_id?:string}).subject_id??null,
+        (entry as {staff_id?:string}).staff_id??null
+      );
     }
     const existing=rows("class_sessions").find(row=>row.request_id===entry.request_id || (entry.timetable_id&&row.timetable_id===entry.timetable_id));
     if(existing?.status==="completed"&&existing.request_id&&existing.request_id!==entry.request_id)throw new Error("This session has already been submitted.");

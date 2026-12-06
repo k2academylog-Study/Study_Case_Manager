@@ -2751,27 +2751,27 @@ export function ClassSessionAssignmentEditor({
 
     setBusy(true);
     try {
-      // Find matching staff assignment for this batch & subject
-      const targetAsgn = list(data, "staff_assignments").find(
+      // Find matching active staff assignment for this batch & subject if one already exists
+      const activeAssignments = list(data, "staff_assignments").filter(a => a.active !== false);
+      const targetAsgn = activeAssignments.find(
         a => (!selectedStaffId || a.staff_id === selectedStaffId) &&
           a.batch_id === selectedBatch &&
           (!selectedSubject || a.subject_id === selectedSubject)
-      ) ?? list(data, "staff_assignments").find(
+      ) ?? activeAssignments.find(
         a => a.batch_id === selectedBatch && (!selectedSubject || a.subject_id === selectedSubject)
-      ) ?? list(data, "staff_assignments").find(
+      ) ?? activeAssignments.find(
         a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.batch_id === selectedBatch
-      ) ?? list(data, "staff_assignments").find(a => a.batch_id === selectedBatch);
-
-      if (!targetAsgn) {
-        throw new Error("Could not find an active staff assignment for this batch. Please configure assignments under Staff Assignments.");
-      }
+      ) ?? activeAssignments.find(a => a.batch_id === selectedBatch);
 
       const targetId = String(entry?.id ?? crypto.randomUUID());
       const kindLabel = assignmentKind === "seminar" ? "Seminar" : assignmentKind === "quiz" ? "Quiz" : assignmentKind === "project" ? "Project" : assignmentKind === "homework" ? "Homework" : "Written Assignment";
 
       const assignmentValues = {
         title: title.trim(),
-        staff_assignment_id: targetAsgn.id,
+        staff_assignment_id: targetAsgn ? targetAsgn.id : null,
+        batch_id: selectedBatch,
+        subject_id: selectedSubject || null,
+        staff_id: selectedStaffId || currentStaff?.id || null,
         assigned_on: entry?.assigned_on ? String(entry.assigned_on).slice(0, 10) : assignedDate,
         due_on: submissionDate,
         max_marks: maxMarks ? Number(maxMarks) : null,

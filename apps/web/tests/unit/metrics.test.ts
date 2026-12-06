@@ -467,5 +467,38 @@ describe("workspace integrity",()=>{
     const demoScope=resolveStaffSubjectScope(scopedStaffDemo,targetStaff.id);
     expect(demoScope.handledSubjects.some(s=>s.name==="Robotics")).toBe(true);
     expect(demoScope.handledSubjects.some(s=>s.name==="Astrophysics")).toBe(true);
+
+    // 3. Creating an assignment for a batch with no existing staff_assignments auto-provisions one
+    const unassignedBatch=sample.batches.find(b=>!afterStaffSave.staff_assignments.some(a=>a.batch_id===b.id))??{
+      id:crypto.randomUUID(),
+      name:"Batch Z",
+      class_id:sample.classes[0]!.id,
+      academic_year_id:sample.academic_years[0]!.id,
+    };
+    const withEmptyBatch=afterStaffSave.batches.some(b=>b.id===unassignedBatch.id)
+      ? afterStaffSave
+      : {...afterStaffSave,batches:[...afterStaffSave.batches,unassignedBatch]};
+    const assignmentId=crypto.randomUUID();
+    const afterWorkSave=applyDemo(withEmptyBatch,{
+      operation:"save",
+      module:"assignments",
+      id:assignmentId,
+      create:true,
+      values:{
+        title:"Optics Worksheet",
+        staff_assignment_id:null,
+        batch_id:unassignedBatch.id,
+        subject_id:"name:Robotics",
+        staff_id:targetStaff.id,
+        assigned_on:"2026-11-30",
+        due_on:"2026-12-07",
+        max_marks:25,
+        description:"[Written Assignment] Complete problems 1-10",
+        instructions:JSON.stringify({kind:"written_assignment",batch_id:unassignedBatch.id}),
+      },
+    },"Admin");
+    const savedWork=afterWorkSave.assignments.find(a=>a.id===assignmentId);
+    expect(savedWork?.staff_assignment_id).toBeTruthy();
+    expect(afterWorkSave.staff_assignments.some(a=>a.id===savedWork?.staff_assignment_id&&a.batch_id===unassignedBatch.id&&a.staff_id===targetStaff.id)).toBe(true);
   });
 });
