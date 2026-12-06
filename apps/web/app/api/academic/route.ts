@@ -500,7 +500,8 @@ export async function POST(request: Request) {
         p_session: sessionPayload,
         p_topics: cmd.topics || [],
         p_subtopics: cmd.subtopics || [],
-        p_roster: cmd.roster
+        p_roster: cmd.roster,
+        p_in_progress_subtopics: cmd.in_progress_subtopics || [],
       });
       return error ? databaseError(error) : NextResponse.json({ id: data });
     }

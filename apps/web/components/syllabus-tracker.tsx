@@ -1,0 +1,605 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Filter,
+  Search,
+  UsersRound,
+} from "lucide-react";
+import { list, type Data } from "@/lib/catalog";
+import { dateKey } from "@/lib/metrics";
+import { downloadCsv } from "@/lib/spreadsheet";
+import {
+  buildSyllabusTrackerData,
+  shiftAnchorDate,
+  type TrackerPeriod,
+} from "@/lib/syllabus-tracker";
+import { AnimatedProgressBar } from "./motion";
+import { Empty, Initials, PageHeading } from "./ui";
+
+export function SyllabusTracker({ data }: { data: Data }) {
+  const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+  const today = dateKey(new Date(), timezone);
+
+  const [period, setPeriod] = useState<TrackerPeriod>("day");
+  const [anchorDate, setAnchorDate] = useState<string>(today);
+  const [allDates, setAllDates] = useState<boolean>(false);
+  const [classId, setClassId] = useState<string>("");
+  const [batchId, setBatchId] = useState<string>("");
+  const [staffId, setStaffId] = useState<string>("");
+  const [subjectId, setSubjectId] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+
+  const classes = useMemo(
+    () => list(data, "classes").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })),
+    [data]
+  );
+  const batches = useMemo(
+    () =>
+      list(data, "batches")
+        .filter(b => !classId || b.class_id === classId)
+        .slice()
+        .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    [data, classId]
+  );
+  const staffList = useMemo(
+    () =>
+      list(data, "staff")
+        .filter(s => s.active !== false)
+        .slice()
+        .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    [data]
+  );
+  const subjects = useMemo(
+    () => list(data, "subjects").slice().sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    [data]
+  );
+
+  const tracker = useMemo(
+    () =>
+      buildSyllabusTrackerData(
+        data,
+        { period, anchorDate, allDates, classId, batchId, staffId, subjectId, search },
+        timezone
+      ),
+    [data, period, anchorDate, allDates, classId, batchId, staffId, subjectId, search, timezone]
+  );
+
+  const hasFilters = Boolean(classId || batchId || staffId || subjectId || search.trim() || allDates);
+
+  function exportCsv() {
+    const columns = [
+      "Date",
+      "Staff",
+      "Subject",
+      "Class",
+      "Batch",
+      "Duration (mins)",
+      "Chapters",
+      "Completed Topics",
+      "Completed Subtopics",
+      "In Progress Topics",
+      "In Progress Subtopics",
+      "Notes",
+    ];
+    const rows = tracker.entries.map(e => [
+      e.date,
+      e.staffName,
+      e.subjectName,
+      e.className,
+      e.batchName,
+      e.durationMinutes,
+      e.chapters.join("; "),
+      e.completedTopics.join("; "),
+      e.completedSubtopics.join("; "),
+      e.inProgressTopics.join("; "),
+      e.inProgressSubtopics.join("; "),
+      e.notes,
+    ]);
+    downloadCsv(`syllabus-tracker-${period}-${anchorDate}`, columns, rows);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <PageHeading
+        title="Syllabus tracker"
+        detail="Review day-wise, week-wise, and month-wise daily teaching logs, completed topics/subtopics, and in-progress coverage across staff, classes, batches, and subjects."
+      >
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={exportCsv}
+          disabled={tracker.entries.length === 0}
+        >
+          <Download size={15} /> Export CSV
+        </button>
+      </PageHeading>
+
+      {/* Period Switcher + Filters */}
+      <section className="panel padded-panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div
+            role="tablist"
+            aria-label="Syllabus tracker period"
+            style={{
+              display: "inline-flex",
+              background: "#f1f5f9",
+              padding: 3,
+              borderRadius: 8,
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            {([
+              ["day", "Day wise"],
+              ["week", "Week wise"],
+              ["month", "Month wise"],
+            ] as const).map(([key, label]) => {
+              const active = !allDates && period === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setPeriod(key);
+                    setAllDates(false);
+                  }}
+                  style={{
+                    padding: "6px 14px",
+                    borderRadius: 6,
+                    border: "none",
+                    fontSize: ".84rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    background: active ? "#ffffff" : "transparent",
+                    color: active ? "#4f46e5" : "#64748b",
+                    boxShadow: active ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={allDates}
+              onClick={() => setAllDates(prev => !prev)}
+              style={{
+                padding: "6px 14px",
+                borderRadius: 6,
+                border: "none",
+                fontSize: ".84rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                background: allDates ? "#ffffff" : "transparent",
+                color: allDates ? "#4f46e5" : "#64748b",
+                boxShadow: allDates ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+              }}
+            >
+              All dates
+            </button>
+          </div>
+
+          {!allDates && (
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              <button
+                type="button"
+                className="button button-ghost"
+                aria-label="Previous period"
+                onClick={() => setAnchorDate(shiftAnchorDate(period, anchorDate, -1))}
+                style={{ padding: "6px 10px" }}
+              >
+                <ChevronLeft size={16} />
+              </button>
+
+              {period === "month" ? (
+                <input
+                  type="month"
+                  aria-label="Select month"
+                  value={anchorDate.slice(0, 7)}
+                  onChange={e => e.target.value && setAnchorDate(`${e.target.value}-01`)}
+                  style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".85rem", fontWeight: 600 }}
+                />
+              ) : (
+                <input
+                  type="date"
+                  aria-label="Select date"
+                  value={anchorDate}
+                  onChange={e => e.target.value && setAnchorDate(e.target.value)}
+                  style={{ height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".85rem", fontWeight: 600 }}
+                />
+              )}
+
+              <button
+                type="button"
+                className="button button-ghost"
+                aria-label="Next period"
+                onClick={() => setAnchorDate(shiftAnchorDate(period, anchorDate, 1))}
+                style={{ padding: "6px 10px" }}
+              >
+                <ChevronRight size={16} />
+              </button>
+
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setAnchorDate(today)}
+                style={{ padding: "5px 12px", fontSize: ".8rem" }}
+              >
+                Today
+              </button>
+
+              <span style={{ fontSize: ".84rem", fontWeight: 700, color: "#4338ca", background: "#eef2ff", padding: "5px 11px", borderRadius: 999 }}>
+                {tracker.range.label}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* 4-Dimension Scope Filters: Class, Batch, Staff, Subject + Search */}
+        <div className="filter-bar" style={{ marginBottom: 0 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>
+            <Filter size={14} /> Filters:
+          </span>
+
+          <select
+            aria-label="Filter by class"
+            value={classId}
+            onChange={e => {
+              const nextClass = e.target.value;
+              setClassId(nextClass);
+              if (batchId && !list(data, "batches").some(b => b.id === batchId && (!nextClass || b.class_id === nextClass))) {
+                setBatchId("");
+              }
+            }}
+          >
+            <option value="">All classes</option>
+            {classes.map(c => (
+              <option key={c.id} value={c.id}>{String(c.name)}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by batch"
+            value={batchId}
+            onChange={e => setBatchId(e.target.value)}
+          >
+            <option value="">All batches</option>
+            {batches.map(b => (
+              <option key={b.id} value={b.id}>{String(b.name)}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by staff"
+            value={staffId}
+            onChange={e => setStaffId(e.target.value)}
+          >
+            <option value="">All staff</option>
+            {staffList.map(s => (
+              <option key={s.id} value={s.id}>{String(s.name)}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by subject"
+            value={subjectId}
+            onChange={e => setSubjectId(e.target.value)}
+          >
+            <option value="">All subjects</option>
+            {subjects.map(sub => (
+              <option key={sub.id} value={sub.id}>{String(sub.name)}</option>
+            ))}
+          </select>
+
+          <div style={{ position: "relative", flex: "1 1 200px", maxWidth: 280 }}>
+            <Search size={14} style={{ position: "absolute", left: 10, top: 11, color: "#64748b" }} />
+            <input
+              type="text"
+              aria-label="Search chapter, topic, subtopic, or teacher"
+              placeholder="Search chapter, topic, subtopic…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              style={{ width: "100%", paddingLeft: 30 }}
+            />
+          </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              className="button button-ghost"
+              onClick={() => {
+                setClassId("");
+                setBatchId("");
+                setStaffId("");
+                setSubjectId("");
+                setSearch("");
+                setAllDates(false);
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Period Summary KPIs */}
+      <div className="stats-grid">
+        <div className="stat-card">
+          <span className="feature-icon purple"><CalendarDays size={20} /></span>
+          <span className="stat-label">Teaching logs ({allDates ? "All" : period})</span>
+          <strong>{tracker.kpis.sessionsLogged}</strong>
+          <span className="stat-note">{tracker.kpis.activeTeachers} active {tracker.kpis.activeTeachers === 1 ? "teacher" : "teachers"} logged</span>
+        </div>
+
+        <div className="stat-card">
+          <span className="feature-icon green"><CheckCircle2 size={20} /></span>
+          <span className="stat-label">Completed items logged</span>
+          <strong>{tracker.kpis.completedEntries}</strong>
+          <span className="stat-note">Topics &amp; subtopics completed in period</span>
+        </div>
+
+        <div className="stat-card">
+          <span className="feature-icon amber"><Clock size={20} /></span>
+          <span className="stat-label">In progress items</span>
+          <strong>{tracker.kpis.inProgressEntries}</strong>
+          <span className="stat-note">Taught, pending full completion</span>
+        </div>
+
+        <div className="stat-card">
+          <span className="feature-icon blue"><BookOpen size={20} /></span>
+          <span className="stat-label">Weighted syllabus progress</span>
+          <strong>{tracker.kpis.overallCompletion === null ? "—" : `${tracker.kpis.overallCompletion}%`}</strong>
+          <span className="stat-note">{tracker.summaries.length} scoped teaching {tracker.summaries.length === 1 ? "assignment" : "assignments"}</span>
+        </div>
+      </div>
+
+      {/* Daily Teaching Feed (every day teachers record what they taught) */}
+      <section className="panel padded-panel">
+        <div className="panel-head" style={{ marginBottom: 14 }}>
+          <div>
+            <h2>Daily teaching log</h2>
+            <p>
+              Topics and subtopics entered daily by teachers across attendance and class sessions
+              {!allDates ? ` · ${tracker.range.label}` : " · All recorded dates"}
+            </p>
+          </div>
+          {!allDates && tracker.entries.length === 0 && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setAllDates(true)}
+            >
+              Show all dates
+            </button>
+          )}
+        </div>
+
+        {tracker.dayGroups.length > 0 ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {tracker.dayGroups.map(group => (
+              <div key={group.date} style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "10px 14px",
+                    background: "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
+                  }}
+                >
+                  <strong style={{ fontSize: ".92rem", color: "#0f172a" }}>{group.label}</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#eef2ff", color: "#4338ca" }}>
+                      {group.entries.length} {group.entries.length === 1 ? "session" : "sessions"}
+                    </span>
+                    {group.completedCount > 0 && (
+                      <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                        {group.completedCount} completed
+                      </span>
+                    )}
+                    {group.inProgressCount > 0 && (
+                      <span style={{ fontSize: ".76rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                        {group.inProgressCount} in progress
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {group.entries.map((entry, idx) => (
+                    <div
+                      key={entry.id}
+                      style={{
+                        padding: "12px 14px",
+                        borderTop: idx > 0 ? "1px solid #f1f5f9" : "none",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                        background: "#ffffff",
+                      }}
+                    >
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                          <span className="person-cell">
+                            <Initials name={entry.staffName} />
+                            <strong>{entry.staffName}</strong>
+                          </span>
+                          <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".78rem" }}>
+                            {entry.subjectName}
+                          </span>
+                          <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f1f5f9", color: "#1e293b", fontWeight: 600, fontSize: ".78rem" }}>
+                            {entry.className} · {entry.batchName}
+                          </span>
+                          {entry.chapters.map(ch => (
+                            <span key={ch} style={{ padding: "2px 8px", borderRadius: 6, background: "#eff6ff", color: "#1d4ed8", fontWeight: 600, fontSize: ".76rem" }}>
+                              {ch}
+                            </span>
+                          ))}
+                          {entry.revision && (
+                            <span style={{ padding: "2px 7px", borderRadius: 999, background: "#f1f5f9", color: "#475569", fontWeight: 600, fontSize: ".72rem" }}>
+                              Revision
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: ".78rem", color: "#64748b", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <Clock size={13} /> {entry.durationMinutes} mins
+                        </span>
+                      </div>
+
+                      {(entry.completedTopics.length > 0 || entry.completedSubtopics.length > 0) && (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#15803d" }}>Completed:</span>
+                          {entry.completedTopics.map(tp => (
+                            <span key={`ct-${tp}`} style={{ fontSize: ".76rem", fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "#dcfce7", color: "#166534", border: "1px solid #bbf7d0" }}>
+                              Topic: {tp}
+                            </span>
+                          ))}
+                          {entry.completedSubtopics.map(st => (
+                            <span key={`cs-${st}`} style={{ fontSize: ".76rem", fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {(entry.inProgressTopics.length > 0 || entry.inProgressSubtopics.length > 0) && (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: ".76rem", fontWeight: 700, color: "#b45309" }}>Taught · In Progress (not finished in day):</span>
+                          {entry.inProgressTopics.map(tp => (
+                            <span key={`it-${tp}`} style={{ fontSize: ".76rem", fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" }}>
+                              Topic: {tp}
+                            </span>
+                          ))}
+                          {entry.inProgressSubtopics.map(st => (
+                            <span key={`is-${st}`} style={{ fontSize: ".76rem", fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "#fffbeb", color: "#b45309", border: "1px solid #fcd34d" }}>
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {entry.completedTopics.length === 0 &&
+                        entry.completedSubtopics.length === 0 &&
+                        entry.inProgressTopics.length === 0 &&
+                        entry.inProgressSubtopics.length === 0 && (
+                          <p style={{ margin: 0, fontSize: ".8rem", color: "#64748b" }}>
+                            {entry.notes ? entry.notes : "Attendance recorded without topic selection."}
+                          </p>
+                        )}
+
+                      {entry.notes &&
+                        (entry.completedTopics.length > 0 ||
+                          entry.completedSubtopics.length > 0 ||
+                          entry.inProgressTopics.length > 0 ||
+                          entry.inProgressSubtopics.length > 0) && (
+                          <small style={{ color: "#475569", fontSize: ".78rem" }}>
+                            <strong>Notes:</strong> {entry.notes}
+                          </small>
+                        )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No teaching entries for this period"
+            text="Try switching between Day wise, Week wise, Month wise, or All dates, or adjust your Class, Batch, Staff, and Subject filters."
+          />
+        )}
+      </section>
+
+      {/* Overall Syllabus Progress by Teacher, Subject, Class & Batch */}
+      <section className="panel padded-panel">
+        <div className="panel-head" style={{ marginBottom: 12 }}>
+          <div>
+            <h2>Syllabus coverage by teacher &amp; subject</h2>
+            <p>Cumulative chapter and topic completion across selected filters</p>
+          </div>
+          <span className="feature-icon purple"><UsersRound size={18} /></span>
+        </div>
+
+        {tracker.summaries.length > 0 ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Staff member</th>
+                  <th>Subject</th>
+                  <th>Class &amp; Batch</th>
+                  <th>Sessions ({allDates ? "All" : period})</th>
+                  <th>Chapters completed</th>
+                  <th>Topics covered</th>
+                  <th>Syllabus progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tracker.summaries.map(row => (
+                  <tr key={row.assignmentId}>
+                    <td>
+                      <span className="person-cell">
+                        <Initials name={row.staffName} />
+                        <strong>{row.staffName}</strong>
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ padding: "2px 8px", borderRadius: 6, background: "#f5f3ff", color: "#6d28d9", fontWeight: 700, fontSize: ".8rem" }}>
+                        {row.subjectName}
+                      </span>
+                    </td>
+                    <td>{row.className} · {row.batchName}</td>
+                    <td>{row.sessionsInPeriod}</td>
+                    <td>
+                      <strong>{row.completedChapters}</strong> / {row.totalChapters}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: 700, color: "#15803d" }}>
+                          {row.completedTopics} / {row.totalTopics}
+                        </span>
+                        {row.inProgressTopics > 0 && (
+                          <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                            {row.inProgressTopics} in progress
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td style={{ minWidth: 160 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div style={{ flex: 1 }}>
+                          <AnimatedProgressBar
+                            percentage={row.completionPercent ?? 0}
+                            label={`${row.staffName} ${row.subjectName} syllabus completion`}
+                          />
+                        </div>
+                        <strong style={{ fontSize: ".82rem", minWidth: 38, textAlign: "right" }}>
+                          {row.completionPercent === null ? "—" : `${row.completionPercent}%`}
+                        </strong>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No matching teaching allocations" text="Adjust the Class, Batch, Staff, or Subject filters above." />
+        )}
+      </section>
+    </div>
+  );
+}

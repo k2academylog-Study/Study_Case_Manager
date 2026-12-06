@@ -1,6 +1,6 @@
 import { modules, type ActorRole, type Role } from "./catalog";
 
-const adminSpecial = /^(dashboard|psychologists|guidance-reports|reporting|reports(?:\/(?:students|staff)\/[\da-f-]{36})?|analytics\/(students|staff|academic)|ai(?:\/(student-performance|assistant|communication|interventions))?|(?:students|staff)\/(?:add|[\da-f-]{36}(?:\/edit)?))$/i;
+const adminSpecial = /^(dashboard|syllabus-tracker|psychologists|guidance-reports|reporting|reports(?:\/(?:students|staff)\/[\da-f-]{36})?|analytics\/(students|staff|academic)|ai(?:\/(student-performance|assistant|communication|interventions))?|(?:students|staff)\/(?:add|[\da-f-]{36}(?:\/edit)?))$/i;
 const staffRoutes = new Set([
   "dashboard",
   "my-classes",

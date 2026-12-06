@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
+import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { downloadCsv, parseChapterImportRows, readSpreadsheet } from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
 import { Modal, type RunCommand } from "./records";
@@ -144,6 +145,19 @@ export function SubjectsSyllabus({
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const effectiveSubjectId = (activeSubjects.some(s => s.id === selectedSubjectId) ? selectedSubjectId : activeSubjects[0]?.id) ?? "";
   const currentSubject = activeSubjects.find(s => s.id === effectiveSubjectId) ?? allSubjects.find(s => s.id === effectiveSubjectId);
+
+  const batchSubjectProgress = useMemo(
+    () => resolveBatchSubjectPriorProgress(data, effectiveBatchId, effectiveSubjectId, null),
+    [data, effectiveBatchId, effectiveSubjectId]
+  );
+
+  const topicSubtopicsLookup = useMemo(() => {
+    const map: Record<string, Item[]> = {};
+    for (const tp of allTopics) {
+      map[tp.id] = allSubtopics.filter(st => st.topic_id === tp.id);
+    }
+    return map;
+  }, [allTopics, allSubtopics]);
 
   // Active curriculum record for the selected subject + class + year
   const currentCurriculum = classCurricula.find(c => c.subject_id === effectiveSubjectId);
@@ -714,6 +728,14 @@ export function SubjectsSyllabus({
                   currentChapters.map(chapter => {
                     const isOpen = expandedChapters[chapter.id] !== false; // open by default
                     const chapterTopics = allTopics.filter(t => t.chapter_id === chapter.id);
+                    const chProgress = deriveChapterStatus(
+                      chapterTopics,
+                      topicSubtopicsLookup,
+                      batchSubjectProgress.completedSubtopicIds,
+                      batchSubjectProgress.inProgressSubtopicIds,
+                      batchSubjectProgress.completedTopicIds,
+                      batchSubjectProgress.inProgressTopicIds
+                    );
 
                     return (
                       <div key={chapter.id} className={`chapter-card ${isOpen ? "open" : ""}`}>
@@ -728,6 +750,15 @@ export function SubjectsSyllabus({
                           </div>
 
                           <div className="chapter-actions-group" onClick={e => e.stopPropagation()}>
+                            {chProgress.status === "completed" ? (
+                              <span style={{ fontSize: ".74rem", fontWeight: 700, padding: "2px 9px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                                Completed
+                              </span>
+                            ) : chProgress.status === "in_progress" ? (
+                              <span style={{ fontSize: ".74rem", fontWeight: 700, padding: "2px 9px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                                In Progress ({chProgress.completedTopics}/{chProgress.totalTopics})
+                              </span>
+                            ) : null}
                             <span className="chapter-count-badge">
                               {chapterTopics.length} {chapterTopics.length === 1 ? "topic" : "topics"}
                             </span>
@@ -777,6 +808,14 @@ export function SubjectsSyllabus({
                               <div className="topic-list">
                                 {chapterTopics.map(topic => {
                                   const topicSubtopics = allSubtopics.filter(s => s.topic_id === topic.id);
+                                  const tpStatus = deriveTopicStatus(
+                                    String(topic.id),
+                                    topicSubtopics,
+                                    batchSubjectProgress.completedSubtopicIds,
+                                    batchSubjectProgress.inProgressSubtopicIds,
+                                    batchSubjectProgress.completedTopicIds,
+                                    batchSubjectProgress.inProgressTopicIds
+                                  );
 
                                   return (
                                     <div key={topic.id} className="topic-item-card">
@@ -786,6 +825,16 @@ export function SubjectsSyllabus({
                                           <div className="topic-name-wrap">
                                             <span className="topic-bullet-dot" />
                                             <strong className="topic-name">{String(topic.name)}</strong>
+                                            {tpStatus === "completed" && (
+                                              <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "1px 8px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                                                Completed
+                                              </span>
+                                            )}
+                                            {tpStatus === "in_progress" && (
+                                              <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "1px 8px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                                                In Progress
+                                              </span>
+                                            )}
                                           </div>
                                           {Boolean(topic.description) && (
                                             <p className="topic-description">{String(topic.description)}</p>
@@ -837,7 +886,10 @@ export function SubjectsSyllabus({
                                       {/* Nested Subtopics */}
                                       {topicSubtopics.length > 0 && (
                                         <div className="subtopic-nested-list">
-                                          {topicSubtopics.map(sub => (
+                                          {topicSubtopics.map(sub => {
+                                            const subDone = batchSubjectProgress.completedSubtopicIds.has(String(sub.id));
+                                            const subProg = batchSubjectProgress.inProgressSubtopicIds.has(String(sub.id));
+                                            return (
                                             <div key={sub.id} className="subtopic-row">
                                               <div className="subtopic-info">
                                                 <span className="subtopic-arrow">↳</span>
@@ -845,6 +897,16 @@ export function SubjectsSyllabus({
                                                 <small className="subtopic-time">
                                                   ({String(sub.estimated_minutes ?? 15)}m)
                                                 </small>
+                                                {subDone && (
+                                                  <span style={{ fontSize: ".68rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                                                    Completed
+                                                  </span>
+                                                )}
+                                                {!subDone && subProg && (
+                                                  <span style={{ fontSize: ".68rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                                                    In Progress
+                                                  </span>
+                                                )}
                                                 {Boolean(sub.description) && (
                                                   <small className="subtopic-desc">
                                                     · {String(sub.description)}
@@ -870,7 +932,8 @@ export function SubjectsSyllabus({
                                                 </div>
                                               )}
                                             </div>
-                                          ))}
+                                          );
+                                          })}
                                         </div>
                                       )}
                                     </div>

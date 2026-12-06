@@ -5,6 +5,7 @@ import { dateKey, relativeDate } from "./metrics";
 import { modules } from "./catalog";
 import { demoStaffMessageRecipients } from "./demo";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "./staff-subjects";
+import { deriveTopicStatus } from "./syllabus-attendance";
 
 export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
   const next=structuredClone(current);
@@ -286,21 +287,87 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(existing?.status==="completed"&&existing.request_id&&existing.request_id!==entry.request_id)throw new Error("This session has already been submitted.");
     const id=existing?.id??crypto.randomUUID();
     upsert("class_sessions",{...stamp(),...entry,id,duration_minutes:entry.duration_minutes||45});
+    const topicsList=command.topics||[];
+    const subtopicsList=command.subtopics||[];
+    const inProgressSubList=(command.in_progress_subtopics||[]).filter(id=>!subtopicsList.includes(id));
+    const affectedTopics=new Set<string>(topicsList);
+    const affectedSubtopics=new Set<string>([...subtopicsList,...inProgressSubList]);
+    for(const st of next["session_subtopics"]??[]){
+      if(st.session_id===id)affectedSubtopics.add(String(st.subtopic_id));
+    }
+    for(const st of next["session_topics"]??[]){
+      if(st.session_id===id)affectedTopics.add(String(st.topic_id));
+    }
     for(const key of ["attendance_records","student_observations","session_topics","session_subtopics"])next[key]=rows(key).filter(row=>row.session_id!==id);
     for(const row of command.roster){
       if(row.status)rows("attendance_records").push({id:crypto.randomUUID(),session_id:id,student_id:row.student_id,status:row.status,remarks:row.remarks,attentive:row.attentive??false,assignment_submitted:row.assignment_submitted??false});
       rows("student_observations").push({id:crypto.randomUUID(),session_id:id,...row,remarks:row.observation});
     }
-    const topicsList=command.topics||[];
-    const subtopicsList=command.subtopics||[];
-    for(const [key,ids] of [["topic",topicsList],["subtopic",subtopicsList]] as const){
-      for(const selected of ids){
-        rows("session_"+key+"s").push({id:crypto.randomUUID(),session_id:id,[key+"_id"]:selected,revision:entry.revision});
-        if(entry.status!=="completed"||entry.revision)continue;
-        const sub=key==="subtopic"?selected:null;
-        const topic=sub?rows("subtopics").find(row=>row.id===sub)?.topic_id:selected;
-        const progress=rows("topic_progress").find(row=>row.staff_assignment_id===entry.staff_assignment_id&&row.topic_id===topic&&(row.subtopic_id??null)===sub);
-        upsert("topic_progress",{id:progress?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:topic,subtopic_id:sub,completion:100,status:"completed",completed_on:entry.date});
+    for(const selected of subtopicsList){
+      const parentTopic=rows("subtopics").find(row=>row.id===selected)?.topic_id;
+      if(parentTopic){
+        affectedTopics.add(String(parentTopic));
+        rows("session_subtopics").push({id:crypto.randomUUID(),session_id:id,subtopic_id:selected,revision:entry.revision,status:"completed"});
+      }
+    }
+    for(const selected of inProgressSubList){
+      const parentTopic=rows("subtopics").find(row=>row.id===selected)?.topic_id;
+      if(parentTopic){
+        affectedTopics.add(String(parentTopic));
+        rows("session_subtopics").push({id:crypto.randomUUID(),session_id:id,subtopic_id:selected,revision:entry.revision,status:"in_progress"});
+      }
+    }
+    const touchedTopics=new Set<string>(affectedTopics);
+    for(const topicId of topicsList){
+      const hasChildren=rows("subtopics").some(row=>row.topic_id===topicId);
+      if(!hasChildren){
+        rows("session_topics").push({id:crypto.randomUUID(),session_id:id,topic_id:topicId,revision:entry.revision,status:"completed"});
+      }
+    }
+    if(entry.status==="completed"&&!entry.revision){
+      const completedSessionIds=new Set(rows("class_sessions").filter(s=>s.staff_assignment_id===entry.staff_assignment_id&&s.status==="completed"&&!s.revision).map(s=>String(s.id)));
+      for(const subId of affectedSubtopics){
+        const parentTopic=String(rows("subtopics").find(r=>r.id===subId)?.topic_id??"");
+        if(!parentTopic)continue;
+        affectedTopics.add(parentTopic);
+        const matches=rows("session_subtopics").filter(r=>completedSessionIds.has(String(r.session_id))&&!r.revision&&r.subtopic_id===subId);
+        const hasCompleted=matches.some(r=>r.status!=="in_progress");
+        const hasInProgress=matches.some(r=>r.status==="in_progress");
+        const existingProg=rows("topic_progress").find(r=>r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===parentTopic&&r.subtopic_id===subId);
+        if(hasCompleted){
+          upsert("topic_progress",{id:existingProg?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:parentTopic,subtopic_id:subId,completion:100,status:"completed",completed_on:existingProg?.completed_on??entry.date});
+        }else if(hasInProgress){
+          upsert("topic_progress",{id:existingProg?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:parentTopic,subtopic_id:subId,completion:50,status:"in_progress",completed_on:null});
+        }else{
+          next["topic_progress"]=rows("topic_progress").filter(r=>!(r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===parentTopic&&r.subtopic_id===subId));
+        }
+      }
+      for(const topicId of affectedTopics){
+        const children=rows("subtopics").filter(r=>r.topic_id===topicId);
+        const existingTopicProg=rows("topic_progress").find(r=>r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===topicId&&!r.subtopic_id);
+        if(children.length>0){
+          const subProgs=rows("topic_progress").filter(r=>r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===topicId&&Boolean(r.subtopic_id));
+          const doneIds=new Set(subProgs.filter(p=>p.status==="completed").map(p=>String(p.subtopic_id)));
+          const progIds=new Set(subProgs.filter(p=>p.status==="in_progress").map(p=>String(p.subtopic_id)));
+          const topicState=deriveTopicStatus(topicId,children,doneIds,progIds,new Set());
+          if(topicState==="completed"){
+            upsert("topic_progress",{id:existingTopicProg?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:topicId,subtopic_id:null,completion:100,status:"completed",completed_on:existingTopicProg?.completed_on??entry.date});
+            if(touchedTopics.has(topicId))rows("session_topics").push({id:crypto.randomUUID(),session_id:id,topic_id:topicId,revision:entry.revision,status:"completed"});
+          }else if(topicState==="in_progress"){
+            const pct=Math.min(99,Math.max(10,Math.round(((doneIds.size+progIds.size*0.5)/children.length)*100)));
+            upsert("topic_progress",{id:existingTopicProg?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:topicId,subtopic_id:null,completion:pct,status:"in_progress",completed_on:null});
+            if(touchedTopics.has(topicId))rows("session_topics").push({id:crypto.randomUUID(),session_id:id,topic_id:topicId,revision:entry.revision,status:"in_progress"});
+          }else{
+            next["topic_progress"]=rows("topic_progress").filter(r=>!(r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===topicId&&!r.subtopic_id));
+          }
+        }else{
+          const hasCompletedTopic=rows("session_topics").some(r=>completedSessionIds.has(String(r.session_id))&&!r.revision&&r.topic_id===topicId&&r.status!=="in_progress");
+          if(hasCompletedTopic){
+            upsert("topic_progress",{id:existingTopicProg?.id??crypto.randomUUID(),staff_assignment_id:entry.staff_assignment_id,topic_id:topicId,subtopic_id:null,completion:100,status:"completed",completed_on:existingTopicProg?.completed_on??entry.date});
+          }else{
+            next["topic_progress"]=rows("topic_progress").filter(r=>!(r.staff_assignment_id===entry.staff_assignment_id&&r.topic_id===topicId&&!r.subtopic_id));
+          }
+        }
       }
     }
   }

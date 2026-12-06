@@ -502,4 +502,171 @@ describe("workspace integrity",()=>{
     expect(savedWork?.staff_assignment_id).toBeTruthy();
     expect(afterWorkSave.staff_assignments.some(a=>a.id===savedWork?.staff_assignment_id&&a.batch_id===unassignedBatch.id&&a.staff_id===targetStaff.id)).toBe(true);
   });
+  it("tracks subtopic In Progress vs Completed, derives topic/chapter completion, and hides completed items next day unless edited",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const {deriveChapterStatus,deriveTopicStatus,resolveBatchSubjectPriorProgress}=await import("../../lib/syllabus-attendance");
+
+    const base=demoData("2026-11-30");
+    const physicsSub=base.subjects.find(s=>s.name==="Physics")!;
+    const class11=base.classes.find(c=>c.name==="Class 11")!;
+    const batch11=base.batches.find(b=>b.class_id===class11.id)!;
+    const teacher=base.staff[0]!;
+    const asgnId=crypto.randomUUID();
+    const setup:typeof base={
+      ...base,
+      staff_assignments:[
+        ...base.staff_assignments.filter(a=>!(a.batch_id===batch11.id&&a.subject_id===physicsSub.id)),
+        {id:asgnId,staff_id:teacher.id,batch_id:batch11.id,subject_id:physicsSub.id,active:true},
+      ],
+      class_sessions:base.class_sessions.filter(s=>s.staff_assignment_id!==asgnId),
+      topic_progress:base.topic_progress.filter(p=>p.staff_assignment_id!==asgnId),
+    };
+
+    const syllabus=setup.syllabi.find(s=>s.class_id===class11.id&&s.subject_id===physicsSub.id)!;
+    const chapter=setup.chapters.find(c=>c.syllabus_id===syllabus.id&&c.position===1)!;
+    const chTopics=setup.topics.filter(t=>t.chapter_id===chapter.id);
+    const firstTopic=chTopics[0]!;
+    const secondTopic=chTopics[1]!;
+    const topic1Subs=setup.subtopics.filter(st=>st.topic_id===firstTopic.id);
+    const topic2Subs=setup.subtopics.filter(st=>st.topic_id===secondTopic.id);
+    expect(topic1Subs.length).toBeGreaterThanOrEqual(2);
+    const studentRoster=setup.students.filter(s=>s.batch_id===batch11.id).map(s=>({student_id:s.id,status:"present" as const}));
+
+    // Day 1: Subtopic 1 completed, Subtopic 2 marked In Progress
+    const day1Req=crypto.randomUUID();
+    const afterDay1=applyDemo(setup,{
+      operation:"session",
+      session:{request_id:day1Req,staff_assignment_id:asgnId,batch_id:batch11.id,subject_id:physicsSub.id,date:"2026-12-01",duration_minutes:45,status:"completed"},
+      topics:[],
+      subtopics:[topic1Subs[0].id],
+      in_progress_subtopics:[topic1Subs[1].id],
+      roster:studentRoster,
+    },"Priya Sharma");
+
+    const day1Prog=afterDay1.topic_progress.find(p=>p.staff_assignment_id===asgnId&&p.topic_id===firstTopic.id&&!p.subtopic_id);
+    expect(day1Prog?.status).toBe("in_progress");
+
+    // Next day snapshot hides Subtopic 1 (completed) but keeps Subtopic 2 (in_progress) & Topic 1 visible
+    const beforeDay2=resolveBatchSubjectPriorProgress(afterDay1,batch11.id,physicsSub.id,null);
+    expect(beforeDay2.completedSubtopicIds.has(topic1Subs[0].id)).toBe(true);
+    expect(beforeDay2.inProgressSubtopicIds.has(topic1Subs[1].id)).toBe(true);
+    expect(beforeDay2.completedTopicIds.has(firstTopic.id)).toBe(false);
+
+    // Day 2: Complete Subtopic 2 -> Topic 1 automatically completes (100%)
+    const afterDay2=applyDemo(afterDay1,{
+      operation:"session",
+      session:{request_id:crypto.randomUUID(),staff_assignment_id:asgnId,batch_id:batch11.id,subject_id:physicsSub.id,date:"2026-12-02",duration_minutes:45,status:"completed"},
+      topics:[],
+      subtopics:[topic1Subs[1].id],
+      in_progress_subtopics:[],
+      roster:studentRoster,
+    },"Priya Sharma");
+
+    const day2Prog=afterDay2.topic_progress.find(p=>p.staff_assignment_id===asgnId&&p.topic_id===firstTopic.id&&!p.subtopic_id);
+    expect(day2Prog?.status).toBe("completed");
+    expect(day2Prog?.completion).toBe(100);
+
+    const beforeDay3=resolveBatchSubjectPriorProgress(afterDay2,batch11.id,physicsSub.id,null);
+    expect(beforeDay3.completedTopicIds.has(firstTopic.id)).toBe(true);
+    // Chapter is still in progress until Topic 2 is also completed
+    const chMap:Record<string,typeof setup.subtopics>={[firstTopic.id]:topic1Subs,[secondTopic.id]:topic2Subs};
+    expect(deriveChapterStatus(chTopics,chMap,beforeDay3.completedSubtopicIds,beforeDay3.inProgressSubtopicIds,beforeDay3.completedTopicIds).status).toBe("in_progress");
+
+    // Complete all remaining topics in Chapter 1 -> Chapter shows Completed
+    const afterAllChapter=applyDemo(afterDay2,{
+      operation:"session",
+      session:{request_id:crypto.randomUUID(),staff_assignment_id:asgnId,batch_id:batch11.id,subject_id:physicsSub.id,date:"2026-12-03",duration_minutes:45,status:"completed"},
+      topics:[],
+      subtopics:chTopics.slice(1).flatMap(t=>setup.subtopics.filter(st=>st.topic_id===t.id).map(st=>st.id)),
+      in_progress_subtopics:[],
+      roster:studentRoster,
+    },"Priya Sharma");
+    const afterChapterProg=resolveBatchSubjectPriorProgress(afterAllChapter,batch11.id,physicsSub.id,null);
+    expect(deriveChapterStatus(chTopics,chMap,afterChapterProg.completedSubtopicIds,afterChapterProg.inProgressSubtopicIds,afterChapterProg.completedTopicIds).status).toBe("completed");
+
+    // Editing Day 1 and switching Subtopic 1 back to In Progress reopens Subtopic 1 & Topic 1
+    const editedDay1=applyDemo(afterAllChapter,{
+      operation:"session",
+      session:{request_id:day1Req,staff_assignment_id:asgnId,batch_id:batch11.id,subject_id:physicsSub.id,date:"2026-12-01",duration_minutes:45,status:"completed"},
+      topics:[],
+      subtopics:[],
+      in_progress_subtopics:[topic1Subs[0].id,topic1Subs[1].id],
+      roster:studentRoster,
+    },"Priya Sharma");
+    const afterEditSnap=resolveBatchSubjectPriorProgress(editedDay1,batch11.id,physicsSub.id,null);
+    expect(afterEditSnap.completedSubtopicIds.has(topic1Subs[0].id)).toBe(false);
+    expect(afterEditSnap.inProgressSubtopicIds.has(topic1Subs[0].id)).toBe(true);
+    expect(deriveTopicStatus(firstTopic.id,topic1Subs,afterEditSnap.completedSubtopicIds,afterEditSnap.inProgressSubtopicIds,afterEditSnap.completedTopicIds)).toBe("in_progress");
+  });
+  it("builds day-wise, week-wise, and month-wise syllabus tracker views with class/batch/staff/subject filters",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const {buildSyllabusTrackerData,trackerDateRange}=await import("../../lib/syllabus-tracker");
+
+    expect(validRoute("admin","syllabus-tracker")).toBe(true);
+    expect(validRoute("staff","syllabus-tracker")).toBe(false);
+    expect(trackerDateRange("week","2026-12-09","UTC")).toMatchObject({from:"2026-12-07",to:"2026-12-13"});
+    expect(trackerDateRange("month","2026-12-09","UTC")).toMatchObject({from:"2026-12-01",to:"2026-12-31"});
+
+    const base=demoData("2026-12-08");
+    const physicsSub=base.subjects.find(s=>s.name==="Physics")!;
+    const class11=base.classes.find(c=>c.name==="Class 11")!;
+    const batch11=base.batches.find(b=>b.class_id===class11.id)!;
+    const teacher=base.staff[0]!;
+    const asgnId=crypto.randomUUID();
+    const setup:typeof base={
+      ...base,
+      staff_assignments:[
+        ...base.staff_assignments.filter(a=>!(a.batch_id===batch11.id&&a.subject_id===physicsSub.id)),
+        {id:asgnId,staff_id:teacher.id,batch_id:batch11.id,subject_id:physicsSub.id,active:true},
+      ],
+    };
+    const syllabus=setup.syllabi.find(s=>s.class_id===class11.id&&s.subject_id===physicsSub.id)!;
+    const chapter=setup.chapters.find(c=>c.syllabus_id===syllabus.id&&c.position===1)!;
+    const topic=setup.topics.find(t=>t.chapter_id===chapter.id)!;
+    const subs=setup.subtopics.filter(st=>st.topic_id===topic.id);
+    const roster=setup.students.filter(s=>s.batch_id===batch11.id).map(s=>({student_id:s.id,status:"present" as const}));
+
+    const updated=applyDemo(setup,{
+      operation:"session",
+      session:{request_id:crypto.randomUUID(),staff_assignment_id:asgnId,batch_id:batch11.id,subject_id:physicsSub.id,date:"2026-12-09",duration_minutes:45,status:"completed",notes:"Covered part 1"},
+      topics:[],
+      subtopics:[subs[0].id],
+      in_progress_subtopics:subs[1]?[subs[1].id]:[],
+      roster,
+    },String(teacher.name));
+
+    const dayView=buildSyllabusTrackerData(updated,{
+      period:"day",
+      anchorDate:"2026-12-09",
+      classId:class11.id,
+      batchId:batch11.id,
+      staffId:teacher.id,
+      subjectId:physicsSub.id,
+    });
+    expect(dayView.entries).toHaveLength(1);
+    expect(dayView.entries[0]?.completedSubtopics.length).toBeGreaterThanOrEqual(1);
+    if(subs[1])expect(dayView.entries[0]?.inProgressSubtopics.length).toBe(1);
+    expect(dayView.summaries[0]?.sessionsInPeriod).toBe(1);
+
+    const otherWeekView=buildSyllabusTrackerData(updated,{
+      period:"week",
+      anchorDate:"2026-12-20",
+      classId:class11.id,
+      batchId:batch11.id,
+      staffId:teacher.id,
+      subjectId:physicsSub.id,
+    });
+    expect(otherWeekView.entries).toHaveLength(0);
+
+    const monthView=buildSyllabusTrackerData(updated,{
+      period:"month",
+      anchorDate:"2026-12-20",
+      classId:class11.id,
+      batchId:batch11.id,
+      staffId:teacher.id,
+      subjectId:physicsSub.id,
+    });
+    expect(monthView.entries).toHaveLength(1);
+    expect(monthView.dayGroups).toHaveLength(1);
+  });
 });

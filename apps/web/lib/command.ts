@@ -45,6 +45,7 @@ const schema=z.discriminatedUnion("operation",[
     }),
     topics:z.array(id).max(500).optional(),
     subtopics:z.array(id).max(500).optional(),
+    in_progress_subtopics:z.array(id).max(500).optional(),
     roster:z.array(z.object({
       student_id:id,
       status:z.enum(statusAttendance).nullish(),
