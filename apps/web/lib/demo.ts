@@ -122,6 +122,89 @@ export function demoData(today = dateKey()): Data {
     estimated_minutes: 45,
     weight: 1,
   }));
+  const physicsSubject = subjects.find(s => s.name === "Physics");
+  if (physicsSubject) {
+    const physicsTemplates: Array<{ className: string; chapters: Array<{ name: string; position: number; topics: Array<{ name: string; minutes: number; subtopics: Array<{ name: string; minutes: number }> }> }> }> = [
+      {
+        className: "Class 11",
+        chapters: [
+          {
+            name: "Units and Measurements",
+            position: 1,
+            topics: [
+              { name: "SI Units and Dimensional Analysis", minutes: 50, subtopics: [{ name: "Fundamental and derived quantities", minutes: 20 }, { name: "Dimensional formulas and checking equations", minutes: 30 }] },
+              { name: "Errors and Significant Figures", minutes: 45, subtopics: [{ name: "Absolute, relative, and percentage errors", minutes: 25 }, { name: "Significant figures and rounding off", minutes: 20 }] },
+            ],
+          },
+          {
+            name: "Kinematics",
+            position: 2,
+            topics: [
+              { name: "Motion in a Straight Line", minutes: 60, subtopics: [{ name: "Velocity-time and position-time graphs", minutes: 30 }, { name: "Kinematic equations and free fall", minutes: 30 }] },
+              { name: "Vectors and Projectile Motion", minutes: 60, subtopics: [{ name: "Vector resolution and dot/cross products", minutes: 30 }, { name: "Trajectory, range, and time of flight", minutes: 30 }] },
+            ],
+          },
+          {
+            name: "Laws of Motion",
+            position: 3,
+            topics: [
+              { name: "Newton Laws and Free-Body Diagrams", minutes: 60, subtopics: [{ name: "Tension, normal reaction, and pulleys", minutes: 35 }, { name: "Conservation of linear momentum", minutes: 25 }] },
+            ],
+          },
+        ],
+      },
+      {
+        className: "Class 12",
+        chapters: [
+          {
+            name: "Electric Charges and Fields",
+            position: 1,
+            topics: [
+              { name: "Coulomb Law and Electric Field", minutes: 60, subtopics: [{ name: "Vector form of Coulomb law", minutes: 30 }, { name: "Electric dipole and field lines", minutes: 30 }] },
+              { name: "Electric Flux and Gauss Law", minutes: 60, subtopics: [{ name: "Gauss theorem statement", minutes: 25 }, { name: "Field of wire, sheet, and spherical shell", minutes: 35 }] },
+            ],
+          },
+          {
+            name: "Current Electricity",
+            position: 2,
+            topics: [
+              { name: "Ohm Law and Drift Velocity", minutes: 50, subtopics: [{ name: "Electron drift and mobility", minutes: 25 }, { name: "EMF, internal resistance, and cells", minutes: 25 }] },
+              { name: "Kirchhoff Rules and Wheatstone Bridge", minutes: 60, subtopics: [{ name: "Junction and loop circuit analysis", minutes: 35 }, { name: "Balanced bridge and meter bridge", minutes: 25 }] },
+            ],
+          },
+          {
+            name: "Ray Optics and Optical Instruments",
+            position: 3,
+            topics: [
+              { name: "Reflection, Refraction and TIR", minutes: 60, subtopics: [{ name: "Total internal reflection and optical fibers", minutes: 30 }, { name: "Prism deviation and dispersion", minutes: 30 }] },
+              { name: "Lenses and Optical Instruments", minutes: 55, subtopics: [{ name: "Lens maker formula and thin lenses", minutes: 30 }, { name: "Compound microscope and telescope", minutes: 25 }] },
+            ],
+          },
+        ],
+      },
+    ];
+    let seq = 0;
+    for (const tpl of physicsTemplates) {
+      const cls = classes.find(c => c.name === tpl.className);
+      if (!cls) continue;
+      let sy = syllabi.find(s => s.class_id === cls.id && s.subject_id === physicsSubject.id);
+      if (!sy) {
+        sy = { id: id(9100 + seq++), name: `Physics Curriculum - ${tpl.className}`, class_id: cls.id, academic_year_id: year.id, subject_id: physicsSubject.id };
+        syllabi.push(sy);
+      }
+      for (const ch of tpl.chapters) {
+        const chId = id(9200 + seq++);
+        chapters.push({ id: chId, name: ch.name, syllabus_id: sy.id, position: ch.position });
+        for (const tp of ch.topics) {
+          const tpId = id(9300 + seq++);
+          topics.push({ id: tpId, name: tp.name, chapter_id: chId, estimated_minutes: tp.minutes, weight: 2 });
+          for (const st of tp.subtopics) {
+            subtopics.push({ id: id(9500 + seq++), name: st.name, topic_id: tpId, estimated_minutes: st.minutes, weight: 1 });
+          }
+        }
+      }
+    }
+  }
   const topic_progress = staff_assignments.map((a, i) => ({ id: id(5100 + i), staff_assignment_id: a.id, topic_id: topics[i].id, completion: 50 + ((i * 13) % 51), target_on: relativeDate(today, i - 3), status: i === 0 ? "delayed" : "in_progress" }));
   const assignments = staff_assignments.map((a, i) => ({ id: id(6000 + i), title: ["Skills practice", "Chapter review", "Reading exercise"][i % 3], staff_assignment_id: a.id, assigned_on: relativeDate(today, -i), due_on: relativeDate(today, 5 - i), max_marks: 20 }));
   const assignment_submissions = assignments.flatMap((entry, i) =>

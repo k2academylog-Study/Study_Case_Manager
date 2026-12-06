@@ -77,6 +77,7 @@ const batches = [
       "202612050001_staff_subject_timetable_scope.sql",
       "202612060001_staff_subject_visibility.sql",
       "202612060002_independent_staff_class_assignments.sql",
+      "202612060003_sample_physics_curriculum.sql",
     ],
     includeRegistry: true,
   },
