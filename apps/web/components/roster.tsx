@@ -706,10 +706,12 @@ export function AttendanceEditor({
     });
   }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, topicSearch, priorProgress, sessionOwnTopicIds, sessionOwnSubtopicIds]);
 
-  // Update expanded chapters whenever visible chapters change: expand first visible chapter by default
   useEffect(() => {
-    setExpandedChapters(new Set(filteredChapters.slice(0, 1).map(c => c.id)));
-  }, [filteredChapters]);
+    const chaptersToExpand = topicSearch.trim() ? filteredChapters : filteredChapters.slice(0, 1);
+    setExpandedChapters(new Set(chaptersToExpand.map(chapter => chapter.id)));
+  }, [filteredChapters, topicSearch]);
+  const allChaptersExpanded = filteredChapters.length > 0 &&
+    filteredChapters.every(chapter => expandedChapters.has(chapter.id));
 
   const students = useMemo(() => {
     if (!selectedBatch) return [];
@@ -1194,7 +1196,7 @@ export function AttendanceEditor({
         )}
 
         {/* Allocated Subject Display / Selector */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="attendance-subject-field">
           <BookOpen size={16} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
           {handledSubjects.length > 1 ? (
@@ -1227,7 +1229,7 @@ export function AttendanceEditor({
               )}
             </select>
           ) : handledSubjects.length === 1 ? (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 38, padding: "0 14px", borderRadius: 8, border: "1.5px solid var(--cobalt)", background: "var(--cobalt-soft)", fontWeight: 700, fontSize: ".9rem", color: "var(--cobalt-dark)" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 38, padding: "4px 14px", borderRadius: 8, border: "1.5px solid var(--cobalt)", background: "var(--cobalt-soft)", fontWeight: 700, fontSize: ".9rem", color: "var(--cobalt-dark)", maxWidth: "100%", overflowWrap: "anywhere" }}>
               <span>{handledSubjects[0].name}</span>
               <span style={{ fontSize: ".75rem", padding: "2px 7px", background: "var(--cobalt-tint)", borderRadius: 4, color: "var(--cobalt-dark)", fontWeight: 600 }}>Allocated</span>
             </div>
@@ -1303,7 +1305,7 @@ export function AttendanceEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Clock size={15} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#334155" }}>Conducted Class:</span>
-          <div style={{ display: "flex", gap: 4 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {durationOptions.map(m => (
               <button
                 key={m}
@@ -1392,7 +1394,7 @@ export function AttendanceEditor({
       )}
 
       {/* Taught Topics & Syllabus Coverage Section with Tick Boxes */}
-      <div style={{
+      <div className="attendance-topic-picker" style={{
         background: "#ffffff",
         border: "1px solid #e2e8f0",
         borderRadius: 10,
@@ -1449,7 +1451,9 @@ export function AttendanceEditor({
             )}
 
             <button
+              className="attendance-topic-picker-toggle"
               type="button"
+              aria-expanded={showTopicSelector}
               onClick={() => setShowTopicSelector(!showTopicSelector)}
               style={{
                 display: "inline-flex",
@@ -1472,20 +1476,19 @@ export function AttendanceEditor({
 
         {/* Content Body */}
         {showTopicSelector && (
-          <div style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+          <div className="attendance-topic-picker-body">
             {/* Quick Filter Bar */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <div style={{ position: "relative", minWidth: 200, flex: 1, maxWidth: 360 }}>
+              <div className="attendance-topic-search">
                 <Search size={13} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
                 <input
                   type="text"
+                  aria-label="Filter chapters or topics"
                   placeholder="Filter chapters or topics..."
                   value={topicSearch}
                   onChange={e => setTopicSearch(e.target.value)}
                   style={{
                     width: "100%",
-                    height: 28,
-                    fontSize: ".8rem",
                     paddingLeft: 26,
                     paddingRight: 8,
                     borderRadius: 6,
@@ -1494,7 +1497,7 @@ export function AttendanceEditor({
                 />
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <div className="attendance-topic-actions">
                 <button
                   type="button"
                   onClick={() => {
@@ -1541,13 +1544,8 @@ export function AttendanceEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (expandedChapters.size === matchingChapters.length) {
-                      setExpandedChapters(new Set());
-                    } else {
-                      setExpandedChapters(new Set(matchingChapters.map(c => c.id)));
-                    }
-                  }}
+                  disabled={filteredChapters.length === 0}
+                  onClick={() => setExpandedChapters(new Set(allChaptersExpanded ? [] : filteredChapters.map(chapter => chapter.id)))}
                   style={{
                     padding: "3px 8px",
                     borderRadius: 4,
@@ -1558,27 +1556,13 @@ export function AttendanceEditor({
                     cursor: "pointer"
                   }}
                 >
-                  {expandedChapters.size === matchingChapters.length ? "Collapse All" : "Expand All"}
+                  {allChaptersExpanded ? "Collapse All" : "Expand All"}
                 </button>
               </div>
             </div>
 
-            {/* Checklist Tree with smooth, dedicated vertical scroll and overscroll containment */}
             {filteredChapters.length > 0 ? (
-              <div style={{
-                maxHeight: 380,
-                overflowY: "auto",
-                overscrollBehavior: "contain",
-                scrollbarWidth: "thin",
-                scrollbarColor: "#94a3b8 #f1f5f9",
-                border: "1.5px solid #cbd5e1",
-                borderRadius: 8,
-                background: "#f8fafc",
-                padding: "8px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8
-              }}>
+              <div className="attendance-topic-tree">
                 {filteredChapters.map(chapter => {
                   const allChapterTopics = chapterTopicsMap[chapter.id] ?? [];
                   const topics = visibleTopicsForChapter(chapter.id);
@@ -1598,29 +1582,23 @@ export function AttendanceEditor({
                     priorProgress.inProgressTopicIds
                   );
                   const someTopicsChecked = chapterProgress.status !== "not_started";
-                  const isExpanded = expandedChapters.has(chapter.id) || Boolean(topicSearch);
+                  const isExpanded = expandedChapters.has(chapter.id);
 
                   return (
                     <div
                       key={chapter.id}
-                      style={{
-                        background: "#fff",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 6,
-                        overflow: "hidden"
-                      }}
+                      className="attendance-topic-chapter"
                     >
                       {/* Chapter Row with Tick Box */}
-                      <div style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "8px 10px",
+                      <div className="attendance-chapter-row" style={{
                         background: chapterProgress.status === "completed" ? "#f0fdf4" : someTopicsChecked ? "var(--cobalt-soft)" : "#fff",
                         borderBottom: isExpanded && topics.length > 0 ? "1px solid #f1f5f9" : "none"
                       }}>
                         <button
+                          className="attendance-chapter-expand"
                           type="button"
+                          aria-label={`Topics in ${chapter.name}`}
+                          aria-expanded={isExpanded}
                           onClick={() => {
                             setExpandedChapters(prev => {
                               const next = new Set(prev);
@@ -1629,73 +1607,49 @@ export function AttendanceEditor({
                               return next;
                             });
                           }}
-                          style={{
-                            background: "transparent",
-                            border: 0,
-                            padding: 2,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            cursor: "pointer",
-                            color: "#64748b"
-                          }}
                         >
                           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>
 
-                        {/* Chapter Tick Box */}
                         <button
+                          className="attendance-topic-select"
                           type="button"
+                          role="checkbox"
+                          aria-checked={allTopicsChecked ? true : someTopicsChecked ? "mixed" : false}
                           onClick={() => toggleChapter(chapter.id)}
-                          title={allTopicsChecked ? "Uncheck chapter" : "Mark remaining topics completed"}
-                          style={{
+                          style={{ fontWeight: 700, fontSize: ".86rem", color: "var(--ink)" }}
+                        >
+                          <span aria-hidden="true" className="attendance-topic-check" style={{
                             width: 20,
                             height: 20,
-                            borderRadius: 4,
-                            border: allTopicsChecked ? "2px solid var(--cobalt)" : someTopicsChecked ? "2px solid var(--cobalt)" : "2px solid #cbd5e1",
-                            background: allTopicsChecked ? "var(--cobalt)" : someTopicsChecked ? "var(--cobalt-tint)" : "#fff",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            padding: 0,
-                            flexShrink: 0
-                          }}
-                        >
-                          {allTopicsChecked && <Check size={14} strokeWidth={3} style={{ color: "#fff" }} />}
-                          {someTopicsChecked && !allTopicsChecked && <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--cobalt)" }} />}
+                            borderColor: allTopicsChecked || someTopicsChecked ? "var(--cobalt)" : undefined,
+                            background: allTopicsChecked ? "var(--cobalt)" : someTopicsChecked ? "var(--cobalt-tint)" : undefined,
+                          }}>
+                            {allTopicsChecked && <Check size={14} strokeWidth={3} />}
+                            {someTopicsChecked && !allTopicsChecked && <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--cobalt)" }} />}
+                          </span>
+                          <span>{String(chapter.name)}</span>
                         </button>
 
-                        <span
-                          onClick={() => toggleChapter(chapter.id)}
-                          style={{
-                            fontWeight: 700,
-                            fontSize: ".86rem",
-                            color: "#0f172a",
-                            cursor: "pointer",
-                            flex: 1
-                          }}
-                        >
-                          {String(chapter.name)}
-                        </span>
-
-                        {chapterProgress.status === "completed" ? (
-                          <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
-                            Completed
+                        <div className="attendance-topic-meta">
+                          {chapterProgress.status === "completed" ? (
+                            <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                              Completed
+                            </span>
+                          ) : chapterProgress.status === "in_progress" ? (
+                            <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                              In Progress ({chapterProgress.completedTopics}/{chapterProgress.totalTopics})
+                            </span>
+                          ) : null}
+                          <span style={{ fontSize: ".74rem", color: "var(--muted)" }}>
+                            {topics.length} {topics.length === 1 ? "topic" : "topics"}
                           </span>
-                        ) : chapterProgress.status === "in_progress" ? (
-                          <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
-                            In Progress ({chapterProgress.completedTopics}/{chapterProgress.totalTopics})
-                          </span>
-                        ) : null}
-
-                        <span style={{ fontSize: ".74rem", color: "#64748b" }}>
-                          {topics.length} {topics.length === 1 ? "topic" : "topics"}
-                        </span>
+                        </div>
                       </div>
 
                       {/* Topics List */}
                       {isExpanded && topics.length > 0 && (
-                        <div style={{ display: "flex", flexDirection: "column", padding: "4px 0 4px 28px" }}>
+                        <div className="attendance-chapter-topics">
                           {topics.map(topic => {
                             const allTopicSubtopics = topicSubtopicsMap[topic.id] ?? [];
                             const subtopics = visibleSubtopicsForTopic(String(topic.id));
@@ -1712,71 +1666,58 @@ export function AttendanceEditor({
                             return (
                               <div key={topic.id} style={{ display: "flex", flexDirection: "column" }}>
                                 {/* Topic Row with Tick Box */}
-                                <div style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 8,
-                                  padding: "5px 10px 5px 4px",
+                                <div className="attendance-topic-row" style={{
                                   background: topicStatus === "completed" ? "#f0fdf4" : topicStatus === "in_progress" ? "#fffbeb" : "transparent",
                                   borderRadius: 4
                                 }}>
-                                  {/* Topic Tick Box */}
                                   <button
+                                    className="attendance-topic-select"
                                     type="button"
-                                    onClick={() => toggleTopic(chapter.id, topic.id)}
-                                    title={isTopicChecked ? "Uncheck topic" : "Mark all subtopics completed"}
-                                    style={{
-                                      width: 18,
-                                      height: 18,
-                                      borderRadius: 4,
-                                      border: isTopicChecked ? "2px solid #16a34a" : topicStatus === "in_progress" ? "2px solid #d97706" : "2px solid #cbd5e1",
-                                      background: isTopicChecked ? "#16a34a" : topicStatus === "in_progress" ? "#fef3c7" : "#fff",
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                      cursor: "pointer",
-                                      padding: 0,
-                                      flexShrink: 0
-                                    }}
-                                  >
-                                    {isTopicChecked && <Check size={12} strokeWidth={3} style={{ color: "#fff" }} />}
-                                    {!isTopicChecked && topicStatus === "in_progress" && <span style={{ width: 8, height: 8, borderRadius: 2, background: "#d97706" }} />}
-                                  </button>
-
-                                  <span
+                                    role="checkbox"
+                                    aria-checked={isTopicChecked ? true : topicStatus === "in_progress" ? "mixed" : false}
                                     onClick={() => toggleTopic(chapter.id, topic.id)}
                                     style={{
                                       fontSize: ".84rem",
                                       fontWeight: isTopicChecked || topicStatus === "in_progress" ? 600 : 500,
                                       color: topicStatus === "completed" ? "#15803d" : topicStatus === "in_progress" ? "#b45309" : "#334155",
-                                      cursor: "pointer",
-                                      flex: 1
                                     }}
                                   >
-                                    {String(topic.name)}
-                                  </span>
+                                    <span aria-hidden="true" className="attendance-topic-check" style={{
+                                      width: 18,
+                                      height: 18,
+                                      borderColor: isTopicChecked ? "#16a34a" : topicStatus === "in_progress" ? "#d97706" : undefined,
+                                      background: isTopicChecked ? "#16a34a" : topicStatus === "in_progress" ? "#fef3c7" : undefined,
+                                    }}>
+                                      {isTopicChecked && <Check size={12} strokeWidth={3} />}
+                                      {!isTopicChecked && topicStatus === "in_progress" && <span style={{ width: 8, height: 8, borderRadius: 2, background: "#d97706" }} />}
+                                    </span>
+                                    <span>{String(topic.name)}</span>
+                                  </button>
 
-                                  {topicStatus === "completed" && (
-                                    <span style={{ fontSize: ".7rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
-                                      Completed
-                                    </span>
-                                  )}
-                                  {topicStatus === "in_progress" && (
-                                    <span style={{ fontSize: ".7rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
-                                      In Progress
-                                    </span>
-                                  )}
-
-                                  {Boolean(topic.estimated_minutes) && (
-                                    <span style={{ fontSize: ".72rem", color: "#94a3b8" }}>
-                                      {String(topic.estimated_minutes)}m
-                                    </span>
+                                  {(topicStatus !== "not_started" || Boolean(topic.estimated_minutes)) && (
+                                    <div className="attendance-topic-meta">
+                                      {topicStatus === "completed" && (
+                                        <span style={{ fontSize: ".7rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
+                                          Completed
+                                        </span>
+                                      )}
+                                      {topicStatus === "in_progress" && (
+                                        <span style={{ fontSize: ".7rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
+                                          In Progress
+                                        </span>
+                                      )}
+                                      {Boolean(topic.estimated_minutes) && (
+                                        <span style={{ fontSize: ".72rem", color: "var(--muted)" }}>
+                                          {String(topic.estimated_minutes)}m
+                                        </span>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
 
                                 {/* Subtopics List */}
                                 {subtopics.length > 0 && (
-                                  <div style={{ display: "flex", flexDirection: "column", paddingLeft: 26, gap: 3, marginBottom: 4 }}>
+                                  <div className="attendance-subtopic-list">
                                     {subtopics.map(subtopic => {
                                       const subId = String(subtopic.id);
                                       const isSubChecked = selectedSubtopicIds.has(subId);
@@ -1786,59 +1727,48 @@ export function AttendanceEditor({
                                       return (
                                         <div
                                           key={subtopic.id}
+                                          className="attendance-subtopic-row"
                                           style={{
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: 6,
-                                            padding: "3px 6px",
                                             background: isSubChecked ? "#eff6ff" : isSubInProgress ? "#fffbeb" : "transparent",
                                             borderRadius: 4
                                           }}
                                         >
-                                          {/* Subtopic Completed Tick Box */}
                                           <button
+                                            className="attendance-topic-select"
                                             type="button"
-                                            onClick={() => toggleSubtopic(chapter.id, topic.id, subId)}
-                                            title={isSubChecked ? "Uncheck completed subtopic" : "Mark subtopic completed"}
-                                            style={{
-                                              width: 16,
-                                              height: 16,
-                                              borderRadius: 3,
-                                              border: isSubChecked ? "2px solid #0284c7" : "1.5px solid #cbd5e1",
-                                              background: isSubChecked ? "#0284c7" : "#fff",
-                                              display: "inline-flex",
-                                              alignItems: "center",
-                                              justifyContent: "center",
-                                              cursor: "pointer",
-                                              padding: 0,
-                                              flexShrink: 0
-                                            }}
-                                          >
-                                            {isSubChecked && <Check size={11} strokeWidth={3} style={{ color: "#fff" }} />}
-                                          </button>
-
-                                          <span
+                                            role="checkbox"
+                                            aria-checked={isSubChecked}
                                             onClick={() => toggleSubtopic(chapter.id, topic.id, subId)}
                                             style={{
                                               fontSize: ".8rem",
                                               fontWeight: isSubChecked || isSubInProgress ? 600 : 400,
                                               color: isSubChecked ? "#0369a1" : isSubInProgress ? "#b45309" : "#475569",
-                                              cursor: "pointer",
-                                              flex: 1
                                             }}
                                           >
-                                            {String(subtopic.name)}
-                                            {wasStartedEarlier && !isSubChecked && !isSubInProgress && (
-                                              <small style={{ marginLeft: 6, color: "#d97706", fontWeight: 600 }}>
-                                                (In progress earlier)
-                                              </small>
-                                            )}
-                                          </span>
+                                            <span aria-hidden="true" className="attendance-topic-check" style={{
+                                              width: 16,
+                                              height: 16,
+                                              borderColor: isSubChecked ? "#0284c7" : undefined,
+                                              background: isSubChecked ? "#0284c7" : undefined,
+                                            }}>
+                                              {isSubChecked && <Check size={11} strokeWidth={3} />}
+                                            </span>
+                                            <span>
+                                              {String(subtopic.name)}
+                                              {wasStartedEarlier && !isSubChecked && !isSubInProgress && (
+                                                <small style={{ marginLeft: 6, color: "#b45309", fontWeight: 600 }}>
+                                                  (In progress earlier)
+                                                </small>
+                                              )}
+                                            </span>
+                                          </button>
 
                                           <button
+                                            className="attendance-subtopic-progress"
                                             type="button"
                                             onClick={() => toggleSubtopicInProgress(chapter.id, topic.id, subId)}
                                             aria-pressed={isSubInProgress}
+                                            aria-label={`In Progress: ${subtopic.name}`}
                                             title="Mark subtopic In Progress (taught today, not finished within the day)"
                                             style={{
                                               padding: "2px 8px",
@@ -1921,7 +1851,7 @@ export function AttendanceEditor({
             {/* =========================================================================
                 SEPARATE SECTION: CLASS ASSIGNMENT & SUBMISSION TRACKING
                ========================================================================= */}
-            <div style={{
+            <div className="attendance-assignment-card" style={{
               display: "flex",
               flexDirection: "column",
               gap: 12,
@@ -1992,10 +1922,8 @@ export function AttendanceEditor({
 
               {/* Controls row */}
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 220px", flexWrap: "wrap" }}>
-                  <label style={{ fontSize: ".84rem", fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
-                    Assignment Given:
-                  </label>
+                <label className="attendance-assignment-field">
+                  <span>Assignment given</span>
                   <select
                     value={selectedAssignmentId}
                     onChange={e => {
@@ -2008,22 +1936,14 @@ export function AttendanceEditor({
                     }}
                     disabled={!selectedBatch}
                     style={{
-                      flex: 1,
-                      height: 38,
-                      padding: "0 12px",
-                      borderRadius: 8,
                       border: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "2px solid #d97706" : "2px solid var(--cobalt)") : "1px solid #cbd5e1",
-                      background: "#fff",
-                      fontSize: ".86rem",
-                      fontWeight: 600,
                       color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "var(--cobalt-dark)") : "#0f172a",
-                      cursor: selectedBatch ? "pointer" : "not-allowed"
                     }}
                   >
                     <option value="">
                       {batchAssignments.length === 0
-                        ? "-- No Assignments Found for this Batch --"
-                        : "-- No Assignment Selected (Submissions Locked) --"}
+                        ? "No assignments for this batch"
+                        : "No assignment selected"}
                     </option>
                     {activeAssignments.map(a => {
                       const subName = getAssignmentSubjectName(a);
@@ -2048,11 +1968,11 @@ export function AttendanceEditor({
                       </optgroup>
                     )}
                   </select>
-                </div>
+                </label>
 
                 {/* Quick actions if assignment is selected */}
                 {selectedAssignment && (
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     <button
                       type="button"
                       onClick={markAllAssignmentsSubmitted}
@@ -2137,7 +2057,7 @@ export function AttendanceEditor({
                     </span>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                     {isCurrentAssignmentPastDue ? (
                       <span style={{
                         display: "inline-flex",
@@ -2195,14 +2115,14 @@ export function AttendanceEditor({
                 {unmarkedCount > 0 && <span style={{ color: "#e11d48", fontWeight: 600 }}>Unmarked: <strong>{unmarkedCount}</strong></span>}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ position: "relative" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <div style={{ position: "relative", width: 170, maxWidth: "100%" }}>
                   <Search size={14} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
                   <input
                     placeholder="Search student or roll…"
                     value={query}
                     onChange={e => setQuery(e.target.value)}
-                    style={{ paddingLeft: 26, fontSize: ".8rem", height: 30, borderRadius: 6, border: "1px solid #cbd5e1", width: 170 }}
+                    style={{ paddingLeft: 26, fontSize: ".8rem", height: 30, borderRadius: 6, border: "1px solid #cbd5e1", width: "100%" }}
                   />
                 </div>
                 <button
@@ -2511,16 +2431,16 @@ export function AttendanceEditor({
             </div>
 
             {/* Additional remarks / Homework notes */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
-              <span style={{ fontSize: ".84rem", color: "#64748b", fontWeight: 600, whiteSpace: "nowrap" }}>Additional Remarks / Homework (optional):</span>
+            <label className="attendance-notes-field">
+              <span>Additional remarks or homework (optional)</span>
               <input
                 type="text"
                 placeholder="e.g. Completed exercise 1.2, assigned Q3-Q6 as homework (optional)"
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
-                style={{ height: 34, fontSize: ".85rem", borderRadius: 6, border: "1px solid #cbd5e1", padding: "0 10px", flex: 1 }}
+                style={{ height: 34, fontSize: ".85rem", borderRadius: 6, border: "1px solid #cbd5e1", padding: "0 10px", width: "100%" }}
               />
-            </div>
+            </label>
           </div>
         ) : (
           <div style={{ padding: "30px 20px", textAlign: "center", background: "#fafafa", border: "1px dashed #cbd5e1", borderRadius: 8, color: "#64748b" }}>

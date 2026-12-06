@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { list } from "../../lib/catalog";
+import { demoData } from "../../lib/demo";
+import { dateKey, relativeDate } from "../../lib/metrics";
 
 const MOBILE_VIEWPORTS = [320, 375, 430, 768, 1280] as const;
 
@@ -105,6 +108,92 @@ test.describe("Mobile navigation drawer & scroll locking", () => {
     await drawer.getByRole("link", { name: "Dashboard" }).click();
     await expect(page).toHaveURL(/\/demo\/admin\/dashboard$/);
     await expect(drawer).not.toBeVisible();
+  });
+});
+
+test.describe("Mobile attendance editor", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 700 } });
+
+  test("expanded chapters stay readable and selectable by touch", async ({ page }) => {
+    const data = demoData();
+    const teacher = list(data, "staff")[0];
+    const physics = list(data, "subjects").find(subject => subject.name === "Physics")!;
+    const classEleven = list(data, "classes").find(row => row.name === "Class 11")!;
+    const batch = list(data, "batches").find(row => row.class_id === classEleven.id)!;
+    const assignment = list(data, "staff_assignments").find(row => row.staff_id === teacher.id)!;
+    await page.addInitScript(demo => {
+      localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
+    }, {
+      ...data,
+      class_sessions: [],
+      staff_assignments: [{ ...assignment, batch_id: batch.id, subject_id: physics.id }],
+    });
+
+    await page.goto("/demo/staff/attendance?create=1");
+    const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    const units = dialog.getByRole("checkbox", { name: "Units and Measurements" });
+    await expect(units).toBeVisible();
+    await dialog.getByRole("button", { name: "Expand All" }).tap();
+
+    const topic = dialog.getByRole("checkbox", { name: "Errors and Significant Figures" });
+    const subtopic = dialog.getByRole("checkbox", { name: "Absolute, relative, and percentage errors" });
+    await subtopic.tap();
+    await expect(subtopic).toBeChecked();
+    await topic.tap();
+    await expect(topic).toBeChecked();
+
+    const laterChapter = dialog.getByRole("checkbox", { name: "Laws of Motion" });
+    await laterChapter.tap();
+    await expect(laterChapter).toBeChecked();
+
+    await dialog.getByRole("button", { name: "Collapse All" }).tap();
+    await expect(units).toBeVisible();
+    await expect(topic).toHaveCount(0);
+
+    await dialog.getByRole("textbox", { name: "Filter chapters or topics" }).fill("projectile");
+    await expect(dialog.getByRole("checkbox", { name: "Vectors and Projectile Motion" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Collapse All" }).tap();
+    await expect(dialog.getByRole("checkbox", { name: "Vectors and Projectile Motion" })).toHaveCount(0);
+  });
+
+  test("assignment dropdown fits the form with empty and long selections", async ({ page }) => {
+    const data = demoData();
+    const title = "Review " + "UninterruptedAssignmentReference".repeat(5);
+    const dueOn = relativeDate(dateKey(), 7);
+    await page.addInitScript(demo => {
+      localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
+    }, {
+      ...data,
+      assignments: list(data, "assignments").map(assignment => ({ ...assignment, title, due_on: dueOn })),
+      assignment_submissions: [],
+    });
+
+    await page.goto("/demo/staff/attendance?create=1");
+    const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    const assignment = dialog.getByRole("combobox", { name: "Assignment given" });
+    const panel = dialog.locator(".attendance-assignment-card");
+    const firstStudent = dialog.locator(".attendance-roster-row").first();
+    const expectNoOverflow = async () => {
+      const bounds = await assignment.evaluate(element => {
+        const select = element.getBoundingClientRect();
+        const panel = element.closest(".attendance-assignment-card")!.getBoundingClientRect();
+        const modalBody = element.closest(".modal-body")!;
+        return {
+          selectFits: select.left >= panel.left && select.right <= panel.right,
+          modalOverflow: modalBody.scrollWidth - modalBody.clientWidth,
+        };
+      });
+      expect(bounds).toEqual({ selectFits: true, modalOverflow: 0 });
+    };
+
+    await expect(assignment.locator("option:checked")).toHaveText("No assignment selected");
+    await expect(firstStudent.getByRole("button", { name: "Locked" })).toBeDisabled();
+    await expectNoOverflow();
+
+    await assignment.selectOption({ index: 1 });
+    await expect(panel.getByText(title, { exact: true })).toBeVisible();
+    await expect(firstStudent.getByTitle("Click to mark Submitted")).toBeEnabled();
+    await expectNoOverflow();
   });
 });
 

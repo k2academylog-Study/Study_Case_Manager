@@ -471,6 +471,96 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 .attendance-roster-head,.attendance-roster-row { display:grid; grid-template-columns:minmax(200px,2fr) 95px 95px 95px 95px 130px; align-items:center; padding:10px 14px; }
 .attendance-student-cell { display:flex; align-items:center; gap:10px; min-width:0; }
 .attendance-control-cell { display:flex; justify-content:center; align-items:center; }
+.attendance-subject-field { display:flex; flex-wrap:wrap; align-items:center; min-width:0; gap:6px; }
+.attendance-subject-field select { max-width:100%; }
+.attendance-topic-picker { min-width:0; }
+.attendance-topic-picker-body { display:flex; flex-direction:column; gap:10px; padding:12px 14px; }
+.attendance-topic-search { position:relative; flex:1 1 200px; min-width:0; max-width:360px; }
+.attendance-topic-search input { height:28px; font-size:.8rem; }
+.attendance-topic-actions,.attendance-topic-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.attendance-topic-tree {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  max-height:380px;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  scrollbar-width:thin;
+  border:1px solid #cbd5e1;
+  border-radius:8px;
+  background:#f8fafc;
+  padding:8px;
+}
+.attendance-topic-chapter { flex:none; border:1px solid var(--line); border-radius:6px; background:var(--white); overflow:hidden; }
+.attendance-chapter-row,.attendance-topic-row,.attendance-subtopic-row { display:flex; align-items:center; gap:8px; }
+.attendance-chapter-row { padding:6px 10px; }
+.attendance-chapter-expand {
+  display:grid;
+  place-items:center;
+  width:28px;
+  min-height:32px;
+  flex:none;
+  border-radius:6px;
+  color:var(--muted);
+}
+.attendance-topic-select {
+  display:flex;
+  flex:1;
+  min-width:0;
+  min-height:28px;
+  align-items:center;
+  gap:8px;
+  padding:4px 0;
+  border-radius:4px;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+.attendance-topic-select:focus-visible,.attendance-chapter-expand:focus-visible { outline-offset:-2px; }
+.attendance-topic-check {
+  display:grid;
+  place-items:center;
+  flex:none;
+  border:2px solid #cbd5e1;
+  border-radius:4px;
+  background:var(--white);
+  color:var(--white);
+}
+.attendance-topic-meta { flex:none; }
+.attendance-chapter-topics,.attendance-subtopic-list { display:grid; gap:3px; }
+.attendance-chapter-topics { padding:4px 6px 4px 28px; }
+.attendance-topic-row { padding:2px 4px; }
+.attendance-subtopic-list { padding-left:26px; margin-bottom:4px; }
+.attendance-subtopic-row { padding:2px 6px; }
+.attendance-assignment-card { min-width:0; overflow-wrap:anywhere; }
+.attendance-assignment-field {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  flex:1 1 260px;
+  min-width:0;
+  gap:8px;
+  color:#334155;
+  font-size:.84rem;
+  font-weight:700;
+}
+.attendance-assignment-field select {
+  width:100%;
+  height:38px;
+  padding:0 33px 0 12px;
+  border-radius:8px;
+  font-size:.86rem;
+  font-weight:600;
+  text-overflow:ellipsis;
+}
+.attendance-notes-field {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  margin-top:4px;
+  color:var(--muted);
+  font-size:.84rem;
+}
 .assignment-meta-grid { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; }
 .chat-main { min-width:0; }
 .details-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
@@ -645,6 +735,24 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   .attendance-control-cell{flex-direction:column;gap:4px;min-width:0}
   .attendance-assignment-cell{grid-column:1 / -1;flex-direction:row;justify-content:space-between;padding-top:6px;border-top:1px dashed #eef0f6}
   .attendance-mobile-label{display:block;font-size:.68rem;font-weight:700;color:#64748b}
+  .attendance-topic-picker-body{padding:10px}
+  .attendance-topic-search{flex-basis:100%;max-width:none}
+  .attendance-topic-search input{height:44px;font-size:1rem}
+  .attendance-topic-actions button,.attendance-topic-picker-toggle{min-height:44px}
+  .attendance-topic-tree{max-height:none;overflow:visible;padding:5px}
+  .attendance-chapter-row{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 4px;padding:2px 6px 6px}
+  .attendance-chapter-expand{width:44px;min-height:44px}
+  .attendance-topic-select{min-height:44px}
+  .attendance-chapter-row .attendance-topic-meta{grid-column:2;padding-left:28px}
+  .attendance-chapter-topics{padding:4px 6px 6px 12px}
+  .attendance-topic-row,.attendance-subtopic-row{display:grid;gap:0}
+  .attendance-topic-row .attendance-topic-meta{padding-left:26px}
+  .attendance-subtopic-list{padding-left:12px}
+  .attendance-subtopic-row{border-top:1px solid var(--line)}
+  .attendance-subtopic-progress{justify-self:start;margin-left:24px;min-height:40px}
+  .attendance-assignment-field,.attendance-notes-field{grid-template-columns:minmax(0,1fr);gap:6px}
+  .attendance-assignment-field{flex-basis:100%}
+  .attendance-assignment-field select{height:44px}
   .assignment-meta-grid{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -933,9 +1041,67 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 }
 
 @media (max-width: 660px) {
+  .portal-navbar {
+    justify-content: flex-start;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow);
+  }
+
+  .portal-nav-brand {
+    gap: 10px;
+  }
+
+  .portal-logo-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .portal-logo-box svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .portal-brand-text strong {
+    font-size: 1rem;
+  }
+
+  .portal-brand-text small {
+    margin-top: 2px;
+    color: var(--muted);
+  }
+
+  .portal-nav-badge,
+  .portal-center-icon {
+    display: none;
+  }
+
+  .portal-main {
+    padding-block: 16px;
+  }
+
+  .portal-box {
+    padding: 24px 16px 16px;
+    border-radius: 22px;
+  }
+
+  .portal-welcome-header {
+    margin-bottom: 20px;
+  }
+
+  .portal-main-subheading {
+    max-width: 32ch;
+    margin-inline: auto;
+    font-size: 0.875rem;
+    text-wrap: balance;
+  }
+
   .portal-cards-grid {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 16px;
   }
 }
 
