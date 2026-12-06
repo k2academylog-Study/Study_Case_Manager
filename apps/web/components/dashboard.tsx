@@ -277,7 +277,7 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
             </section>}
               <section className="panel dashboard-panel"><div className="panel-head"><div><h2>{role === "admin" ? "Recent academic activity" : "Syllabus deadlines"}</h2><p>{role === "admin" ? "Submitted teaching records and notices" : "Upcoming targets in your syllabus"}</p></div></div>
                 <div className="event-rows">{role === "admin" ? scoped.sessions.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 4).map(row => <div key={row.id}><span className="small-icon cobalt"><ClipboardCheck size={17} /></span><div><strong>{rowName(data, "staff_assignments", row.staff_assignment_id)}</strong><small>Completed session ? {String(row.date)}</small></div></div>) : scoped.progress.filter(row => row.target_on && String(row.target_on) >= today && Number(row.completion) < 100).sort((a, b) => String(a.target_on).localeCompare(String(b.target_on))).slice(0, 4).map(row => <div key={row.id}><span className="small-icon crimson"><BookOpen size={17} /></span><div><strong>{rowName(data, "topics", row.topic_id)}</strong><small>Target {String(row.target_on)}</small></div></div>)}</div>
-                {list(data, "notifications").slice(0, 1).map(row => <Link key={row.id} className="text-link" href={base + "/notifications"}>{String(row.title)}</Link>)}
+                {role === "admin" && list(data, "notifications").slice(0, 1).map(row => <Link key={row.id} className="text-link" href={base + "/notifications"}>{String(row.title)}</Link>)}
               </section></div>
           </>
         )}
