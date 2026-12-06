@@ -669,4 +669,44 @@ describe("workspace integrity",()=>{
     expect(monthView.entries).toHaveLength(1);
     expect(monthView.dayGroups).toHaveLength(1);
   });
+  it("saves standalone staff student observation notes and reflects them in student performance reports",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const {staffDemo}=await import("../../lib/demo");
+    const {makeReport}=await import("../../lib/report");
+
+    const base=demoData("2026-12-06");
+    const teacher=base.staff[0]!;
+    const teacherAsgn=base.staff_assignments.find(a=>a.staff_id===teacher.id)!;
+    const student=base.students.find(s=>s.batch_id===teacherAsgn.batch_id)!;
+    const obsId=crypto.randomUUID();
+    const noteText="Strong problem solver; practice ray diagrams daily.";
+
+    const saved=applyDemo(base,{
+      operation:"save",
+      module:"student-observations",
+      id:obsId,
+      create:true,
+      values:{
+        student_id:student.id,
+        staff_id:teacher.id,
+        subject_id:teacherAsgn.subject_id,
+        observed_on:"2026-12-06",
+        attentiveness:"highly_attentive",
+        participation:"active",
+        understanding:"demonstrated_understanding",
+        completed_classwork:true,
+        needs_support:false,
+        follow_up:true,
+        remarks:noteText,
+      },
+    },String(teacher.name));
+
+    const staffScoped=staffDemo(saved);
+    expect(staffScoped.student_observations.some(o=>o.id===obsId&&o.remarks===noteText)).toBe(true);
+
+    const report=makeReport(staffScoped,{type:"student",personId:student.id,from:"2026-12-01",to:"2026-12-31"});
+    const obsSection=report.sections.find(s=>s.title==="Teacher observations");
+    expect(obsSection?.rows.some(r=>r.some(cell=>cell.includes(noteText)))).toBe(true);
+    expect(obsSection?.rows.some(r=>r.some(cell=>cell.includes("Follow-up")))).toBe(true);
+  });
 });

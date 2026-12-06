@@ -79,6 +79,7 @@ const batches = [
       "202612060002_independent_staff_class_assignments.sql",
       "202612060003_sample_physics_curriculum.sql",
       "202612060004_subtopic_in_progress_tracking.sql",
+      "202612060005_standalone_student_observations.sql",
     ],
     includeRegistry: true,
   },

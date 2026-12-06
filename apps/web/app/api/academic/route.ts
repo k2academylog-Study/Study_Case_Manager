@@ -375,6 +375,11 @@ export async function POST(request: Request) {
         }
       }
       const values = validateValues(cmd.module, cmd.values);
+      if (cmd.module === "student-observations") {
+        const userStaffId = (user as { staff_id?: string | null }).staff_id ?? null;
+        if (userStaffId) values.staff_id = userStaffId;
+        if (cmd.create) values.session_id = cmd.values.session_id ?? null;
+      }
       if (cmd.module === "timetable") {
         if (typeof values.class_id === "string" && values.class_id.startsWith("class:")) {
           const className = values.class_id.slice("class:".length).trim();
@@ -525,11 +530,26 @@ export async function POST(request: Request) {
       return err ? databaseError(err) : NextResponse.json({ deleted: cmd.ids.length });
     }
     if (cmd.operation === "delete") {
-      const isStaffDelete = cmd.module === "class-sessions" || cmd.module === "attendance" || cmd.module === "assignments";
+      const isStaffDelete = cmd.module === "class-sessions" || cmd.module === "attendance" || cmd.module === "assignments" || cmd.module === "student-observations";
       if (!admin && !isStaffDelete) return fail("This operation requires administrator approval.", 403);
       const module = modules[cmd.module];
       if (!module) return fail("Invalid module.", 400);
       const service = serviceDb();
+
+      if (cmd.module === "student-observations") {
+        const { data: obsRow } = await service
+          .from("student_observations")
+          .select("id, staff_id, session_id")
+          .eq("id", cmd.id)
+          .eq("institution_id", institution_id)
+          .maybeSingle();
+        if (!obsRow) return fail("Observation record not found.", 404);
+        if (!admin && obsRow.staff_id && user.staff_id && obsRow.staff_id !== user.staff_id) {
+          return fail("You can only delete observations you recorded.", 403);
+        }
+        const { error } = await service.from("student_observations").delete().eq("id", cmd.id).eq("institution_id", institution_id);
+        return error ? databaseError(error) : NextResponse.json({ deleted: true });
+      }
 
       if (cmd.module === "teaching-assignments") {
         const err = await cascadeDeleteStaffAssignments(service, [cmd.id], institution_id);

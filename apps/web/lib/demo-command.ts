@@ -149,7 +149,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       }
       return;
     }
-    upsert(table,{...stamp(),...parsed,id});
+    upsert(table,{...stamp(),...parsed,...(module==="student-observations"?{session_id:values.session_id??old?.session_id??null,staff_id:values.staff_id??old?.staff_id??null}:{}),id});
     if(module==="staff"&&parsed.handled_subjects){
       for(const subName of parseHandledSubjects(parsed.handled_subjects)){
         const exists=rows("subjects").some(s=>String(s.name??"").trim().toLowerCase()===subName.toLowerCase());
@@ -301,7 +301,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     for(const key of ["attendance_records","student_observations","session_topics","session_subtopics"])next[key]=rows(key).filter(row=>row.session_id!==id);
     for(const row of command.roster){
       if(row.status)rows("attendance_records").push({id:crypto.randomUUID(),session_id:id,student_id:row.student_id,status:row.status,remarks:row.remarks,attentive:row.attentive??false,assignment_submitted:row.assignment_submitted??false});
-      rows("student_observations").push({id:crypto.randomUUID(),session_id:id,...row,remarks:row.observation});
+      rows("student_observations").push({id:crypto.randomUUID(),session_id:id,observed_on:entry.date,...row,remarks:row.observation});
     }
     for(const selected of subtopicsList){
       const parentTopic=rows("subtopics").find(row=>row.id===selected)?.topic_id;

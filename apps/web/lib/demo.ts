@@ -720,7 +720,9 @@ export function staffDemo(data: Data): Data {
     subtopics: matched(list(data, "subtopics"), "topic_id", topics.map(r => r.id)),
     topic_progress: pick("topic_progress"),
     attendance_records: sessionRecords("attendance_records"),
-    student_observations: sessionRecords("student_observations"),
+    student_observations: list(data, "student_observations").filter(
+      r => (r.session_id && class_sessions.some(cs => cs.id === r.session_id)) || allowedStudentIds.has(String(r.student_id))
+    ),
     session_topics: sessionRecords("session_topics"),
     session_subtopics: sessionRecords("session_subtopics"),
     assessment_scores: matched(list(data, "assessment_scores"), "assessment_id", assessments.map(r => r.id)),

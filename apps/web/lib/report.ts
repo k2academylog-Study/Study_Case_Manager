@@ -289,7 +289,32 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
     });
     add("Class & attendance log",["Date","Subject","Duration","Status","Attentive","Chapter / Topic / Subtopic","Remarks"],sessionLogRows);
 
-    add("Teacher observations",["Date","Subject","Attentiveness","Participation","Understanding","Remarks"],list(data,"student_observations").filter(row=>row.student_id===student.id&&sessions.has(String(row.session_id))).map(row=>[showDate(sessions.get(String(row.session_id))?.date),subject(sessions.get(String(row.session_id))),text(row.attentiveness),text(row.participation),text(row.understanding),text(row.remarks)]));
+    const studentObservationRows=list(data,"student_observations")
+      .filter(row=>{
+        if(row.student_id!==student.id)return false;
+        if(row.session_id)return sessions.has(String(row.session_id));
+        const obsDate=String(row.observed_on??row.created_at??"").slice(0,10);
+        return inRange(obsDate,filters.from,filters.to);
+      })
+      .sort((a,b)=>{
+        const da=String(a.observed_on??sessions.get(String(a.session_id))?.date??a.created_at??"");
+        const db=String(b.observed_on??sessions.get(String(b.session_id))?.date??b.created_at??"");
+        return db.localeCompare(da);
+      });
+    add("Teacher observations",["Date","Subject","Attentiveness","Participation","Understanding","Notes / Remarks"],studentObservationRows.map(row=>{
+      const linkedSession=row.session_id?sessions.get(String(row.session_id)):undefined;
+      const obsSubject=row.subject_id?rowName(data,"subjects",row.subject_id):linkedSession?subject(linkedSession):"General";
+      const flags=[row.needs_support?"Needs support":"",row.follow_up?"Follow-up":""].filter(Boolean);
+      const noteText=[text(row.remarks),flags.length?`[${flags.join(", ")}]`:""].filter(s=>s&&s!=="—").join(" ");
+      return [
+        showDate(row.observed_on??linkedSession?.date??row.created_at),
+        obsSubject,
+        text(row.attentiveness),
+        text(row.participation),
+        text(row.understanding),
+        noteText||"—",
+      ];
+    }));
     add("Enrollment history",["Batch","From","To"],studentEnrollments.map(r=>[rowName(data,"batches",r.batch_id),text(r.starts_on),text(r.ends_on)]));
     const interventions=list(data,"academic_interventions").filter(r=>r.student_id===student.id);
     if(interventions.length)add("Interventions",["Issue","Action","Target","Status","Outcome"],interventions.map(r=>[text(r.issue),text(r.action),text(r.target_on),text(r.status),text(r.outcome)]));
@@ -373,7 +398,7 @@ export function makeReport(data:Data,filters:ReportFilters):Report {
 
     const finalizedTeacherScores=scoreRows.filter(row=>row.draft!==true&&row.status==="evaluated"&&row.marks!=null);
     const teacherScoreAvg=average(marks(data,finalizedTeacherScores));
-    const observationsCount=list(data,"student_observations").filter(o=>sessions.has(String(o.session_id))).length;
+    const observationsCount=list(data,"student_observations").filter(o=>sessions.has(String(o.session_id))||(o.staff_id===teacher.id&&inRange(String(o.observed_on??o.created_at??"").slice(0,10),filters.from,filters.to))).length;
     const attentiveCount=scoped.records.filter(r=>r.attentive===true).length;
     const attentivePct=percent(attentiveCount,scoped.records.length);
 
