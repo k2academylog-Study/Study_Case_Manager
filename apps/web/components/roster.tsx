@@ -4,6 +4,7 @@ import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calen
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import { dateKey, relativeDate } from "@/lib/metrics";
+import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { readSpreadsheet } from "@/lib/spreadsheet";
 import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
@@ -67,74 +68,29 @@ export function AttendanceEditor({
   }, [allStaff, selectedStaffId, staffId]);
 
   // Subjects handled by the current staff member (from staff.handled_subjects and staff_assignments)
+  const subjectScope = useMemo(
+    () => resolveStaffSubjectScope(data, currentStaff?.id),
+    [currentStaff?.id, data]
+  );
+
   const handledSubjects = useMemo(() => {
-    const catalogSubjects = list(data, "subjects");
-    const assignments = currentStaff
-      ? list(data, "staff_assignments").filter(a => a.staff_id === currentStaff.id && a.active !== false)
-      : [];
-
-    const handledRaw = String(currentStaff?.handled_subjects ?? "");
-    const handledNames = handledRaw.split(",").map(s => s.trim()).filter(Boolean);
-    const assignedSubIds = new Set(assignments.map(a => a.subject_id).filter(Boolean));
-
-    const listResult: { id: string; name: string }[] = [];
-    const seen = new Set<string>();
-
-    for (const sub of catalogSubjects) {
-      const name = String(sub.name ?? "").trim();
-      if (!name) continue;
-      const isHandled = handledNames.some(h => h.toLowerCase() === name.toLowerCase());
-      const isAssigned = assignedSubIds.has(sub.id);
-      if (isHandled || isAssigned) {
-        if (!seen.has(name.toLowerCase())) {
-          seen.add(name.toLowerCase());
-          listResult.push({ id: sub.id, name });
-        }
-      }
-    }
-
-    for (const hName of handledNames) {
-      if (!seen.has(hName.toLowerCase())) {
-        seen.add(hName.toLowerCase());
-        const matchedCat = catalogSubjects.find(s => String(s.name ?? "").trim().toLowerCase() === hName.toLowerCase());
-        listResult.push({ id: matchedCat?.id ?? ("name:" + hName), name: hName });
-      }
-    }
-
-    if (listResult.length === 0) {
-      for (const sub of catalogSubjects) {
-        const name = String(sub.name ?? "").trim();
-        if (name && !seen.has(name.toLowerCase())) {
-          seen.add(name.toLowerCase());
-          listResult.push({ id: sub.id, name });
-        }
-      }
-    }
-
-    // Prioritize specific subjects (Mathematics, Physics, etc.) over generic placeholders like 'General'
-    listResult.sort((a, b) => {
-      const aIsGeneral = a.name.toLowerCase() === "general";
-      const bIsGeneral = b.name.toLowerCase() === "general";
-      if (aIsGeneral && !bIsGeneral) return 1;
-      if (!aIsGeneral && bIsGeneral) return -1;
-      const aInHandled = handledNames.some(h => h.toLowerCase() === a.name.toLowerCase());
-      const bInHandled = handledNames.some(h => h.toLowerCase() === b.name.toLowerCase());
-      if (aInHandled && !bInHandled) return -1;
-      if (!aInHandled && bInHandled) return 1;
-      return a.name.localeCompare(b.name);
-    });
-
-    return listResult;
-  }, [currentStaff, data]);
+    if (subjectScope.handledSubjects.length > 0) return subjectScope.handledSubjects;
+    return list(data, "subjects")
+      .filter(s => String(s.name ?? "").trim())
+      .map(s => ({ id: s.id, name: String(s.name).trim() }))
+      .sort((a, b) => {
+        const aGen = a.name.toLowerCase() === "general";
+        const bGen = b.name.toLowerCase() === "general";
+        if (aGen !== bGen) return aGen ? 1 : -1;
+        return a.name.localeCompare(b.name);
+      });
+  }, [subjectScope.handledSubjects, data]);
 
   // Other catalog subjects outside allocated list
   const otherSubjects = useMemo(() => {
-    const handledNames = new Set(handledSubjects.map(s => s.name.toLowerCase()));
-    return list(data, "subjects")
-      .filter(s => s.name && !handledNames.has(String(s.name).toLowerCase()))
-      .map(s => ({ id: s.id, name: String(s.name) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [handledSubjects, data]);
+    if (subjectScope.handledSubjects.length > 0) return subjectScope.otherSubjects;
+    return [];
+  }, [subjectScope]);
 
   const initialSubjectId = useMemo(() => {
     if (entry?.subject_id) return String(entry.subject_id);
@@ -2577,29 +2533,22 @@ export function ClassSessionAssignmentEditor({
   );
 
   const staffMember = allStaff.find(s => s.id === selectedStaffId) ?? currentStaff;
-  const handledSubjectsRaw = String(staffMember?.handled_subjects ?? "");
-  const staffHandledSubjectNames = useMemo(() => {
-    return handledSubjectsRaw.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
-  }, [handledSubjectsRaw]);
+  const staffSubjectScope = useMemo(
+    () => resolveStaffSubjectScope(data, staffMember?.id),
+    [data, staffMember?.id]
+  );
 
   const handledSubjects = useMemo(() => {
-    const allSubjects = list(data, "subjects");
-    if (staffHandledSubjectNames.length === 0) return allSubjects;
-    return allSubjects.filter(s =>
-      staffHandledSubjectNames.some(h => h === String(s.name).trim().toLowerCase())
-    ).sort((a, b) => {
-      const aGen = String(a.name).toLowerCase() === "general";
-      const bGen = String(b.name).toLowerCase() === "general";
-      if (aGen && !bGen) return 1;
-      if (!aGen && bGen) return -1;
-      return String(a.name).localeCompare(String(b.name));
-    });
-  }, [data, staffHandledSubjectNames]);
+    if (staffSubjectScope.handledSubjects.length > 0) return staffSubjectScope.handledSubjects;
+    return list(data, "subjects")
+      .filter(s => String(s.name ?? "").trim())
+      .map(s => ({ id: s.id, name: String(s.name).trim() }));
+  }, [staffSubjectScope.handledSubjects, data]);
 
   const otherSubjects = useMemo(() => {
-    const handledIds = new Set(handledSubjects.map(s => s.id));
-    return list(data, "subjects").filter(s => !handledIds.has(s.id));
-  }, [data, handledSubjects]);
+    if (staffSubjectScope.handledSubjects.length > 0) return staffSubjectScope.otherSubjects;
+    return [];
+  }, [staffSubjectScope]);
 
   const [selectedSubject, setSelectedSubject] = useState<string>(() => {
     if (existingMeta.subjectId) return existingMeta.subjectId;

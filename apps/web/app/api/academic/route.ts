@@ -4,6 +4,7 @@ import { validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
+import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 
 type DbError = { code?: string; message?: string; details?: string; hint?: string };
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
@@ -15,6 +16,31 @@ function databaseError(error: DbError) {
   if (error.code === "23514") return fail("A value failed the academic validation rules.");
   if (error.code === "42501" || error.code === "23503") return fail("The selected record is unavailable.", 403);
   return fail(error.message || "The database could not save this change.", 500);
+}
+async function ensureSubjectsForHandledNames(service: ReturnType<typeof serviceDb>, institution_id: string, rawHandled: unknown) {
+  const names = parseHandledSubjects(rawHandled);
+  if (!names.length) return;
+  const { data: existing } = await service.from("subjects").select("name").eq("institution_id", institution_id);
+  const existingKeys = new Set((existing ?? []).map((row: { name?: unknown }) => String(row.name ?? "").trim().toLowerCase()));
+  const missing = names.filter(name => !existingKeys.has(name.toLowerCase()));
+  if (missing.length) {
+    await service.from("subjects").insert(
+      missing.map(name => ({ institution_id, name, description: `${name} subject` }))
+    );
+  }
+}
+async function syncAssignmentSubjectToStaff(service: ReturnType<typeof serviceDb>, institution_id: string, staffId: unknown, subjectId: unknown) {
+  if (!staffId || !subjectId) return;
+  const [{ data: sub }, { data: staffRow }] = await Promise.all([
+    service.from("subjects").select("name").eq("institution_id", institution_id).eq("id", subjectId).maybeSingle(),
+    service.from("staff").select("handled_subjects").eq("institution_id", institution_id).eq("id", staffId).maybeSingle(),
+  ]);
+  const subName = String(sub?.name ?? "").trim();
+  if (!subName || !staffRow) return;
+  const merged = mergeHandledSubjectNames(staffRow.handled_subjects, [subName]);
+  if (merged !== (staffRow.handled_subjects ?? null)) {
+    await service.from("staff").update({ handled_subjects: merged }).eq("institution_id", institution_id).eq("id", staffId);
+  }
 }
 async function cascadeDeleteStaffAssignments(service: ReturnType<typeof serviceDb>, asgnIds: string[], institution_id: string): Promise<DbError | null> {
   if (!asgnIds.length) return null;
@@ -224,6 +250,11 @@ export async function POST(request: Request) {
         const { data } = await client.from(module.table).select("id").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();
         if (!cmd.create || !data) return fail("This record is unavailable.", 404);
       }
+      if (cmd.module === "staff" && values.handled_subjects) {
+        await ensureSubjectsForHandledNames(serviceDb(), institution_id, values.handled_subjects);
+      } else if (cmd.module === "teaching-assignments" && values.active !== false) {
+        await syncAssignmentSubjectToStaff(serviceDb(), institution_id, values.staff_id, values.subject_id);
+      }
       return NextResponse.json({ id: cmd.id });
     }
     if (cmd.operation === "import") {
@@ -235,6 +266,13 @@ export async function POST(request: Request) {
       const { error } = cmd.module === "students"
         ? await client.rpc("import_student_profiles", { p_rows: rows })
         : await client.from(modules[cmd.module].table).insert(rows);
+      if (!error && cmd.module === "staff") {
+        await ensureSubjectsForHandledNames(
+          serviceDb(),
+          institution_id,
+          rows.map(row => String((row as { handled_subjects?: unknown }).handled_subjects ?? "")).join(", ")
+        );
+      }
       return error ? databaseError(error) : NextResponse.json({ count: rows.length });
     }
     if (cmd.operation === "session") {

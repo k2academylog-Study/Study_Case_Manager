@@ -75,6 +75,7 @@ const batches = [
       "202612030001_optional_timetable_assignment.sql",
       "202612040001_timetable_class_and_evening_slots.sql",
       "202612050001_staff_subject_timetable_scope.sql",
+      "202612060001_staff_subject_visibility.sql",
     ],
     includeRegistry: true,
   },

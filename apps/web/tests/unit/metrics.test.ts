@@ -391,4 +391,81 @@ describe("workspace integrity",()=>{
     expect(await verifyJwt(expired,secret)).toBeNull();
     expect((await verifyJwt(expired,secret,{allowExpired:true}))?.sub).toBe(userId);
   });
+  it("parses and validates individual Class 11 & 12 student subjects cleanly",async()=>{
+    const {parseStudentSubjects}=await import("../../lib/catalog");
+    expect(parseStudentSubjects("Physics, Chemistry, Mathematics, Computer Science")).toEqual([
+      "Physics",
+      "Chemistry",
+      "Mathematics",
+      "Computer Science",
+    ]);
+    expect(parseStudentSubjects("Physics, Chemistry, Mathematics, Computer Science (PCMC)")).toEqual([
+      "Physics",
+      "Chemistry",
+      "Mathematics",
+      "Computer Science",
+    ]);
+    expect(parseStudentSubjects("Common (All Subjects)")).toEqual([]);
+
+    const sample=demoData("2026-11-30");
+    const class12=sample.classes.find(c=>c.name==="Class 12")!;
+    const batch12=sample.batches.find(b=>b.class_id===class12.id)!;
+    const valid=fieldsFor(modules.students.fields!).safeParse({
+      name:"Meera Krishnan",
+      admission_number:"SCM-1901",
+      class_id:class12.id,
+      batch_id:batch12.id,
+      stream:"Physics, Chemistry, Mathematics, Computer Science",
+      academic_status:"enrolled",
+      active:true,
+    });
+    expect(valid.success).toBe(true);
+  });
+  it("resolves and syncs staff subject assignments from both handled_subjects and teaching-assignments",async()=>{
+    const {applyDemo}=await import("../../lib/demo-command");
+    const {staffDemo}=await import("../../lib/demo");
+    const {resolveStaffSubjectScope}=await import("../../lib/staff-subjects");
+
+    const sample=demoData("2026-11-30");
+    const targetStaff=sample.staff[0]!;
+    const batch=sample.batches[0]!;
+    const newSubject={id:crypto.randomUUID(),name:"Astrophysics",description:"Astrophysics elective"};
+    const withSubject={...sample,subjects:[...sample.subjects,newSubject]};
+
+    // 1. Assigning via teaching-assignments reflects in staff.handled_subjects and staff scope
+    const afterAsgn=applyDemo(withSubject,{
+      operation:"save",
+      module:"teaching-assignments",
+      id:crypto.randomUUID(),
+      create:true,
+      values:{staff_id:targetStaff.id,batch_id:batch.id,subject_id:newSubject.id,active:true},
+    },"Admin");
+    const updatedStaff=afterAsgn.staff.find(s=>s.id===targetStaff.id)!;
+    expect(String(updatedStaff.handled_subjects)).toContain("Astrophysics");
+    const scopeAfterAsgn=resolveStaffSubjectScope(afterAsgn,targetStaff.id);
+    expect(scopeAfterAsgn.handledSubjects.some(s=>s.name==="Astrophysics")).toBe(true);
+
+    // 2. Assigning a custom handled_subjects entry on staff adds it to subjects and staffDemo visibility
+    const afterStaffSave=applyDemo(afterAsgn,{
+      operation:"save",
+      module:"staff",
+      id:targetStaff.id,
+      create:false,
+      values:{
+        name:targetStaff.name,
+        email:targetStaff.email,
+        handled_subjects:"Robotics, Astrophysics",
+        employment_status:"employed",
+        email_consent:Boolean(targetStaff.email_consent),
+        whatsapp_consent:Boolean(targetStaff.whatsapp_consent),
+        active:true,
+      },
+    },"Admin");
+    expect(afterStaffSave.subjects.some(s=>s.name==="Robotics")).toBe(true);
+    const scopedStaffDemo=staffDemo(afterStaffSave);
+    expect(scopedStaffDemo.subjects.some(s=>s.name==="Robotics")).toBe(true);
+    const demoScope=resolveStaffSubjectScope(scopedStaffDemo,targetStaff.id);
+    expect(demoScope.handledSubjects.some(s=>s.name==="Robotics")).toBe(true);
+    expect(demoScope.handledSubjects.some(s=>s.name==="Astrophysics")).toBe(true);
+  });
 });

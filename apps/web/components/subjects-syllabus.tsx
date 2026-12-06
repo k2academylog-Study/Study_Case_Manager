@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -22,6 +22,7 @@ import {
   FileText
 } from "lucide-react";
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
+import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { downloadCsv, parseChapterImportRows, readSpreadsheet } from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
 import { Modal, type RunCommand } from "./records";
@@ -30,15 +31,31 @@ export function SubjectsSyllabus({
   data,
   role,
   base,
-  run
+  run,
+  staffId = null,
 }: {
   data: Data;
   role: string;
   base: string;
   run: RunCommand;
+  staffId?: string | null;
 }) {
   const admin = role === "admin";
-  const classes = list(data, "classes");
+  const staffScope = useMemo(
+    () => (admin ? null : resolveStaffSubjectScope(data, staffId)),
+    [admin, data, staffId]
+  );
+  const rawClasses = list(data, "classes");
+  const classes = useMemo(() => {
+    if (admin || !staffScope || staffScope.assignedClassIds.size === 0) return rawClasses;
+    return [...rawClasses].sort((a, b) => {
+      const aAssigned = staffScope.assignedClassIds.has(a.id);
+      const bAssigned = staffScope.assignedClassIds.has(b.id);
+      if (aAssigned && !bAssigned) return -1;
+      if (!aAssigned && bAssigned) return 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [admin, rawClasses, staffScope]);
   const allBatches = list(data, "batches");
   const allSubjects = list(data, "subjects");
   const allStaffAssignments = list(data, "staff_assignments");
@@ -50,7 +67,18 @@ export function SubjectsSyllabus({
 
   // Selection states
   const [selectedClassId, setSelectedClassId] = useState<string>(classes[0]?.id ?? "");
-  const classBatches = allBatches.filter(b => b.class_id === selectedClassId);
+  const effectiveClassId = classes.some(c => c.id === selectedClassId) ? selectedClassId : (classes[0]?.id ?? "");
+  const rawClassBatches = allBatches.filter(b => b.class_id === effectiveClassId);
+  const classBatches = useMemo(() => {
+    if (admin || !staffScope || staffScope.assignedBatchIds.size === 0) return rawClassBatches;
+    return [...rawClassBatches].sort((a, b) => {
+      const aAssigned = staffScope.assignedBatchIds.has(a.id);
+      const bAssigned = staffScope.assignedBatchIds.has(b.id);
+      if (aAssigned && !bAssigned) return -1;
+      if (!aAssigned && bAssigned) return 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [admin, rawClassBatches, staffScope]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>(classBatches[0]?.id ?? "");
 
   // Update batch if current selected doesn't belong to selected class
@@ -62,27 +90,60 @@ export function SubjectsSyllabus({
 
   // Filter curricula for selected class & academic year
   const classCurricula = allCurricula.filter(
-    c => c.class_id === selectedClassId && (c.academic_year_id === academicYearId || !academicYearId)
+    c => c.class_id === effectiveClassId && (c.academic_year_id === academicYearId || !academicYearId)
   );
 
   // Filter staff assignments for selected batch
   const batchAssignments = allStaffAssignments.filter(
     a => a.batch_id === effectiveBatchId && a.active !== false
   );
+  const staffBatchAssignments = !admin && staffScope?.staff
+    ? batchAssignments.filter(a => a.staff_id === staffScope.staff!.id)
+    : batchAssignments;
 
-  // Determine subjects present in this class & batch (either through curriculum, assignment, or catalogue)
+  // Determine subjects visible in this class & batch
   const classSubjectIds = new Set([
     ...classCurricula.map(c => String(c.subject_id)),
     ...batchAssignments.map(a => String(a.subject_id))
   ]);
 
-  const activeSubjects = allSubjects.filter(s => classSubjectIds.has(s.id));
+  const activeSubjects: Item[] = useMemo(() => {
+    if (admin || !staffScope || (staffScope.handledSubjects.length === 0 && staffScope.assignments.length === 0)) {
+      return allSubjects.filter(s => classSubjectIds.has(s.id));
+    }
+    const batchAssignedIds = new Set(staffBatchAssignments.map(a => String(a.subject_id)));
+    const handledNames = new Set(staffScope.handledSubjectNames.map(name => name.toLowerCase()));
+    const assignedAnyIds = new Set(staffScope.assignments.map(a => String(a.subject_id)));
+    const matched: Item[] = [];
+    const seen = new Set<string>();
+    for (const sub of allSubjects) {
+      const nameKey = String(sub.name ?? "").trim().toLowerCase();
+      const inBatch = batchAssignedIds.has(sub.id);
+      const inHandled = handledNames.has(nameKey);
+      const inAnyAssignment = staffBatchAssignments.length === 0 && assignedAnyIds.has(sub.id);
+      if (inBatch || inHandled || inAnyAssignment) {
+        if (!seen.has(nameKey || sub.id)) {
+          seen.add(nameKey || sub.id);
+          matched.push(sub);
+        }
+      }
+    }
+    for (const h of staffScope.handledSubjects) {
+      const nameKey = h.name.toLowerCase();
+      if (!seen.has(nameKey)) {
+        seen.add(nameKey);
+        matched.push({ id: h.id, name: h.name });
+      }
+    }
+    return matched;
+  }, [admin, allSubjects, classSubjectIds, staffBatchAssignments, staffScope]);
+
   const availableOtherSubjects = allSubjects.filter(s => !classSubjectIds.has(s.id));
 
   // Selected subject
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const effectiveSubjectId = (activeSubjects.some(s => s.id === selectedSubjectId) ? selectedSubjectId : activeSubjects[0]?.id) ?? "";
-  const currentSubject = allSubjects.find(s => s.id === effectiveSubjectId);
+  const currentSubject = activeSubjects.find(s => s.id === effectiveSubjectId) ?? allSubjects.find(s => s.id === effectiveSubjectId);
 
   // Active curriculum record for the selected subject + class + year
   const currentCurriculum = classCurricula.find(c => c.subject_id === effectiveSubjectId);
@@ -459,11 +520,13 @@ export function SubjectsSyllabus({
               <GraduationCap size={16} /> Select Class
             </span>
             <select
-              value={selectedClassId}
+              value={effectiveClassId}
               onChange={e => {
                 const newClass = e.target.value;
                 setSelectedClassId(newClass);
-                const firstB = allBatches.find(b => b.class_id === newClass);
+                const firstB = (!admin && staffScope
+                  ? allBatches.find(b => b.class_id === newClass && staffScope.assignedBatchIds.has(b.id))
+                  : undefined) ?? allBatches.find(b => b.class_id === newClass);
                 setSelectedBatchId(firstB?.id ?? "");
               }}
             >
@@ -511,7 +574,7 @@ export function SubjectsSyllabus({
             <div>
               <h3>Subjects</h3>
               <p>
-                {rowName(data, "classes", selectedClassId)} · {rowName(data, "batches", effectiveBatchId)}
+                {rowName(data, "classes", effectiveClassId)} · {rowName(data, "batches", effectiveBatchId)}
               </p>
             </div>
             {admin && (
@@ -535,8 +598,13 @@ export function SubjectsSyllabus({
             ) : (
               activeSubjects.map(sub => {
                 const isSelected = sub.id === effectiveSubjectId;
-                const assignment = batchAssignments.find(a => a.subject_id === sub.id);
-                const teacherName = assignment ? rowName(data, "staff", String(assignment.staff_id)) : "Unassigned";
+                const assignment = staffBatchAssignments.find(a => a.subject_id === sub.id)
+                  ?? (admin ? batchAssignments.find(a => a.subject_id === sub.id) : undefined);
+                const teacherName = assignment
+                  ? rowName(data, "staff", String(assignment.staff_id))
+                  : !admin && staffScope?.staff
+                    ? String(staffScope.staff.name)
+                    : "Unassigned";
                 const subCurriculum = classCurricula.find(c => c.subject_id === sub.id);
                 const chaps = allChapters.filter(c => c.syllabus_id === subCurriculum?.id);
                 const chapIds = new Set(chaps.map(c => c.id));
@@ -607,7 +675,7 @@ export function SubjectsSyllabus({
                   <span className="role-tag">Syllabus Structure</span>
                   <h2>{String(currentSubject.name)}</h2>
                   <p>
-                    Curriculum outline for {rowName(data, "classes", selectedClassId)} ({rowName(data, "batches", effectiveBatchId)})
+                    Curriculum outline for {rowName(data, "classes", effectiveClassId)} ({rowName(data, "batches", effectiveBatchId)})
                   </p>
                 </div>
                 <div className="syllabus-head-actions">

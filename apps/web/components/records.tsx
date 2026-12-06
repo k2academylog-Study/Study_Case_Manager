@@ -4,7 +4,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, X } from "lucide-react";
-import { defaultSubjects, fieldsFor, heading, label, list, modules, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
+import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudentSubjects, referenceColumns, rowName, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
@@ -154,7 +154,8 @@ function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?
       return [field.key, value ?? list(data,"classes")[0]?.id ?? null];
     }
     if(field.key==="stream"){
-      return [field.key, value ?? (entry?.stream ?? "Common (All Subjects)")];
+      const parsed=entry?.stream?parseStudentSubjects(entry.stream):[];
+      return [field.key, value ?? (parsed.length?parsed.join(", "):entry?.stream ?? "Common (All Subjects)")];
     }
     if(field.key==="handled_subjects"){
       return [field.key, value ?? (entry?.handled_subjects ?? "")];
@@ -189,6 +190,170 @@ function importValue(field:Field,value:string|undefined,data:Data){
   }
   return field.options?value.trim().toLowerCase().replaceAll(" ","_"):value.trim();
 }
+function SubjectMultiPicker({
+  fieldLabel,
+  hint,
+  emptyMessage,
+  placeholder,
+  selected,
+  available,
+  onChange,
+  error,
+  required,
+}: {
+  fieldLabel: string;
+  hint: string;
+  emptyMessage: string;
+  placeholder: string;
+  selected: string[];
+  available: string[];
+  onChange: (next: string[]) => void;
+  error?: string;
+  required?: boolean;
+}) {
+  const [filter, setFilter] = useState("");
+  const toggle = (sub: string) => {
+    const trimmed = sub.trim();
+    if (!trimmed) return;
+    const exists = selected.some(s => s.toLowerCase() === trimmed.toLowerCase());
+    onChange(
+      exists ? selected.filter(s => s.toLowerCase() !== trimmed.toLowerCase()) : [...selected, trimmed]
+    );
+  };
+  const allAvailable = Array.from(new Set([...available, ...selected]));
+  const filterText = filter.trim().toLowerCase();
+  const filtered = filterText
+    ? allAvailable.filter(s => s.toLowerCase().includes(filterText))
+    : allAvailable;
+
+  return (
+    <div style={{ gridColumn: "1/-1", display: "flex", flexDirection: "column", gap: 8, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 4 }}>
+        <span style={{ fontWeight: 600, fontSize: ".92rem", color: "var(--foreground)" }}>
+          {fieldLabel}{required && <span aria-hidden="true"> *</span>}{" "}
+          <small style={{ fontWeight: 400, color: "var(--muted)" }}>{hint}</small>
+        </span>
+        <span style={{ fontSize: ".8rem", color: "var(--purple-dark)", fontWeight: 600 }}>
+          {selected.length} selected
+        </span>
+      </div>
+
+      {selected.length > 0 ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 10px", background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: 8, alignItems: "center" }}>
+          {selected.map(sub => (
+            <span key={sub} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#7c3aed", color: "#fff", padding: "4px 9px", borderRadius: 999, fontSize: ".8rem", fontWeight: 500 }}>
+              {sub}
+              <button
+                type="button"
+                onClick={() => onChange(selected.filter(s => s !== sub))}
+                title={`Remove ${sub}`}
+                style={{ background: "transparent", border: 0, color: "#fff", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center" }}
+              >
+                <X size={13} />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            style={{ background: "transparent", border: 0, color: "#6d28d9", textDecoration: "underline", cursor: "pointer", fontSize: ".75rem", padding: "2px 6px", marginLeft: "auto" }}
+          >
+            Clear all
+          </button>
+        </div>
+      ) : (
+        <div style={{ padding: "8px 12px", background: "#fafafa", border: "1px dashed var(--line)", borderRadius: 8, color: "var(--muted)", fontSize: ".82rem" }}>
+          {emptyMessage}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ position: "relative", flex: 1 }}>
+          <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--muted)" }} />
+          <input
+            type="text"
+            placeholder={placeholder}
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (filter.trim()) {
+                  toggle(filter.trim());
+                  setFilter("");
+                }
+              }
+            }}
+            style={{ paddingLeft: 30, width: "100%", fontSize: ".85rem", height: 36, borderRadius: 6, border: "1px solid var(--line)" }}
+          />
+        </div>
+        {filter.trim() && !allAvailable.some(s => s.toLowerCase() === filterText) && (
+          <button
+            type="button"
+            className="button button-secondary"
+            style={{ padding: "6px 12px", height: 36, fontSize: ".82rem", whiteSpace: "nowrap" }}
+            onClick={() => {
+              toggle(filter.trim());
+              setFilter("");
+            }}
+          >
+            <Plus size={14} /> Add &quot;{filter.trim()}&quot;
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto", padding: 6, border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }}>
+        {filtered.map(sub => {
+          const isSelected = selected.some(s => s.toLowerCase() === sub.toLowerCase());
+          return (
+            <button
+              key={sub}
+              type="button"
+              onClick={() => toggle(sub)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                padding: "4px 10px",
+                borderRadius: 999,
+                fontSize: ".8rem",
+                fontWeight: isSelected ? 600 : 400,
+                border: isSelected ? "1px solid #7c3aed" : "1px solid var(--line)",
+                background: isSelected ? "#ede9fe" : "#fff",
+                color: isSelected ? "#5b21b6" : "var(--foreground)",
+                cursor: "pointer",
+                transition: "all 0.15s ease",
+              }}
+            >
+              {isSelected ? <Check size={12} style={{ strokeWidth: 3 }} /> : <Plus size={12} style={{ color: "var(--muted)" }} />}
+              {sub}
+            </button>
+          );
+        })}
+        {filtered.length === 0 && (
+          <p style={{ margin: "6px 8px", fontSize: ".82rem", color: "var(--muted)" }}>
+            No matching subject. Press Enter or click &quot;Add&quot; to add this subject.
+          </p>
+        )}
+      </div>
+
+      {error && <span className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+function formatSubjectListCell(value: unknown) {
+  if (!value) return "—";
+  const items = String(value).split(",").map(s => s.trim()).filter(Boolean);
+  if (items.length <= 2) return items.join(", ");
+  return (
+    <span title={String(value)}>
+      {items.slice(0, 2).join(", ")}{" "}
+      <span style={{ fontSize: ".75rem", color: "var(--purple-dark)", fontWeight: 600 }}>+{items.length - 2} more</span>
+    </span>
+  );
+}
+
 export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{module:string;entry?:Item;defaults?:Record<string,unknown>;data:Data;run:RunCommand;onDone:()=>void;cancel:()=>void}){
   const spec=modules[module];
   const fields=spec.fields??[];
@@ -214,20 +379,12 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
     }
     return [];
   });
-  const [subjectFilter,setSubjectFilter]=useState("");
-  const toggleSubject=(sub:string)=>{
-    const trimmed=sub.trim();
-    if(!trimmed)return;
-    const exists=selectedSubjects.includes(trimmed);
-    const next=exists?selectedSubjects.filter(s=>s!==trimmed):[...selectedSubjects,trimmed];
-    setSelectedSubjects(next);
-    setValue("handled_subjects",next.length>0?next.join(", "):"",{shouldValidate:true});
-  };
-  const removeSubject=(sub:string)=>{
-    const next=selectedSubjects.filter(s=>s!==sub);
-    setSelectedSubjects(next);
-    setValue("handled_subjects",next.length>0?next.join(", "):"",{shouldValidate:true});
-  };
+  const [selectedStudentSubjects,setSelectedStudentSubjects]=useState<string[]>(()=>{
+    if(module==="students"){
+      return parseStudentSubjects(entry?.stream);
+    }
+    return [];
+  });
   const selectedClassId=watch("class_id");
   const selectedClassObj=list(data,"classes").find(c=>c.id===selectedClassId);
   const selectedClassName=String(selectedClassObj?.name??"");
@@ -241,9 +398,11 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         const senior=/\b(11|12)\b/.test(String(classObj?.name??""));
         if(!senior){
           values.stream="Common (All Subjects)";
-        }else if(!values.stream||values.stream==="Common (All Subjects)"){
-          setError("Please select a subject stream for Class 11/12 (e.g. Physics, Chemistry, Maths, Biology / Computer Science).");
+        }else if(selectedStudentSubjects.length===0){
+          setError("Please select at least one subject for Class 11/12 (e.g. Physics, Chemistry, Mathematics, Computer Science).");
           return;
+        }else{
+          values.stream=selectedStudentSubjects.join(", ");
         }
       }
       if(module==="staff"){
@@ -305,150 +464,50 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             <span>Class 6–10 Curriculum: Common Subjects</span>
           </div>
           <p style={{margin:"4px 0 0",color:"#15803d",fontSize:".82rem"}}>
-            All subjects are common for Class 6 to 10 (Mathematics, English, Science, Social Science, Language). No stream selection required.
+            All subjects are common for Class 6 to 10 (Mathematics, English, Science, Social Science, Language). No individual subject selection required.
           </p>
         </div>;
       }
-      const streamProps=register("stream",{required:isSenior?"Select a subject stream for Class 11/12":false});
-      return <label key="stream">
-        <span>Subject stream (Class 11 &amp; 12) <span aria-hidden="true">*</span></span>
-        <select {...streamProps} defaultValue={String(entry?.stream??"")}>
-          <option value="">Select subject stream</option>
-          <option value="Physics, Chemistry, Mathematics, Biology (PCMB)">Physics, Chemistry, Mathematics, Biology (PCMB)</option>
-          <option value="Physics, Chemistry, Mathematics, Computer Science (PCMC)">Physics, Chemistry, Mathematics, Computer Science (PCMC)</option>
-          <option value="Physics, Chemistry, Biology (PCB)">Physics, Chemistry, Biology (PCB)</option>
-          <option value="Physics, Chemistry, Mathematics (PCM)">Physics, Chemistry, Mathematics (PCM)</option>
-          <option value="Commerce with Mathematics">Commerce with Mathematics (Accountancy, Business Studies, Economics, Maths)</option>
-          <option value="Commerce with Computer Science">Commerce with Computer Science (Accountancy, Business Studies, Economics, CS)</option>
-          <option value="Arts & Humanities">Arts &amp; Humanities (History, Political Science, Geography, Economics)</option>
-        </select>
-        <small style={{color:"var(--purple-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>
-          Choose the subject combination for this senior student.
-        </small>
-        {errors.stream&&<span className="field-error">{String(errors.stream?.message??"Please select a subject stream.")}</span>}
-      </label>;
+      const catalogSubjects=list(data,"subjects").map(s=>String(s.name??"")).filter(Boolean);
+      const seniorAvailable=Array.from(new Set([...defaultSubjects,...catalogSubjects]));
+      return (
+        <div key="stream" style={{gridColumn:"1/-1"}}>
+          <SubjectMultiPicker
+            fieldLabel="Subjects (Class 11 & 12)"
+            hint="(Select each subject individually, e.g. Physics, Chemistry, Mathematics, Computer Science)"
+            emptyMessage="No subjects selected yet. Click each subject below (e.g. Physics, Chemistry, Mathematics, Computer Science)."
+            placeholder="Search or add subject (e.g. Physics, Chemistry, Maths, Computer Science)..."
+            selected={selectedStudentSubjects}
+            available={seniorAvailable}
+            required
+            onChange={next=>{
+              setSelectedStudentSubjects(next);
+              setValue("stream",next.length>0?next.join(", "):"",{shouldValidate:true});
+            }}
+            error={errors.stream?String(errors.stream?.message??"Select at least one subject."):undefined}
+          />
+          <input type="hidden" {...register("stream")} value={selectedStudentSubjects.join(", ")}/>
+        </div>
+      );
     }
     if(module==="staff"&&field.key==="handled_subjects"){
       const catalogSubjects=list(data,"subjects").map(s=>String(s.name??"")).filter(Boolean);
-      const allAvailable=Array.from(new Set([...defaultSubjects,...catalogSubjects,...selectedSubjects]));
-      const filterText=subjectFilter.trim().toLowerCase();
-      const filtered=filterText?allAvailable.filter(s=>s.toLowerCase().includes(filterText)):allAvailable;
-
       return (
-        <div key={field.key} style={{gridColumn:"1/-1",display:"flex",flexDirection:"column",gap:8,background:"var(--surface)",border:"1px solid var(--line)",borderRadius:10,padding:14}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",flexWrap:"wrap",gap:4}}>
-            <span style={{fontWeight:600,fontSize:".92rem",color:"var(--foreground)"}}>
-              {field.label} <small style={{fontWeight:400,color:"var(--muted)"}}>(Select multiple subjects handled by this staff)</small>
-            </span>
-            <span style={{fontSize:".8rem",color:"var(--purple-dark)",fontWeight:600}}>
-              {selectedSubjects.length} selected
-            </span>
-          </div>
-
-          {selectedSubjects.length>0?(
-            <div style={{display:"flex",flexWrap:"wrap",gap:6,padding:"8px 10px",background:"#f5f3ff",border:"1px solid #ddd6fe",borderRadius:8,alignItems:"center"}}>
-              {selectedSubjects.map(sub=>(
-                <span key={sub} style={{display:"inline-flex",alignItems:"center",gap:5,background:"#7c3aed",color:"#fff",padding:"4px 9px",borderRadius:999,fontSize:".8rem",fontWeight:500}}>
-                  {sub}
-                  <button
-                    type="button"
-                    onClick={()=>removeSubject(sub)}
-                    title={`Remove ${sub}`}
-                    style={{background:"transparent",border:0,color:"#fff",cursor:"pointer",padding:0,display:"inline-flex",alignItems:"center"}}
-                  >
-                    <X size={13}/>
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={()=>{
-                  setSelectedSubjects([]);
-                  setValue("handled_subjects","",{shouldValidate:true});
-                }}
-                style={{background:"transparent",border:0,color:"#6d28d9",textDecoration:"underline",cursor:"pointer",fontSize:".75rem",padding:"2px 6px",marginLeft:"auto"}}
-              >
-                Clear all
-              </button>
-            </div>
-          ):(
-            <div style={{padding:"8px 12px",background:"#fafafa",border:"1px dashed var(--line)",borderRadius:8,color:"var(--muted)",fontSize:".82rem"}}>
-              No subjects selected yet. Click any subject pill below or search to assign.
-            </div>
-          )}
-
-          <div style={{display:"flex",gap:8,alignItems:"center"}}>
-            <div style={{position:"relative",flex:1}}>
-              <Search size={14} style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"var(--muted)"}}/>
-              <input
-                type="text"
-                placeholder="Search subjects (e.g. Maths, Physics, English, Tamil, CS)..."
-                value={subjectFilter}
-                onChange={e=>setSubjectFilter(e.target.value)}
-                onKeyDown={e=>{
-                  if(e.key==="Enter"){
-                    e.preventDefault();
-                    if(subjectFilter.trim()){
-                      toggleSubject(subjectFilter.trim());
-                      setSubjectFilter("");
-                    }
-                  }
-                }}
-                style={{paddingLeft:30,width:"100%",fontSize:".85rem",height:36,borderRadius:6,border:"1px solid var(--line)"}}
-              />
-            </div>
-            {subjectFilter.trim()&&!allAvailable.some(s=>s.toLowerCase()===filterText)&&(
-              <button
-                type="button"
-                className="button button-secondary"
-                style={{padding:"6px 12px",height:36,fontSize:".82rem",whiteSpace:"nowrap"}}
-                onClick={()=>{
-                  toggleSubject(subjectFilter.trim());
-                  setSubjectFilter("");
-                }}
-              >
-                <Plus size={14}/> Add &quot;{subjectFilter.trim()}&quot;
-              </button>
-            )}
-          </div>
-
-          <div style={{display:"flex",flexWrap:"wrap",gap:6,maxHeight:160,overflowY:"auto",padding:6,border:"1px solid var(--line)",borderRadius:8,background:"#fff"}}>
-            {filtered.map(sub=>{
-              const isSelected=selectedSubjects.includes(sub);
-              return (
-                <button
-                  key={sub}
-                  type="button"
-                  onClick={()=>toggleSubject(sub)}
-                  style={{
-                    display:"inline-flex",
-                    alignItems:"center",
-                    gap:5,
-                    padding:"4px 10px",
-                    borderRadius:999,
-                    fontSize:".8rem",
-                    fontWeight:isSelected?600:400,
-                    border:isSelected?"1px solid #7c3aed":"1px solid var(--line)",
-                    background:isSelected?"#ede9fe":"#fff",
-                    color:isSelected?"#5b21b6":"var(--foreground)",
-                    cursor:"pointer",
-                    transition:"all 0.15s ease"
-                  }}
-                >
-                  {isSelected?<Check size={12} style={{strokeWidth:3}}/>:<Plus size={12} style={{color:"var(--muted)"}}/>}
-                  {sub}
-                </button>
-              );
-            })}
-            {filtered.length===0&&(
-              <p style={{margin:"6px 8px",fontSize:".82rem",color:"var(--muted)"}}>
-                No matching subject. Press Enter or click &quot;Add&quot; to add this subject.
-              </p>
-            )}
-          </div>
-
+        <div key={field.key} style={{gridColumn:"1/-1"}}>
+          <SubjectMultiPicker
+            fieldLabel={field.label}
+            hint="(Select multiple subjects handled by this staff)"
+            emptyMessage="No subjects selected yet. Click any subject pill below or search to assign."
+            placeholder="Search subjects (e.g. Maths, Physics, English, Tamil, CS)..."
+            selected={selectedSubjects}
+            available={Array.from(new Set([...defaultSubjects,...catalogSubjects]))}
+            onChange={next=>{
+              setSelectedSubjects(next);
+              setValue("handled_subjects",next.length>0?next.join(", "):"",{shouldValidate:true});
+            }}
+            error={errors.handled_subjects?String(errors.handled_subjects.message):undefined}
+          />
           <input type="hidden" {...register("handled_subjects")} value={selectedSubjects.join(", ")}/>
-          {errors.handled_subjects&&<span className="field-error">{String(errors.handled_subjects.message)}</span>}
         </div>
       );
     }
@@ -497,7 +556,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
           if(!targetIsSenior){
             setValue("stream","Common (All Subjects)");
           }else{
-            setValue("stream","");
+            setValue("stream",selectedStudentSubjects.join(", "));
           }
         }
       }}><option value="">{isTimetableClass?"All classes / General":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
@@ -600,13 +659,10 @@ export function recordValue(data:Data,row:Item,column:string){
     const className=String(list(data,"classes").find(c=>c.id===classId)?.name??"");
     const isSenior=/\b(11|12)\b/.test(className);
     if(!isSenior)return "Common";
-    return value?label(value):"—";
+    return formatSubjectListCell(parseStudentSubjects(value).join(", "));
   }
   if(column==="handled_subjects"){
-    if(!value)return "—";
-    const items=String(value).split(",").map(s=>s.trim()).filter(Boolean);
-    if(items.length<=2)return items.join(", ");
-    return <span title={String(value)}>{items.slice(0,2).join(", ")} <span style={{fontSize:".75rem",color:"var(--purple-dark)",fontWeight:600}}>+{items.length-2} more</span></span>;
+    return formatSubjectListCell(value);
   }
   if(referenceColumns[column])return rowName(data,referenceColumns[column],value);
   if(column==="attentive")return value ? <span style={{display:"inline-flex",alignItems:"center",gap:4,color:"#1d4ed8",fontWeight:600,fontSize:".8rem",background:"#eff6ff",padding:"2px 8px",borderRadius:6,border:"1px solid #bfdbfe"}}>Attentive</span> : <span style={{color:"#94a3b8",fontSize:".8rem"}}>No</span>;

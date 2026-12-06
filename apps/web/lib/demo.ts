@@ -2,6 +2,7 @@ import { type Data, type Item, list, rowName } from "./catalog";
 import { dateKey, relativeDate } from "./metrics";
 import { guidanceNarrativeFields, matchesGuidanceAudience, PSYCHOLOGY_SECTIONS, sectionPermissionsSchema } from "./psychology";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
+import { parseHandledSubjects } from "./staff-subjects";
 
 const id = (value: number) => "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
 
@@ -594,8 +595,16 @@ export function staffDemo(data: Data): Data {
   const class_sessions = pick("class_sessions"),
     assessments = pick("assessments"),
     assignments = pick("assignments");
-  const subjects = matched(list(data, "subjects"), "id", staff_assignments.map(r => r.subject_id));
-  const syllabi = list(data, "syllabi").filter(r => batches.some(batch => batch.class_id === r.class_id) && subjects.some(subject => subject.id === r.subject_id));
+  const handledNames = new Set(parseHandledSubjects(staff[0]?.handled_subjects).map(name => name.toLowerCase()));
+  const assignedSubIds = new Set(staff_assignments.map(r => r.subject_id));
+  const subjects = list(data, "subjects").filter(
+    r => assignedSubIds.has(r.id) || handledNames.has(String(r.name ?? "").trim().toLowerCase())
+  );
+  const syllabi = list(data, "syllabi").filter(
+    r =>
+      subjects.some(subject => subject.id === r.subject_id) &&
+      (batches.length === 0 || batches.some(batch => batch.class_id === r.class_id))
+  );
   const chapters = matched(list(data, "chapters"), "syllabus_id", syllabi.map(r => r.id));
   const topics = matched(list(data, "topics"), "chapter_id", chapters.map(r => r.id));
   const sessionRecords = (key: string) => matched(list(data, key), "session_id", class_sessions.map(r => r.id));
@@ -604,6 +613,7 @@ export function staffDemo(data: Data): Data {
   const teacherTimetable = filterTimetableEntriesForStaff(data, staff[0]?.id ? String(staff[0].id) : null);
   const visibleClassIds = new Set([
     ...batches.map(r => r.class_id),
+    ...syllabi.map(r => r.class_id).filter(Boolean),
     ...teacherTimetable.map(t => t.class_id).filter(Boolean),
   ]);
   return {

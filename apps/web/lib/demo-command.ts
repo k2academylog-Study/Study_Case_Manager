@@ -4,6 +4,7 @@ import { validateFixedTimetableSlot } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
 import { modules } from "./catalog";
 import { demoStaffMessageRecipients } from "./demo";
+import { mergeHandledSubjectNames, parseHandledSubjects } from "./staff-subjects";
 
 export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
   const next=structuredClone(current);
@@ -109,6 +110,22 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       return;
     }
     upsert(table,{...stamp(),...parsed,id});
+    if(module==="staff"&&parsed.handled_subjects){
+      for(const subName of parseHandledSubjects(parsed.handled_subjects)){
+        const exists=rows("subjects").some(s=>String(s.name??"").trim().toLowerCase()===subName.toLowerCase());
+        if(!exists)rows("subjects").push({id:crypto.randomUUID(),name:subName,description:`${subName} subject`,...stamp()});
+      }
+    }
+    if(module==="teaching-assignments"&&parsed.active!==false&&parsed.staff_id&&parsed.subject_id){
+      const subName=String(rows("subjects").find(s=>s.id===parsed.subject_id)?.name??"").trim();
+      const staffIndex=rows("staff").findIndex(s=>s.id===parsed.staff_id);
+      if(subName&&staffIndex>=0){
+        rows("staff")[staffIndex]={
+          ...rows("staff")[staffIndex],
+          handled_subjects:mergeHandledSubjectNames(rows("staff")[staffIndex].handled_subjects,[subName]),
+        };
+      }
+    }
   }
   if(command.operation==="save")save(command.module,command.values,command.id,command.weeks);
   function cascadeAssignments(asgnIds: string[]) {

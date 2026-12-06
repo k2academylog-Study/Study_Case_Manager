@@ -7,6 +7,7 @@ import { Server } from "lucide-react";
 import { MotionConfig } from "framer-motion";
 import { AnimatedToast, PageTransition, SkeletonLoader } from "./motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
+import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
@@ -282,9 +283,9 @@ export function Workspace({
         !message.staff_message_audience
           ? !message.staff_id || (psychStaffId ? message.staff_id === psychStaffId : false)
           : message.staff_message_audience === "all_staff" ||
-            (Array.isArray(message.notification_staff_recipients) &&
-              Boolean(psychStaffId) &&
-              message.notification_staff_recipients.some((r: { staff_id?: string }) => r.staff_id === psychStaffId))
+          (Array.isArray(message.notification_staff_recipients) &&
+            Boolean(psychStaffId) &&
+            message.notification_staff_recipients.some((r: { staff_id?: string }) => r.staff_id === psychStaffId))
       ),
     };
   }, [demo, effectiveRole, local, source, staffId]);
@@ -313,7 +314,7 @@ export function Workspace({
     const latest = new Date(latestMs > 0 ? Math.max(latestMs, Date.now()) : Date.now()).toISOString();
     try {
       localStorage.setItem(seenKey, latest);
-    } catch {}
+    } catch { }
     setSeenAt(latest);
   }, [notifications, seenKey]);
 
@@ -543,6 +544,7 @@ export function Workspace({
         base={base}
         name={name}
         demo={demo}
+        staffId={staffId}
         analytics={second}
         initialStudentId={second === "students" ? query.student : undefined}
         initialStaffId={second === "staff" ? query.staff ?? query.recipient : undefined}
@@ -620,7 +622,7 @@ export function Workspace({
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
   } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
   else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={first === "attendance" && role === "admin" ? false : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
-  else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} />;
+  else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} staffId={staffId} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent enabled={enabled} base={base} role={role} />;
   else if (route === "ai/student-performance") page = <PerformanceAgent data={data} base={base} enabled={enabled} demo={demo} />;
@@ -630,8 +632,54 @@ export function Workspace({
     const spec = modules[route];
     const rosterKind = route === "assignments" ? "assignments" : route === "assessments" || route === "marks" ? "marks" : route === "student-performance" ? "student" : null;
     const editable = Boolean(spec?.fields && (role === "admin" || (spec.staffWrite && permitted(route))));
+    const staffSubjectScope = role === "staff" && route === "my-classes" ? resolveStaffSubjectScope(data, staffId, name) : null;
     page = spec ? (
       <>
+        {staffSubjectScope && (
+          <section className="panel padded-panel" style={{ marginBottom: 14 }}>
+            <div className="panel-head" style={{ marginBottom: 10 }}>
+              <div>
+                <h2>Assigned subjects</h2>
+                <p>Subjects assigned to your staff profile and active batch allocations</p>
+              </div>
+              <div className="row-field">
+                <Link className="button button-secondary" href={base + "/syllabus"}>View syllabus</Link>
+                <Link className="button button-primary" href={base + "/class-sessions?create=1"}>Record session</Link>
+              </div>
+            </div>
+            {staffSubjectScope.handledSubjects.length > 0 ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {staffSubjectScope.handledSubjects.map(sub => {
+                  const hasBatchAssignment = staffSubjectScope.assignments.some(a => a.subject_id === sub.id);
+                  return (
+                    <span
+                      key={sub.id}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        padding: "5px 12px",
+                        borderRadius: 999,
+                        fontSize: ".85rem",
+                        fontWeight: 700,
+                        background: "#f5f3ff",
+                        color: "#5b21b6",
+                        border: "1px solid #ddd6fe",
+                      }}
+                    >
+                      {sub.name}
+                      {hasBatchAssignment && (
+                        <small style={{ color: "#6d28d9", fontWeight: 600 }}>· Batch assigned</small>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <p style={{ color: "var(--muted)", margin: 0 }}>No subjects have been assigned to your profile yet.</p>
+            )}
+          </section>
+        )}
         <ModulePage
           module={route}
           data={data}
