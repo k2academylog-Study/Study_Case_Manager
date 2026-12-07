@@ -1299,50 +1299,56 @@ export function AttendanceEditor({
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: ".82rem", color: "#475569" }}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "3px 8px", borderRadius: 6, color: "#065f46", fontSize: ".76rem", fontWeight: 600 }}>
-            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981", display: "inline-block" }}></span>
-            <span>Current: {currentLocalTime} ({timezone})</span>
+        <div className="attendance-time-controls">
+          <div className="attendance-time-actions">
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "3px 8px", borderRadius: 6, color: "#065f46", fontSize: ".76rem", fontWeight: 600 }}>
+              <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981", display: "inline-block" }}></span>
+              <span>Current: {currentLocalTime} ({timezone})</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={setCurrentTimeToNow}
+              title="Detect and record current real time"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "4px 9px",
+                borderRadius: 6,
+                border: "1px solid var(--cobalt-line)",
+                background: "var(--cobalt-soft)",
+                color: "var(--cobalt-dark)",
+                fontSize: ".78rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                transition: "all 0.15s ease"
+              }}
+            >
+              <Zap size={12} style={{ color: "var(--cobalt)" }} /> Set to Now
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={setCurrentTimeToNow}
-            title="Detect and record current real time"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              padding: "4px 9px",
-              borderRadius: 6,
-              border: "1px solid var(--cobalt-line)",
-              background: "var(--cobalt-soft)",
-              color: "var(--cobalt-dark)",
-              fontSize: ".78rem",
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.15s ease"
-            }}
-          >
-            <Zap size={12} style={{ color: "var(--cobalt)" }} /> Set to Now
-          </button>
-
-          <span style={{ fontWeight: 600 }}>Start:</span>
-          <input
-            type="time"
-            aria-label="Class start time"
-            value={startTime}
-            onChange={e => handleStartTimeChange(e.target.value)}
-            style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
-          />
-          <span style={{ fontWeight: 600 }}>End:</span>
-          <input
-            type="time"
-            aria-label="Class end time"
-            value={endTime}
-            onChange={e => handleEndTimeChange(e.target.value)}
-            style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
-          />
+          <div className="attendance-time-fields">
+            <label className="attendance-time-field">
+              <span>Start time</span>
+              <input
+                type="time"
+                aria-label="Class start time"
+                value={startTime}
+                onChange={e => handleStartTimeChange(e.target.value)}
+              />
+            </label>
+            <label className="attendance-time-field">
+              <span>End time</span>
+              <input
+                type="time"
+                aria-label="Class end time"
+                value={endTime}
+                onChange={e => handleEndTimeChange(e.target.value)}
+              />
+            </label>
+          </div>
         </div>
       </div>
 

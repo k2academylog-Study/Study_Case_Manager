@@ -2112,6 +2112,53 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   justify-content: center;
 }
 
+.attendance-time-controls {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 9px;
+  min-width: 0;
+  max-width: 440px;
+  color: #475569;
+  font-size: 0.82rem;
+}
+
+.attendance-time-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attendance-time-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.attendance-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.attendance-time-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 960px) {
   .stats-grid,
   .stats-grid-3 {
@@ -2187,6 +2234,13 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   .attendance-card input[type="date"],
   .attendance-card input[type="number"],
   .attendance-card input[type="text"] {
+    min-height: 42px;
+  }
+  .attendance-time-controls {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .attendance-time-field input {
     min-height: 42px;
   }
   .attendance-control-cell button {

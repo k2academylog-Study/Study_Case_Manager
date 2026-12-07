@@ -126,6 +126,18 @@ test.describe("Mobile attendance editor", () => {
     await expect(times).toHaveCount(2);
     const start = times.nth(0);
     const end = times.nth(1);
+    const timeLayout = await dialog.locator(".attendance-time-fields").evaluate(container => {
+      const fields = [...container.querySelectorAll(".attendance-time-field")];
+      const inputs = fields.map(field => field.querySelector("input")!.getBoundingClientRect());
+      const labels = fields.map(field => field.querySelector("span")!.getBoundingClientRect());
+      return {
+        sameRow: Math.abs(inputs[0].top - inputs[1].top) < 2,
+        labelsAboveInputs: labels.every((label, index) => label.bottom < inputs[index].top),
+        labelsAligned: labels.every((label, index) => Math.abs(label.left - inputs[index].left) < 2),
+        fits: container.scrollWidth <= container.clientWidth + 1,
+      };
+    });
+    expect(timeLayout).toEqual({ sameRow: true, labelsAboveInputs: true, labelsAligned: true, fits: true });
     const current = (await dialog.getByText(/^Current:/).textContent())?.match(/\d{2}:\d{2}/)?.[0];
     expect(current).toBeTruthy();
     await expect(end).toHaveValue(current!);
