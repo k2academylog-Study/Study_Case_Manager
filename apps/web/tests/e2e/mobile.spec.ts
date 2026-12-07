@@ -122,6 +122,13 @@ test.describe("Mobile attendance editor", () => {
 
     await page.goto("/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    await expect(dialog).toBeVisible();
+    const sheetMargins = await dialog.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return { left: bounds.left, right: window.innerWidth - bounds.right };
+    });
+    expect(sheetMargins.left).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(sheetMargins.left - sheetMargins.right)).toBeLessThanOrEqual(1);
     const times = dialog.locator('input[type="time"]');
     await expect(times).toHaveCount(2);
     const start = times.nth(0);
