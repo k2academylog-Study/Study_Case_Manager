@@ -19,6 +19,17 @@ const ref = (key: string, label: string, source: string, labelKey = "name", need
 const choice = (key: string, label: string, options: string[]) => f(key, label, { kind: "select", options, required: true });
 const identity = [f("name","Full name",required),f("email","Email",{kind:"email"}),f("phone","Phone",{kind:"phone"})];
 const assignment = ref("staff_assignment_id","Teaching assignment","staff_assignments");
+export const teacherSubjectOptions = [
+  "Tamil",
+  "English",
+  "Mathematics",
+  "Science",
+  "Social Science",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Computer Science",
+] as const;
 export const defaultSubjects = [
   "Physics",
   "Chemistry",

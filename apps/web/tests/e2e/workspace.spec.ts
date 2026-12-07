@@ -30,6 +30,23 @@ test("enroll a demo student and see their record after navigation",async({page})
   expect(errors).toEqual([]);
 });
 
+test("teacher form offers only the requested subjects",async({page})=>{
+  await page.goto("/demo/admin/staff/add");
+  const options=page.getByRole("group",{name:"Subjects handled options"});
+  await expect(options.getByRole("button")).toHaveText([
+    "Tamil","English","Mathematics","Science","Social Science",
+    "Physics","Chemistry","Biology","Computer Science",
+  ]);
+  const search=page.getByPlaceholder("Search the teacher subject list...");
+  await search.fill("French");
+  await expect(options.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/Add "French"/})).toHaveCount(0);
+  await search.press("Enter");
+  await expect(page.getByText("0 selected")).toBeVisible();
+  await search.fill("maths");
+  await expect(options.getByRole("button")).toHaveText(["Mathematics"]);
+});
+
 test("staff marks attendance and reviews completed records",async({page})=>{
   await page.goto("/demo/staff/attendance?create=1");
   const dialog=page.getByRole("dialog");
