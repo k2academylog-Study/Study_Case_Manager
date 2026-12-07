@@ -114,6 +114,37 @@ test.describe("Mobile navigation drawer & scroll locking", () => {
 test.describe("Mobile attendance editor", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 700 } });
 
+  test("attendance ends at the current time and starts one class duration earlier", async ({ page }) => {
+    const data = demoData();
+    await page.addInitScript(demo => {
+      localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
+    }, { ...data, class_sessions: [] });
+
+    await page.goto("/demo/staff/attendance?create=1");
+    const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    const times = dialog.locator('input[type="time"]');
+    await expect(times).toHaveCount(2);
+    const start = times.nth(0);
+    const end = times.nth(1);
+    const current = (await dialog.getByText(/^Current:/).textContent())?.match(/\d{2}:\d{2}/)?.[0];
+    expect(current).toBeTruthy();
+    await expect(end).toHaveValue(current!);
+    const minutesBetween = (from: string, to: string) => {
+      const [fromHour, fromMinute] = from.split(":").map(Number);
+      const [toHour, toMinute] = to.split(":").map(Number);
+      return (toHour * 60 + toMinute - fromHour * 60 - fromMinute + 1440) % 1440;
+    };
+    expect(minutesBetween(await start.inputValue(), await end.inputValue())).toBe(45);
+
+    await dialog.getByRole("button", { name: "60m", exact: true }).click();
+    expect(minutesBetween(await start.inputValue(), await end.inputValue())).toBe(60);
+    await end.fill("14:00");
+    await expect(start).toHaveValue("13:00");
+    await start.fill("13:15");
+    await expect(end).toHaveValue("14:00");
+    await expect(dialog.locator('input[type="number"]').first()).toHaveValue("45");
+  });
+
   test("expanded chapters stay readable and selectable by touch", async ({ page }) => {
     const data = demoData();
     const teacher = list(data, "staff")[0];

@@ -26,10 +26,16 @@ function addMinutesToTime(time24: string, mins: number) {
   if (!time24) return "";
   const parts = time24.split(":").map(Number);
   const h = parts[0] ?? 0, m = parts[1] ?? 0;
-  const total = h * 60 + m + mins;
-  const newH = Math.floor(total / 60) % 24;
+  const total = ((h * 60 + m + mins) % 1440 + 1440) % 1440;
+  const newH = Math.floor(total / 60);
   const newM = total % 60;
   return `${String(newH).padStart(2, "0")}:${String(newM).padStart(2, "0")}`;
+}
+
+function minutesBetweenTimes(start: string, end: string) {
+  const [startHour, startMinute] = start.split(":").map(Number);
+  const [endHour, endMinute] = end.split(":").map(Number);
+  return ((endHour * 60 + endMinute - startHour * 60 - startMinute) % 1440 + 1440) % 1440;
 }
 
 function isSubmittedAssignment(status: unknown) {
@@ -275,19 +281,22 @@ export function AttendanceEditor({
     return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(d);
   };
 
-  const currentLocalTime = getNowInTimezone();
-  const initialStart = entry?.actual_start ? extractTime(entry.actual_start) : currentLocalTime;
-  const initialEnd = entry?.actual_end ? extractTime(entry.actual_end) : addMinutesToTime(initialStart, duration);
+  const [currentLocalTime, setCurrentLocalTime] = useState(() => getNowInTimezone());
+  const initialEnd = entry?.actual_end ? extractTime(entry.actual_end) : currentLocalTime;
+  const initialStart = entry?.actual_start ? extractTime(entry.actual_start) : addMinutesToTime(initialEnd, -duration);
 
   const [startTime, setStartTime] = useState(initialStart);
   const [endTime, setEndTime] = useState(initialEnd);
+  const timeManuallyEdited = useRef(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const setCurrentTimeToNow = () => {
     const nowTime = getNowInTimezone();
-    setStartTime(nowTime);
-    setEndTime(addMinutesToTime(nowTime, duration));
+    timeManuallyEdited.current = false;
+    setCurrentLocalTime(nowTime);
+    setEndTime(nowTime);
+    setStartTime(addMinutesToTime(nowTime, -duration));
   };
   const [notes, setNotes] = useState(String(entry?.notes ?? ""));
   const [notice, setNotice] = useState("");
@@ -304,19 +313,22 @@ export function AttendanceEditor({
     }
   }, [selectedClass, classBatches, selectedBatch]);
 
-  // Keep end time in sync when duration or start time changes
+  // The end is the anchor; the selected duration determines the start.
   const handleDurationChange = (newDuration: number) => {
     setDuration(newDuration);
-    if (startTime) {
-      setEndTime(addMinutesToTime(startTime, newDuration));
-    }
+    if (endTime) setStartTime(addMinutesToTime(endTime, -newDuration));
   };
 
   const handleStartTimeChange = (newStart: string) => {
+    timeManuallyEdited.current = true;
     setStartTime(newStart);
-    if (newStart && duration) {
-      setEndTime(addMinutesToTime(newStart, duration));
-    }
+    if (newStart && endTime) setDuration(minutesBetweenTimes(newStart, endTime));
+  };
+
+  const handleEndTimeChange = (newEnd: string) => {
+    timeManuallyEdited.current = true;
+    setEndTime(newEnd);
+    if (newEnd) setStartTime(addMinutesToTime(newEnd, -duration));
   };
 
   // Detect existing session for this batch and day if entry was not specifically passed
@@ -866,13 +878,36 @@ export function AttendanceEditor({
       attentive: Boolean(record.attentive ?? record.status === "present"),
       remarks: String(record.remarks ?? ""),
     }])));
-    if (scopeChanged && existingSessionForBatchDay) {
-      if (existingSessionForBatchDay.duration_minutes) setDuration(Number(existingSessionForBatchDay.duration_minutes));
-      setNotes(String(existingSessionForBatchDay.notes ?? ""));
-      if (existingSessionForBatchDay.actual_start) setStartTime(extractTime(existingSessionForBatchDay.actual_start));
-      if (existingSessionForBatchDay.actual_end) setEndTime(extractTime(existingSessionForBatchDay.actual_end));
+    if (scopeChanged) {
+      timeManuallyEdited.current = false;
+      if (existingSessionForBatchDay) {
+        const recordedDuration = Number(existingSessionForBatchDay.duration_minutes ?? duration);
+        const recordedEnd = existingSessionForBatchDay.actual_end ? extractTime(existingSessionForBatchDay.actual_end) : getNowInTimezone();
+        setDuration(recordedDuration);
+        setNotes(String(existingSessionForBatchDay.notes ?? ""));
+        setEndTime(recordedEnd);
+        setStartTime(existingSessionForBatchDay.actual_start ? extractTime(existingSessionForBatchDay.actual_start) : addMinutesToTime(recordedEnd, -recordedDuration));
+      } else {
+        const nowTime = getNowInTimezone();
+        setCurrentLocalTime(nowTime);
+        setEndTime(nowTime);
+        setStartTime(addMinutesToTime(nowTime, -duration));
+      }
     }
   }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone]);
+
+  useEffect(() => {
+    const refreshTime = () => {
+      const nowTime = getNowInTimezone();
+      setCurrentLocalTime(nowTime);
+      if (!existingSessionForBatchDay && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current) {
+        setEndTime(nowTime);
+        setStartTime(addMinutesToTime(nowTime, -duration));
+      }
+    };
+    const timer = setInterval(refreshTime, 30_000);
+    return () => clearInterval(timer);
+  }, [day, duration, existingSessionForBatchDay, timezone]);
 
   const presentCount = students.filter(s => roster[s.id]?.status === "present").length;
   const absentCount = students.filter(s => roster[s.id]?.status === "absent").length;
@@ -1009,10 +1044,12 @@ export function AttendanceEditor({
         ? String(existingSessionForBatchDay.staff_assignment_id)
         : (assignment?.id ?? null);
 
-      const effectiveStart = startTime || getNowInTimezone();
-      const effectiveEnd = endTime || addMinutesToTime(effectiveStart, duration);
-      const actual_start = localTime(`${day}T${effectiveStart}`, timezone) || new Date().toISOString();
-      const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date(Date.now() + duration * 60000).toISOString();
+      const useCurrentEnd = !existingSessionForBatchDay && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current;
+      const effectiveEnd = useCurrentEnd ? getNowInTimezone() : endTime || getNowInTimezone();
+      const effectiveStart = useCurrentEnd ? addMinutesToTime(effectiveEnd, -duration) : startTime || addMinutesToTime(effectiveEnd, -duration);
+      const startDay = effectiveStart > effectiveEnd ? relativeDate(day, -1) : day;
+      const actual_start = localTime(`${startDay}T${effectiveStart}`, timezone) || new Date(Date.now() - duration * 60000).toISOString();
+      const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date().toISOString();
 
       const finalNotes = notes.trim()
         ? (taughtSummary ? `${taughtSummary} — ${notes.trim()}` : notes.trim())
@@ -1290,18 +1327,20 @@ export function AttendanceEditor({
             <Zap size={12} style={{ color: "var(--cobalt)" }} /> Set to Now
           </button>
 
-          <span style={{ fontWeight: 600 }}>Time:</span>
+          <span style={{ fontWeight: 600 }}>Start:</span>
           <input
             type="time"
+            aria-label="Class start time"
             value={startTime}
             onChange={e => handleStartTimeChange(e.target.value)}
             style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
           />
-          <span>to</span>
+          <span style={{ fontWeight: 600 }}>End:</span>
           <input
             type="time"
+            aria-label="Class end time"
             value={endTime}
-            onChange={e => setEndTime(e.target.value)}
+            onChange={e => handleEndTimeChange(e.target.value)}
             style={{ height: 28, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: ".82rem", padding: "0 6px" }}
           />
         </div>
