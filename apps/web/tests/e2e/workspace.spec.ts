@@ -104,7 +104,7 @@ test("a student report displays only its own shared stress level", async ({ page
   await expect(page.getByText(/^Level 3:/)).toHaveCount(0);
 });
 
-test("an approved standalone stress level appears in Student Performance", async ({ page }) => {
+test("an approved standalone stress level appears for the intended staff or admin viewer", async ({ page, context }) => {
   const studentId = "00000000-0000-4000-8000-000000000514";
   const studentName = "Aarav Mehta S.";
   await page.goto(`/demo/staff/psychology/stress?student=${studentId}`);
@@ -128,6 +128,17 @@ test("an approved standalone stress level appears in Student Performance", async
 
   await page.goto(`/demo/admin/reports/students/${studentId}`);
   await expect(page.getByText("No stress level has been shared.")).toBeVisible();
+
+  await page.goto("/demo/admin/reports");
+  await page.getByRole("combobox", { name: "Report type" }).selectOption("student");
+  await page.getByRole("combobox", { name: "Report subject" }).selectOption(studentId);
+  await expect(page.getByText("No stress level has been shared.")).toBeVisible();
+  const psychologist = await context.newPage();
+  await psychologist.goto(`/demo/staff/psychology/stress?student=${studentId}`);
+  await psychologist.getByRole("button", { name: /^Level 5/ }).click();
+  await psychologist.getByLabel("Visibility Scope").selectOption("admin");
+  await psychologist.getByRole("button", { name: "Record Stress Assessment" }).click();
+  await expect(page.getByText(/^Level 5:/)).toBeVisible();
 });
 
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
@@ -202,8 +213,12 @@ test("admin manages psychologists and psychologist completes assessment flow in 
   expect(errors).toEqual([]);
 });
 
-test("guidance shares only the sections and notes approved for each recipient", async ({ page }) => {
+test("guidance shares only the sections and notes approved for each recipient", async ({ page, context }) => {
   const title = "Section permissions test report";
+  const admin = await context.newPage();
+  await admin.goto("/demo/admin/guidance-reports");
+  const sharedReport = admin.getByRole("button", { name: new RegExp(title) });
+  await expect(sharedReport).toHaveCount(0);
   await page.goto("/demo/staff/psychology/guidance");
   await expect(page.getByRole("combobox", { name: /^Section \d access$/ })).toHaveCount(8);
   const writtenAudience = page.getByLabel("Share written guidance with");
@@ -240,12 +255,11 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await page.getByRole("button", { name: "Publish / Share Report" }).click();
   await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
 
-  await page.goto("/demo/admin/guidance-reports");
-  await page.getByRole("button", { name: new RegExp(title) }).click();
-  await expect(page.getByText("Support approved for admin")).toBeVisible();
-  await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
-  await expect(page.getByText(/^Section 3 ·/)).toHaveCount(0);
-  await expect(page.getByText("Psychologist’s private notes")).toHaveCount(0);
+  await sharedReport.click();
+  await expect(admin.getByText("Support approved for admin")).toBeVisible();
+  await expect(admin.getByText(/^Section 8 ·/)).toBeVisible();
+  await expect(admin.getByText(/^Section 3 ·/)).toHaveCount(0);
+  await expect(admin.getByText("Psychologist’s private notes")).toHaveCount(0);
 
   await page.goto("/demo/staff/psychology/guidance");
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Edit / Permissions" }).click();
@@ -258,11 +272,10 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await page.getByRole("button", { name: "Publish / Share Report" }).click();
   await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
 
-  await page.goto("/demo/admin/guidance-reports");
-  await page.getByRole("button", { name: new RegExp(title) }).click();
-  await expect(page.getByText(/^Section 8 ·/)).toBeVisible();
-  await expect(page.getByText(/^Section 6 ·/)).toHaveCount(0);
-  await expect(page.getByText("Guidance for the selected teacher")).toHaveCount(0);
+  await expect(sharedReport).toContainText("updated");
+  await expect(admin.getByText(/^Section 8 ·/)).toBeVisible();
+  await expect(admin.getByText(/^Section 6 ·/)).toHaveCount(0);
+  await expect(admin.getByText("Guidance for the selected teacher")).toHaveCount(0);
 
   await page.goto("/demo/staff/guidance-reports");
   await page.getByRole("button", { name: new RegExp(title) }).click();

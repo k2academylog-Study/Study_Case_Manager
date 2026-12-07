@@ -10,6 +10,7 @@ import { dateKey, relativeDate, type Filters } from "@/lib/metrics";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordTable, recordValue, StaffInvite, type RunCommand } from "./records";
 import { StudentGuidanceReportTab, StudentStressLevelSection } from "./psychologist-guidance";
+import { useSharedGuidance } from "./use-shared-guidance";
 import { Empty, Initials, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
 
@@ -198,7 +199,6 @@ export function ReportPage({
   embeddedAnalytics = false,
   defaultPeriod,
   viewerRole,
-  loadGuidanceOnDemand = false,
 }: {
   data: Data;
   base: string;
@@ -209,7 +209,6 @@ export function ReportPage({
   embeddedAnalytics?: boolean;
   defaultPeriod?: Exclude<ReportPeriod, "custom">;
   viewerRole?: "admin" | "staff";
-  loadGuidanceOnDemand?: boolean;
 }) {
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
@@ -231,51 +230,10 @@ export function ReportPage({
   const [template, setTemplate] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sharedGuidance, setSharedGuidance] = useState<{ studentId: string; data: Data | null }>();
-  const guidanceStudentId = loadGuidanceOnDemand && !demo && kind === "student" ? person : "";
-
-  useEffect(() => {
-    if (!guidanceStudentId) return;
-    const controller = new AbortController();
-    setSharedGuidance(undefined);
-    async function loadGuidance() {
-      try {
-        const response = await fetch(`/api/guidance?studentId=${encodeURIComponent(guidanceStudentId)}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("Shared guidance is unavailable.");
-        const { reports, stress, studentGuidance } = await response.json() as {
-          reports: Item[];
-          stress: Record<string, unknown>;
-          studentGuidance: Item[];
-        };
-        if (!controller.signal.aborted) setSharedGuidance({
-          studentId: guidanceStudentId,
-          data: {
-            shared_guidance_reports: reports,
-            shared_student_stress: stress?.has_shared_stress === true
-              ? [{ ...stress, id: guidanceStudentId, student_id: guidanceStudentId }]
-              : [],
-            student_approved_guidance: studentGuidance,
-          },
-        });
-      } catch {
-        if (!controller.signal.aborted) setSharedGuidance({ studentId: guidanceStudentId, data: null });
-      }
-    }
-    void loadGuidance();
-    return () => controller.abort();
-  }, [guidanceStudentId]);
-
-  const guidanceData = useMemo(() => {
-    if (!guidanceStudentId) return data;
-    if (sharedGuidance?.studentId !== guidanceStudentId) return undefined;
-    return sharedGuidance.data && { ...data, ...sharedGuidance.data };
-  }, [data, guidanceStudentId, sharedGuidance]);
-  const guidanceNotice = guidanceData === null
-    ? <Notice type="error">Shared guidance and stress information could not be loaded.</Notice>
-    : <p role="status">Loading shared guidance and stress information…</p>;
+  const portal = viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff");
+  const sharedGuidance = useSharedGuidance(portal, !demo && kind === "student" && Boolean(person), person);
+  const guidanceData = demo ? data : sharedGuidance.data && { ...data, ...sharedGuidance.data };
+  const guidanceLoading = <p role="status">Loading shared guidance and stress information…</p>;
 
   useEffect(() => {
     if (personId !== undefined) setPerson(personId);
@@ -548,7 +506,9 @@ export function ReportPage({
 
           {isStudentView && studentViewTab === "academic" && (
             <div style={{ marginBottom: 14 }}>
-              {guidanceData ? <StudentStressLevelSection data={guidanceData} studentId={person} /> : guidanceNotice}
+              {guidanceData ? (
+                <StudentStressLevelSection data={guidanceData} studentId={person} unavailable={sharedGuidance.errors?.stress} />
+              ) : guidanceLoading}
             </div>
           )}
           {isStudentView && studentViewTab === "guidance" ? (
@@ -556,8 +516,9 @@ export function ReportPage({
               data={guidanceData}
               studentId={person}
               demo={demo}
-              viewerRole={viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff")}
-            /> : guidanceNotice
+              viewerRole={portal}
+              errors={sharedGuidance.errors}
+            /> : guidanceLoading
           ) : (
             <>
           {/* Student Hero Cards + Secondary Strip OR Generic KPIs */}
@@ -971,6 +932,9 @@ export function PersonPage({ module, entry, data, base, demo, run }: { module: "
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const student = module === "students";
+  const portal = base.endsWith("/admin") ? "admin" : "staff";
+  const sharedGuidance = useSharedGuidance(portal, !demo && student && tab === "Guidance Reports", entry.id);
+  const guidanceData = demo ? data : sharedGuidance.data && { ...data, ...sharedGuidance.data };
   const classId = student ? (entry.class_id ?? (entry.batch_id ? list(data, "batches").find(b => b.id === entry.batch_id)?.class_id : null)) : null;
   const staffDetail = entry.email ? String(entry.email) + (entry.handled_subjects ? " · " + String(entry.handled_subjects) : "") : "Staff profile";
   const studentDetail = student ? String(entry.admission_number) + (classId ? " · " + rowName(data, "classes", classId) : "") + " · " + rowName(data, "batches", entry.batch_id) + (entry.stream ? " · " + String(entry.stream) : "") : staffDetail;
@@ -996,7 +960,9 @@ export function PersonPage({ module, entry, data, base, demo, run }: { module: "
           <dl className="details-grid">{modules[module].fields?.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{recordValue(data, entry, field.key)}</dd></div>)}</dl>
         </section>
       ) : tab === "Guidance Reports" && student ? (
-        <StudentGuidanceReportTab data={data} studentId={entry.id} demo={demo} viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
+        guidanceData ? (
+          <StudentGuidanceReportTab data={guidanceData} studentId={entry.id} demo={demo} viewerRole={portal} errors={sharedGuidance.errors} />
+        ) : <p role="status">Loading shared guidance and stress information…</p>
       ) : (
         <ReportPage data={data} base={base} demo={demo} type={student ? "student" : "staff"} personId={entry.id} embedded viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
       )}

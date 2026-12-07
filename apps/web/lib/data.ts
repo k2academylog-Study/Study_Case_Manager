@@ -348,51 +348,5 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     data.sent_staff_messages = (messages ?? []) as unknown as Item[];
   }
 
-  // Load ONLY explicitly shared psychology guidance & stress summaries via strict scoped RPCs
-  const needsSharedGuidance =
-    ["guidance-reports", "reports"].includes(root) ||
-    /^students\/[^/]+$/.test(route);
-
-  if (needsSharedGuidance) {
-    try {
-      const { data: sharedReports } = await user.client.rpc("read_shared_guidance_reports", {
-        p_student_id: studentId ?? null,
-      });
-      data.shared_guidance_reports = (sharedReports ?? []) as unknown as Item[];
-
-      if (studentId) {
-        const [{ data: stressRows }, { data: studentApproved }] = await Promise.all([
-          user.client.rpc("read_shared_student_stress", { p_student_id: studentId }),
-          user.client.rpc("read_student_approved_guidance", { p_student_id: studentId }),
-        ]);
-        data.shared_student_stress = ((stressRows ?? []) as unknown as Item[])
-          .map(row => ({ ...row, id: studentId, student_id: studentId }));
-        data.student_approved_guidance = (studentApproved ?? []) as unknown as Item[];
-      } else {
-        // Check shared stress summaries only for students referenced in shared reports (avoid probing)
-        const sharedStudentIds = Array.from(
-          new Set((data.shared_guidance_reports ?? []).map(r => String(r.student_id ?? "")).filter(Boolean))
-        ).slice(0, 100);
-        if (sharedStudentIds.length > 0) {
-          const stressEntries = await Promise.all(
-            sharedStudentIds.map(async sid => {
-              const { data: sr } = await user.client.rpc("read_shared_student_stress", { p_student_id: sid });
-              const first = (sr as Item[] | null)?.[0];
-              return first?.has_shared_stress ? ({ ...first, id: sid, student_id: sid } as Item) : null;
-            })
-          );
-          data.shared_student_stress = stressEntries.filter((x): x is Item => Boolean(x));
-        } else {
-          data.shared_student_stress = [];
-        }
-        data.student_approved_guidance = [];
-      }
-    } catch {
-      data.shared_guidance_reports = [];
-      data.shared_student_stress = [];
-      data.student_approved_guidance = [];
-    }
-  }
-
   return data;
 }

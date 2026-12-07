@@ -10,6 +10,7 @@ import {
   HeartPulse,
   History,
   Lock,
+  RefreshCw,
   Search,
   Send,
   Share2,
@@ -45,6 +46,7 @@ import {
 import { resolveAssignedStudents, type PsychCommandRunner } from "./psychologist-portal";
 import { Modal } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
+import { useSharedGuidance, type SharedGuidanceErrors } from "./use-shared-guidance";
 
 type PreviewAudience = "admin" | "staff";
 type GuidanceObservations = Record<string, string[]>;
@@ -1024,7 +1026,8 @@ export function SharedGuidancePortal({
   viewerRole: "admin" | "staff";
   demo: boolean;
 }) {
-  const reports = useMemo(() => list(data, "shared_guidance_reports"), [data]);
+  const shared = useSharedGuidance(viewerRole, !demo);
+  const reports = list(demo ? data : shared.data ?? {}, "shared_guidance_reports");
   const students = useMemo(() => list(data, "students"), [data]);
   const batches = useMemo(() => list(data, "batches"), [data]);
   const classes = useMemo(() => list(data, "classes"), [data]);
@@ -1085,7 +1088,13 @@ export function SharedGuidancePortal({
             ? "Read-only view of psychologist guidance reports explicitly shared with Administrator."
             : "Read-only view of psychologist guidance reports explicitly shared with you for your assigned students."
         }
-      />
+      >
+        {!demo && (
+          <button type="button" className="button button-secondary" disabled={shared.refreshing} onClick={shared.refresh}>
+            <RefreshCw size={15} /> Refresh reports
+          </button>
+        )}
+      </PageHeading>
 
       {notice && <Notice>{notice}</Notice>}
 
@@ -1117,7 +1126,11 @@ export function SharedGuidancePortal({
         </select>
       </div>
 
-      {filtered.length ? (
+      {!demo && !shared.data ? (
+        <p role="status">Loading shared guidance reports…</p>
+      ) : shared.errors?.reports ? (
+        <Notice type="error">Shared guidance reports could not be loaded.</Notice>
+      ) : filtered.length ? (
         <div className="dashboard-grid" style={{ alignItems: "start" }}>
           <section className="panel padded-panel">
             <div className="panel-head">
@@ -1300,8 +1313,14 @@ export function GuidanceDetailCard({
 }
 
 /* Individual Student Report Section 11: Student Stress Level (Permissions-enforced!) */
-export function StudentStressLevelSection({ data, studentId }: { data: Data; studentId: string }) {
+export function StudentStressLevelSection({ data, studentId, unavailable }: {
+  data: Data;
+  studentId: string;
+  unavailable?: boolean;
+}) {
   const row = list(data, "shared_student_stress").find(r => r.student_id === studentId && r.has_shared_stress === true);
+
+  if (unavailable) return <Notice type="error">The shared stress level could not be loaded.</Notice>;
 
   if (!row || row.stress_level == null) {
     return (
@@ -1387,11 +1406,13 @@ export function StudentGuidanceReportTab({
   studentId,
   demo,
   viewerRole = "admin",
+  errors,
 }: {
   data: Data;
   studentId: string;
   demo: boolean;
   viewerRole?: "admin" | "staff";
+  errors?: SharedGuidanceErrors;
 }) {
   const sharedReports = useMemo(
     () => list(data, "shared_guidance_reports").filter(r => r.student_id === studentId),
@@ -1419,7 +1440,7 @@ export function StudentGuidanceReportTab({
   return (
     <div className="panel-stack" style={{ gap: 14 }}>
       {notice && <Notice>{notice}</Notice>}
-      <StudentStressLevelSection data={data} studentId={studentId} />
+      <StudentStressLevelSection data={data} studentId={studentId} unavailable={errors?.stress} />
 
       <div className="panel padded-panel">
         <div className="panel-head">
@@ -1428,7 +1449,9 @@ export function StudentGuidanceReportTab({
             <p>Only reports explicitly shared with your role by the school psychologist appear here.</p>
           </div>
         </div>
-        {sharedReports.length ? (
+        {errors?.reports ? (
+          <Notice type="error">Shared guidance reports could not be loaded.</Notice>
+        ) : sharedReports.length ? (
           <div className="panel-stack" style={{ gap: 14 }}>
             {sharedReports.map(rep => (
               <div key={rep.id} style={{ padding: 14, borderRadius: 10, border: "1px solid #e2e8f0" }}>
@@ -1445,6 +1468,7 @@ export function StudentGuidanceReportTab({
         )}
       </div>
 
+      {errors?.studentGuidance && <Notice type="error">Previously approved student guidance could not be loaded.</Notice>}
       {studentFacing.length > 0 && (
         <div className="panel padded-panel" style={{ borderColor: "var(--cobalt-line)" }}>
           <div className="panel-head">

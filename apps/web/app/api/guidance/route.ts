@@ -38,18 +38,21 @@ export async function GET(request: Request) {
   }
 
   // Admin & authorised teaching staff receive strictly scoped RPC projections only
-  const [{ data: sharedReports }, { data: sharedStress, error: stressError }, { data: studentApproved }] = await Promise.all([
+  const [sharedReports, sharedStress, studentApproved] = await Promise.all([
     client.rpc("read_shared_guidance_reports", { p_student_id: pid }),
     pid ? client.rpc("read_shared_student_stress", { p_student_id: pid }) : Promise.resolve({ data: [], error: null }),
-    pid ? client.rpc("read_student_approved_guidance", { p_student_id: pid }) : Promise.resolve({ data: [] }),
+    pid ? client.rpc("read_student_approved_guidance", { p_student_id: pid }) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (stressError) return fail("The shared stress level could not be loaded.", 503);
-
   return NextResponse.json(
     {
-      reports: sharedReports ?? [],
-      stress: (sharedStress as unknown[] | null)?.[0] ?? { has_shared_stress: false },
-      studentGuidance: studentApproved ?? [],
+      reports: sharedReports.data ?? [],
+      stress: (sharedStress.data as unknown[] | null)?.[0] ?? null,
+      studentGuidance: studentApproved.data ?? [],
+      errors: {
+        reports: Boolean(sharedReports.error),
+        stress: Boolean(sharedStress.error),
+        studentGuidance: Boolean(studentApproved.error),
+      },
     },
     { headers: { "Cache-Control": "no-store" } }
   );

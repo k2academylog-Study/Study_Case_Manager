@@ -571,7 +571,6 @@ export function Workspace({
                 personId={studentId}
                 defaultPeriod="month"
                 embeddedAnalytics
-                loadGuidanceOnDemand
                 viewerRole={role}
               />
             )
@@ -780,7 +779,7 @@ export function Workspace({
           {roster &&
             (roster.kind === "student" ? (
               <Modal title={String(roster.row.name) + " · performance"} close={() => setRoster(null)}>
-                <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded loadGuidanceOnDemand viewerRole={role} />
+                <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded viewerRole={role} />
               </Modal>
             ) : (
               <WorkRoster kind={roster.kind} parent={roster.row} data={data} demo={demo} run={run} close={() => setRoster(null)} />
