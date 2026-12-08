@@ -4,6 +4,9 @@
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",
+    "build:cloudflare": "opennextjs-cloudflare build",
+    "preview:cloudflare": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:cloudflare": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "start": "next start --port 3001",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -16,6 +19,7 @@
     "@neon/auth": "^0.8.2",
     "@neon/config": "^1.14.17",
     "@neon/env": "^2.1.20",
+    "@opennextjs/cloudflare": "^1.20.20",
     "framer-motion": "^12.23.26",
     "lucide-react": "^0.562.0",
     "next": "^16.1.0",
@@ -32,7 +36,8 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
   },
   "type": "module"
 }
