@@ -17,6 +17,10 @@
 
 ## Vercel
 
+The public website and website administration are a separate Vercel project from SCM. Set its Root Directory to `apps/website`, enable source files outside the root directory for `packages/deployment`, and use the Next.js settings in `apps/website/vercel.json`. Configure the website-only Neon database and Auth variables from `apps/website/.env.example`; do not copy SCM credentials into that project. Set `WEBSITE_URL` to the website's canonical HTTPS origin and `SCM_ORIGIN` to the existing independent SCM deployment's HTTPS origin. Register the exact website origin with Neon Auth before signing in.
+
+Keep SCM's `NEXT_PUBLIC_APP_URL` set to the public website origin so recovery links and `/scm/` redirects return through the website. The SCM deployment continues to use the repository-root service configuration and its existing database, AI binding and worker settings. Legacy SCM links on that independent deployment redirect to `/scm/` paths; external AI webhook routes retain their existing destinations.
+
 Import the repository as one project. Set the Vercel Root Directory to the repository root. The root [vercel.json](../vercel.json) defines the Next.js web service and the FastAPI AI service. Vercel discovers the FastAPI application in `apps/ai-service/app/main.py`.
 
 Configure these environment variables in Vercel Project Settings:
