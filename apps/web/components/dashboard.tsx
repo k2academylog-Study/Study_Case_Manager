@@ -10,6 +10,7 @@ import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { AcademicCharts } from "./academic-charts";
 import { AnimatedAccordion, AnimatedCard, AnimatedChart, AnimatedCounter, AnimatedProgressBar } from "./motion";
 import { Empty, Initials, PageHeading, Status } from "./ui";
+import { StaffDashboard } from "./staff-dashboard";
 
 const pct = (value: number | null) => value === null ? "—" : value + "%";
 function Stat({ title, value, suffix = "", note, icon: Icon, tone, link, index = 0 }: { title: string; value: number | null; suffix?: string; note: string; icon: LucideIcon; tone: string; link: string; index?: number }) {
@@ -157,6 +158,13 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
   const activeStudentReport = analytics === "students" && selectedStudentId && renderStudentReport;
   const activeStaffReport = analytics === "staff" && selectedStaffId && renderStaffReport;
   const firstChart = analytics === "staff" ? "Teaching activity" : metric === "Attendance" ? "Attendance overview" : metric === "Assessment" ? "Assessment trends" : "Assignment submissions";
+  if (role === "staff" && !analytics) return <StaffDashboard
+    data={data} name={name} base={base} staffId={staffId} demo={demo} filters={filters}
+    filtersOpen={showFilters} toggleFilters={() => setShowFilters(value => !value)}
+    filterBar={<FilterBar data={data} filters={filters} setFilters={setFilters} showStaff={false} />}
+    trend={<Trend data={data} filters={filters} today={today} metric={metric} />}
+    metricPicker={<select aria-label="Trend metric" value={metric} onChange={event => setMetric(event.target.value as typeof metric)}><option>Attendance</option><option>Assessment</option><option>Submissions</option></select>}
+  />;
   const upcomingEvents = <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Upcoming events</h2><p>Classes, deadlines, and institutional dates</p></div><Link className="text-link" href={base + "/calendar"}>Calendar</Link></div>{events.length ? <div className="event-rows">{events.map(row => <div key={row.id}><span className="small-icon cobalt"><CalendarDays size={17} /></span><div><strong>{String(row.title)}</strong><small>{academicDateTime(row.starts_at, String(settings?.timezone ?? "Asia/Kolkata"))}</small></div><Status value={row.event_type} /></div>)}</div> : <Empty title="No upcoming events" />}</section>;
   return <div className="dashboard">
     <PageHeading title={title} detail={academic ? "Compare attendance, assessment results, submissions, and syllabus coverage." : analytics ? "Review performance and academic operations across your institution." : "Here’s what’s happening across your academic workspace today."}>
