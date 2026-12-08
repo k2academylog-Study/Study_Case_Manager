@@ -1,4 +1,4 @@
-import { requiredOrigin, sameConfiguredOrigin } from "../../../packages/deployment/origin";
+import { requiredOrigin, sameConfiguredOrigin } from "./deployment-origin";
 
 export function websiteOrigin() {
   return requiredOrigin(process.env.WEBSITE_URL, "WEBSITE_URL");
