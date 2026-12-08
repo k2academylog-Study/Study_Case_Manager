@@ -5,6 +5,7 @@ import {
   STRESS_LEVEL_SCALE,
   buildGuidanceRecord,
   countWords,
+  guidanceSectionBlocks,
   saveAssessmentSchema,
   saveGuidanceSchema,
   saveStressSchema,
@@ -175,5 +176,28 @@ describe("Psychology validation and domain rules", () => {
     expect(teacherView.psychology_followups).toBeUndefined();
     // Only shared guidance projections for assigned students are passed
     expect((teacherView.shared_guidance_reports ?? []).length).toBeGreaterThanOrEqual(0);
+  });
+
+  it("extracts formatted authorised guidance sections cleanly for in-page viewing", () => {
+    const sample = demoData("2026-12-08");
+    const staffScoped = staffDemo(sample);
+    expect(Array.isArray(staffScoped.shared_guidance_reports ?? [])).toBe(true);
+
+    const area = MONTHLY_RATING_AREAS[0];
+    const syntheticBlocks = guidanceSectionBlocks({
+      selected_sections: ["emotional_wellbeing", "attention_concentration", "monthly_assessment"],
+      selected_observations: {
+        emotional_wellbeing: ["Appears calm and settled"],
+        attention_concentration: ["Focuses well during worked examples"],
+      },
+      manual_notes: {
+        emotional_wellbeing: "Responds positively to structured checklists.",
+      },
+      monthly_ratings: {
+        [area.key]: 4,
+      },
+    });
+    expect(syntheticBlocks.some(b => b.key === "emotional_wellbeing" && b.notes.includes("structured checklists"))).toBe(true);
+    expect(syntheticBlocks.some(b => b.key === "monthly_assessment" && b.ratings.some(r => r.includes(`${area.label}: 4/5`)))).toBe(true);
   });
 });

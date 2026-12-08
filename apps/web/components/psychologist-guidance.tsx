@@ -12,6 +12,7 @@ import {
   HeartPulse,
   History,
   Lock,
+  Printer,
   RefreshCw,
   Search,
   Send,
@@ -1042,6 +1043,7 @@ export function SharedGuidancePortal({
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [activeReportId, setActiveReportId] = useState(reports[0]?.id);
+  const [viewerReport, setViewerReport] = useState<Item | null>(null);
   const [notice, setNotice] = useState("");
 
   const filtered = reports.filter(r => {
@@ -1144,32 +1146,67 @@ export function SharedGuidancePortal({
                 const batch = st ? batchById.get(String(st.batch_id)) : undefined;
                 const selected = activeReport?.id === rep.id;
                 return (
-                  <button
+                  <div
                     key={rep.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setActiveReportId(rep.id)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setActiveReportId(rep.id);
+                      }
+                    }}
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
+                      display: "grid",
+                      gap: 10,
                       width: "100%",
                       textAlign: "left",
-                      padding: "10px 12px",
-                      borderRadius: 10,
+                      padding: "12px 14px",
+                      borderRadius: 11,
+                      cursor: "pointer",
                       border: selected ? "2px solid var(--cobalt)" : "1px solid var(--line)",
                       background: selected ? "var(--cobalt-soft)" : "#fff",
                     }}
                   >
-                    <div>
-                      <strong style={{ display: "block" }}>{String(rep.report_title)}</strong>
-                      <small style={{ color: "var(--muted)" }}>
-                        {String(st?.name ?? "Student")} ·{" "}
-                        {batch ? `${rowName(data, "classes", batch.class_id)} · ${String(batch.name)}` : "—"} ·{" "}
-                        {String(rep.report_date)}
-                      </small>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ display: "block" }}>{String(rep.report_title)}</strong>
+                        <small style={{ color: "var(--muted)" }}>
+                          {String(st?.name ?? "Student")} ·{" "}
+                          {batch ? `${rowName(data, "classes", batch.class_id)} · ${String(batch.name)}` : "—"} ·{" "}
+                          {String(rep.report_date)}
+                        </small>
+                      </div>
+                      <span className="tag" style={{ textTransform: "capitalize" }}>{String(rep.status)}</span>
                     </div>
-                    <span className="tag" style={{ textTransform: "capitalize" }}>{String(rep.status)}</span>
-                  </button>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        style={{ padding: "6px 12px", fontSize: ".8rem" }}
+                        onClick={e => {
+                          e.stopPropagation();
+                          setActiveReportId(rep.id);
+                          setViewerReport(rep);
+                        }}
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        style={{ padding: "6px 12px", fontSize: ".8rem" }}
+                        onClick={e => {
+                          e.stopPropagation();
+                          setActiveReportId(rep.id);
+                          void downloadPdf(rep);
+                        }}
+                      >
+                        <Download size={14} /> Download PDF
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -1177,7 +1214,12 @@ export function SharedGuidancePortal({
 
           <section className="panel padded-panel">
             {activeReport ? (
-              <GuidanceDetailCard report={activeReport} data={data} onDownload={() => downloadPdf(activeReport)} />
+              <GuidanceDetailCard
+                report={activeReport}
+                data={data}
+                onView={() => setViewerReport(activeReport)}
+                onDownload={() => void downloadPdf(activeReport)}
+              />
             ) : (
               <Empty title="Select a report" text="Choose a shared report from the list to inspect authorised guidance." />
             )}
@@ -1187,6 +1229,15 @@ export function SharedGuidancePortal({
         <Empty
           title="No shared guidance reports"
           text="Only reports explicitly published and shared by the institution's psychologist appear here."
+        />
+      )}
+
+      {viewerReport && (
+        <GuidanceReportViewerModal
+          report={viewerReport}
+          data={data}
+          onClose={() => setViewerReport(null)}
+          onDownload={() => void downloadPdf(viewerReport)}
         />
       )}
     </div>
@@ -1203,50 +1254,17 @@ function GuidanceSectionList({ content, showTitles = true }: { content: Record<s
         </ul>
       )}
       {section.notes && <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{section.notes}</p>}
-      {section.ratings.length > 0 && <p style={{ margin: "4px 0" }}>{section.ratings.join(" ? ")}</p>}
+      {section.ratings.length > 0 && <p style={{ margin: "4px 0" }}>{section.ratings.join(" · ")}</p>}
     </div>
   ));
 }
 
-export function GuidanceDetailCard({
-  report,
-  data,
-  onDownload,
-}: {
-  report: Item;
-  data: Data;
-  onDownload?: () => void;
-}) {
-  const student = list(data, "students").find(s => s.id === report.student_id);
-  const batch = student ? list(data, "batches").find(b => b.id === student.batch_id) : undefined;
+function GuidanceReportBody({ report }: { report: Item }) {
   const content = (report.approved_content as Record<string, unknown> | undefined) ?? {};
   const stressDesc = stressDescriptor(report.shared_stress_level as number | undefined);
 
   return (
-    <div className="panel-stack" style={{ gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
-        <div>
-          <span className="tag" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)", marginBottom: 6 }}>
-            <FileCheck2 size={12} /> Psychologist Guidance Report ({String(report.status)})
-          </span>
-          <h2 style={{ margin: 0 }}>{String(report.report_title)}</h2>
-          <p style={{ margin: "4px 0 0", fontSize: ".85rem" }}>
-            {String(student?.name ?? "Student")} ({String(student?.admission_number ?? "—")}) ·{" "}
-            {batch ? `${rowName(data, "classes", batch.class_id)} · ${String(batch.name)}` : ""} · Date:{" "}
-            <strong>{String(report.report_date)}</strong>
-          </p>
-          <small style={{ color: "var(--muted)" }}>
-            Shared by: {String(report.psychologist_name ?? "School Psychologist")}
-            {report.psychologist_designation ? ` (${String(report.psychologist_designation)})` : ""}
-          </small>
-        </div>
-        {onDownload && (
-          <button type="button" className="button button-secondary" onClick={onDownload}>
-            <Download size={15} /> Download Guidance PDF
-          </button>
-        )}
-      </div>
-
+    <>
       {stressDesc && (
         <div
           style={{
@@ -1271,7 +1289,7 @@ export function GuidanceDetailCard({
       {Boolean(content.guidance_summary) && (
         <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
           <strong style={{ display: "block", marginBottom: 4 }}>Guidance Summary</strong>
-          <p style={{ margin: 0 }}>{String(content.guidance_summary)}</p>
+          <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{String(content.guidance_summary)}</p>
         </div>
       )}
 
@@ -1281,25 +1299,25 @@ export function GuidanceDetailCard({
         {Boolean(content.recommended_academic_support) && (
           <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--line)" }}>
             <strong style={{ fontSize: ".84rem" }}>Recommended Academic Support</strong>
-            <p style={{ fontSize: ".84rem", marginTop: 4 }}>{String(content.recommended_academic_support)}</p>
+            <p style={{ fontSize: ".84rem", marginTop: 4, whiteSpace: "pre-wrap" }}>{String(content.recommended_academic_support)}</p>
           </div>
         )}
         {Boolean(content.recommended_emotional_support) && (
           <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--line)" }}>
             <strong style={{ fontSize: ".84rem" }}>Recommended Emotional Support</strong>
-            <p style={{ fontSize: ".84rem", marginTop: 4 }}>{String(content.recommended_emotional_support)}</p>
+            <p style={{ fontSize: ".84rem", marginTop: 4, whiteSpace: "pre-wrap" }}>{String(content.recommended_emotional_support)}</p>
           </div>
         )}
         {Boolean(content.recommended_classroom_adjustments) && (
           <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--line)" }}>
             <strong style={{ fontSize: ".84rem" }}>Recommended Classroom Adjustments</strong>
-            <p style={{ fontSize: ".84rem", marginTop: 4 }}>{String(content.recommended_classroom_adjustments)}</p>
+            <p style={{ fontSize: ".84rem", marginTop: 4, whiteSpace: "pre-wrap" }}>{String(content.recommended_classroom_adjustments)}</p>
           </div>
         )}
         {Boolean(content.teacher_action_points) && (
           <div style={{ padding: 10, borderRadius: 8, border: "1px solid var(--line)" }}>
             <strong style={{ fontSize: ".84rem" }}>Teacher Action Points</strong>
-            <p style={{ fontSize: ".84rem", marginTop: 4 }}>{String(content.teacher_action_points)}</p>
+            <p style={{ fontSize: ".84rem", marginTop: 4, whiteSpace: "pre-wrap" }}>{String(content.teacher_action_points)}</p>
           </div>
         )}
       </div>
@@ -1309,6 +1327,177 @@ export function GuidanceDetailCard({
           <strong>Follow-up Instructions:</strong> {String(content.followup_instructions)}
           {report.next_review_date ? ` (Next review: ${String(report.next_review_date)})` : ""}
         </div>
+      )}
+    </>
+  );
+}
+
+/** In-page formatted report viewer modal for Admin & Authorised Staff. */
+export function GuidanceReportViewerModal({
+  report,
+  data,
+  onClose,
+  onDownload,
+}: {
+  report: Item;
+  data: Data;
+  onClose: () => void;
+  onDownload?: () => void;
+}) {
+  const student = list(data, "students").find(s => s.id === report.student_id);
+  const batch = student ? list(data, "batches").find(b => b.id === student.batch_id) : undefined;
+  const institution = String(list(data, "institution_settings")[0]?.institution_name ?? "Study Case Manager");
+
+  return (
+    <Modal
+      title={String(report.report_title ?? "Guidance Report")}
+      close={onClose}
+      style={{ maxWidth: 840, width: "min(840px, calc(100% - 20px))" }}
+    >
+      <div className="panel-stack" style={{ gap: 14 }}>
+        <div
+          style={{
+            padding: "16px 18px",
+            borderRadius: 12,
+            background: "linear-gradient(125deg, #0b1f4c 0%, #1d4ed8 72%, #dc2626 120%)",
+            color: "#ffffff",
+            display: "grid",
+            gap: 6,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+            <span style={{ fontSize: ".74rem", fontWeight: 750, letterSpacing: ".06em", textTransform: "uppercase", color: "#dbeafe" }}>
+              {institution} · Confidential Guidance Report
+            </span>
+            <span
+              style={{
+                padding: "3px 10px",
+                borderRadius: 999,
+                background: "rgba(255,255,255,0.18)",
+                border: "1px solid rgba(255,255,255,0.3)",
+                fontSize: ".74rem",
+                fontWeight: 700,
+                textTransform: "capitalize",
+              }}
+            >
+              {String(report.status ?? "published")}
+            </span>
+          </div>
+          <h2 style={{ margin: 0, color: "#ffffff", fontSize: "1.25rem" }}>
+            {String(report.report_title)}
+          </h2>
+          <div style={{ fontSize: ".85rem", color: "#eff6ff" }}>
+            <strong>{String(student?.name ?? "Student")}</strong>
+            {student?.admission_number ? ` (${String(student.admission_number)})` : ""}
+            {batch ? ` · ${rowName(data, "classes", batch.class_id)} · ${String(batch.name)}` : ""}
+            {" · "}Date: <strong>{String(report.report_date ?? "—")}</strong>
+          </div>
+          <div style={{ fontSize: ".8rem", color: "#dbeafe" }}>
+            Prepared by: {String(report.psychologist_name ?? "School Psychologist")}
+            {report.psychologist_designation ? ` (${String(report.psychologist_designation)})` : ""}
+            {report.next_review_date ? ` · Next review: ${String(report.next_review_date)}` : ""}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "9px 12px",
+            borderRadius: 9,
+            background: "var(--cobalt-soft)",
+            border: "1px solid var(--cobalt-line)",
+            color: "var(--cobalt-dark)",
+            fontSize: ".82rem",
+          }}
+        >
+          <ShieldCheck size={16} style={{ flexShrink: 0 }} />
+          <span>Only psychologist-authorised sections and guidance approved for your role are shown here.</span>
+        </div>
+
+        <GuidanceReportBody report={report} />
+
+        <div className="form-actions no-print" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+          <button type="button" className="button button-secondary" onClick={() => window.print()}>
+            <Printer size={15} /> Print
+          </button>
+          {onDownload && (
+            <button type="button" className="button button-secondary" onClick={onDownload}>
+              <Download size={15} /> Download PDF
+            </button>
+          )}
+          <button type="button" className="button button-primary" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function GuidanceDetailCard({
+  report,
+  data,
+  onDownload,
+  onView,
+}: {
+  report: Item;
+  data: Data;
+  onDownload?: () => void;
+  onView?: () => void;
+}) {
+  const student = list(data, "students").find(s => s.id === report.student_id);
+  const batch = student ? list(data, "batches").find(b => b.id === student.batch_id) : undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+
+  const handleView = () => {
+    if (onView) {
+      onView();
+    } else {
+      setInternalOpen(true);
+    }
+  };
+
+  return (
+    <div className="panel-stack" style={{ gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
+        <div>
+          <span className="tag" style={{ background: "var(--cobalt-tint)", color: "var(--cobalt-dark)", marginBottom: 6 }}>
+            <FileCheck2 size={12} /> Psychologist Guidance Report ({String(report.status)})
+          </span>
+          <h2 style={{ margin: 0 }}>{String(report.report_title)}</h2>
+          <p style={{ margin: "4px 0 0", fontSize: ".85rem" }}>
+            {String(student?.name ?? "Student")} ({String(student?.admission_number ?? "—")}) ·{" "}
+            {batch ? `${rowName(data, "classes", batch.class_id)} · ${String(batch.name)}` : ""} · Date:{" "}
+            <strong>{String(report.report_date)}</strong>
+          </p>
+          <small style={{ color: "var(--muted)" }}>
+            Shared by: {String(report.psychologist_name ?? "School Psychologist")}
+            {report.psychologist_designation ? ` (${String(report.psychologist_designation)})` : ""}
+          </small>
+        </div>
+        <div className="row-field" style={{ gap: 8 }}>
+          <button type="button" className="button button-primary" onClick={handleView}>
+            <Eye size={15} /> View
+          </button>
+          {onDownload && (
+            <button type="button" className="button button-secondary" onClick={onDownload}>
+              <Download size={15} /> Download Guidance PDF
+            </button>
+          )}
+        </div>
+      </div>
+
+      <GuidanceReportBody report={report} />
+
+      {!onView && internalOpen && (
+        <GuidanceReportViewerModal
+          report={report}
+          data={data}
+          onClose={() => setInternalOpen(false)}
+          onDownload={onDownload}
+        />
       )}
     </div>
   );
@@ -1425,6 +1614,7 @@ export function StudentGuidanceReportTab({
     [data, studentId]
   );
   const [notice, setNotice] = useState("");
+  const [viewingStudentGuidance, setViewingStudentGuidance] = useState<Item | null>(null);
 
   async function downloadScoped(type: "guidance_admin" | "guidance_staff" | "guidance_student", repId: string) {
     setNotice("");
@@ -1486,13 +1676,22 @@ export function StudentGuidanceReportTab({
                 <div key={sg.id} style={{ padding: 14, borderRadius: 10, background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", display: "grid", gap: 8 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                     <strong>{String(sg.report_title)} ({String(sg.report_date)})</strong>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() => downloadScoped("guidance_student", sg.id)}
-                    >
-                      <Download size={14} /> Student Guidance PDF
-                    </button>
+                    <div className="row-field" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={() => setViewingStudentGuidance(sg)}
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={() => downloadScoped("guidance_student", sg.id)}
+                      >
+                        <Download size={14} /> Student Guidance PDF
+                      </button>
+                    </div>
                   </div>
                   {Boolean(sc.summary) && <p style={{ margin: 0 }}>{String(sc.summary)}</p>}
                   {Boolean(sc.encouragement_note) && <p style={{ margin: 0 }}><strong>Encouragement:</strong> {String(sc.encouragement_note)}</p>}
@@ -1504,6 +1703,74 @@ export function StudentGuidanceReportTab({
           </div>
         </div>
       )}
+
+      {viewingStudentGuidance && (() => {
+        const sc = (viewingStudentGuidance.student_approved_content as Record<string, unknown> | undefined) ?? {};
+        return (
+          <Modal
+            title={String(viewingStudentGuidance.report_title ?? "Student-Facing Guidance")}
+            close={() => setViewingStudentGuidance(null)}
+            style={{ maxWidth: 700, width: "min(700px, calc(100% - 20px))" }}
+          >
+            <div className="panel-stack" style={{ gap: 12 }}>
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: 12,
+                  background: "linear-gradient(125deg, #0b1f4c 0%, #1d4ed8 100%)",
+                  color: "#ffffff",
+                }}
+              >
+                <small style={{ color: "#dbeafe", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>
+                  Student-Facing Guidance · {String(viewingStudentGuidance.report_date ?? "—")}
+                </small>
+                <h2 style={{ margin: "4px 0 0", color: "#ffffff", fontSize: "1.18rem" }}>
+                  {String(viewingStudentGuidance.report_title)}
+                </h2>
+              </div>
+              {Boolean(sc.summary) && (
+                <div style={{ padding: 12, borderRadius: 10, background: "var(--surface)", border: "1px solid var(--line)" }}>
+                  <strong style={{ display: "block", marginBottom: 4 }}>Summary</strong>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{String(sc.summary)}</p>
+                </div>
+              )}
+              {Boolean(sc.encouragement_note) && (
+                <div style={{ padding: 12, borderRadius: 10, background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)" }}>
+                  <strong style={{ display: "block", marginBottom: 4, color: "var(--cobalt-dark)" }}>Encouragement</strong>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{String(sc.encouragement_note)}</p>
+                </div>
+              )}
+              {Boolean(sc.study_tips) && (
+                <div style={{ padding: 12, borderRadius: 10, border: "1px solid var(--line)" }}>
+                  <strong style={{ display: "block", marginBottom: 4 }}>Study Tips</strong>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{String(sc.study_tips)}</p>
+                </div>
+              )}
+              {Boolean(sc.next_steps) && (
+                <div style={{ padding: 12, borderRadius: 10, border: "1px solid var(--line)" }}>
+                  <strong style={{ display: "block", marginBottom: 4 }}>Next Steps</strong>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{String(sc.next_steps)}</p>
+                </div>
+              )}
+              <div className="form-actions no-print" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <button type="button" className="button button-secondary" onClick={() => window.print()}>
+                  <Printer size={15} /> Print
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void downloadScoped("guidance_student", viewingStudentGuidance.id)}
+                >
+                  <Download size={14} /> Download PDF
+                </button>
+                <button type="button" className="button button-primary" onClick={() => setViewingStudentGuidance(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }
