@@ -1,10 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { signJwt, verifyJwt } from "@/lib/auth-jwt";
+import { appOrigin } from "@/lib/app-origin";
 import { portalCookieName, resolvePortalFromRequestParts } from "@/lib/portal";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 export async function proxy(request: NextRequest) {
+  const incoming = new URL(request.url);
+  if (incoming.pathname === "/scm") {
+    return NextResponse.redirect(new URL(`/scm/${incoming.search}`, appOrigin()), 308);
+  }
   const secret = process.env.AUTH_SECRET;
   const portal = resolvePortalFromRequestParts({
     pathname: request.nextUrl.pathname,
@@ -63,6 +68,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/admin",
     "/admin/:path*",
     "/staff",

@@ -1,0 +1,37 @@
+.why-page { display: flow-root; }
+.why-page > section { margin-block: 0; }
+.why-page > .why-opening,
+#main .why-page > .section,
+.why-page > .section,
+.why-page > .editorial-band,
+.why-page > .admission-banner { padding-block: 30px; }
+.why-page .why-opening > .container { gap: 45px; }
+.why-page .why-opening .eyebrow { margin-bottom: 18px; }
+.why-page .why-opening p:not(.eyebrow) { margin-block: 20px; }
+.why-page .why-principles { margin-top: 26px; }
+.why-page .editorial-split { gap: 40px; }
+.why-page .editorial-photo { height: 340px; }
+.why-page .editorial-copy > .eyebrow { margin-bottom: 18px; }
+.why-page .editorial-copy > p:not(.eyebrow) { margin-block: 18px; }
+.why-page .why-detail-grid { gap: 24px; margin-top: 26px; }
+.why-page .why-detail-grid > article { padding: 26px; }
+.why-page .why-detail-grid .eyebrow { margin-block: 0 16px; }
+.why-page .why-detail-grid h3 { margin-bottom: 16px; }
+.why-page .why-detail-grid p:last-child { margin-bottom: 0; }
+.why-page .learning-conversation { margin-top: 26px; }
+.why-page .learning-conversation p { margin-block: 14px; }
+@media (max-width: 640px) {
+  .why-page > .why-opening,
+  #main .why-page > .section,
+  .why-page > .section,
+  .why-page > .editorial-band,
+  .why-page > .admission-banner { padding-block: 22px; }
+  .why-page .why-opening > .container { gap: 24px; }
+  .why-page .why-opening p:not(.eyebrow) { margin-block: 18px; }
+  .why-page .why-principles { margin-top: 22px; }
+  .why-page .editorial-split { gap: 24px; }
+  .why-page .editorial-photo { height: 245px; }
+  .why-page .why-detail-grid { margin-top: 22px; gap: 20px; }
+  .why-page .why-detail-grid > article { padding: 22px; }
+  .why-page .learning-conversation { margin-top: 22px; }
+}

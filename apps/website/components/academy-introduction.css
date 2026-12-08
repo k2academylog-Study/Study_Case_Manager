@@ -1,0 +1,68 @@
+.academy-introduction { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at 2% 0, #e1edff, transparent 55%), linear-gradient(120deg, #f1f6ff, #fff 55%, #fff4f5); border-block: 1px solid #e4ebf5; }
+.academy-intro-backdrop { position: absolute; z-index: -2; inset: 0 0 0 30%; background: url('/images/classroom.jpg') center 42% / cover; opacity: .1; mask-image: linear-gradient(90deg, transparent, #000 58%); pointer-events: none; }
+.academy-introduction::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(#7da3d4 1px, transparent 1px); background-size: 24px 24px; opacity: .18; mask-image: linear-gradient(135deg, #000, transparent 50%); pointer-events: none; }
+.academy-intro-orb { position: absolute; width: 420px; height: 420px; right: -210px; top: -180px; border: 1px solid #0047ab17; border-radius: 50%; pointer-events: none; animation: academy-intro-drift 12s ease-in-out infinite alternate; }
+.academy-intro-orb::before, .academy-intro-orb::after { content: ''; position: absolute; inset: 45px; border: 1px solid #0047ab17; border-radius: 50%; }
+.academy-intro-orb::after { inset: 90px; border-color: #d7192020; }
+.academy-introduction > .container { position: relative; }
+.academy-intro-heading { align-items: center; gap: 60px; }
+.academy-intro-heading .eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 27px; }
+.academy-intro-heading .eyebrow > span { width: 7px; height: 7px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 5px #d719200c; }
+.academy-intro-heading h2 { color: var(--deep); font-size: clamp(34px, 4vw, 55px); line-height: 1.16; letter-spacing: -.05em; text-wrap: balance; }
+.academy-intro-heading h2 em { color: var(--red); }
+.academy-intro-heading-line { display: block; width: 68px; height: 4px; margin-top: 26px; border-radius: 5px; background: linear-gradient(90deg, var(--cobalt) 70%, var(--red) 70%); }
+.academy-intro-message { padding: 27px 30px; border: 1px solid #ffffffd9; border-radius: 18px; background: #ffffffb8; backdrop-filter: blur(12px); box-shadow: 0 12px 40px #00245e06; }
+.academy-intro-message > svg { color: var(--red); opacity: .7; }
+.academy-intro-message > p { margin: 13px 0 23px; color: #4f627d; font-size: 14px; line-height: 1.95; }
+.academy-intro-link { display: inline-flex; align-items: center; gap: 16px; color: var(--cobalt); font-size: 12px; font-weight: 700; }
+.academy-intro-link > span { display: inline-grid; place-items: center; width: 34px; height: 34px; color: #fff; background: var(--cobalt); border-radius: 50%; transition: transform .3s ease, background .3s ease; }
+.academy-intro-link:hover > span, .academy-intro-link:focus-visible > span { transform: translate(3px, -3px); background: var(--red); }
+.academy-intro-principles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 44px; }
+.intro-principle { min-width: 0; overflow: hidden; background: #ffffffed; border: 1px solid #dce5f3; border-radius: 16px; box-shadow: 0 6px 20px #00245e04; transition: opacity 650ms ease var(--reveal-delay, 0ms), transform .45s ease, box-shadow .45s ease, border-color .45s ease; }
+.intro-principle-art { position: relative; isolation: isolate; height: 116px; overflow: hidden; background: linear-gradient(125deg, #e4efff, #f6f9ff); border-bottom: 1px solid #e0eafa; }
+.intro-principle-tone-1 .intro-principle-art { background: linear-gradient(125deg, #ffedef, #fff8f8); border-color: #f4e2e5; }
+.intro-principle-tone-2 .intro-principle-art { background: linear-gradient(125deg, #e5eaf5, #f7f9ff); }
+.intro-principle-icon { display: grid; place-items: center; position: absolute; top: 26px; left: 28px; width: 64px; height: 64px; color: var(--cobalt); border: 1px solid #cedff7; background: #ffffffd9; border-radius: 17px; box-shadow: 0 5px 15px #0047ab09; transition: transform .5s ease, background .4s ease, color .4s ease; }
+.intro-principle-tone-1 .intro-principle-icon { color: var(--red); border-color: #f5cfd4; }
+.intro-principle-tone-2 .intro-principle-icon { color: var(--deep); }
+.intro-principle-path { position: absolute; z-index: -1; inset: auto 0 0 auto; width: 80%; height: 100%; color: #0047ab27; }
+.intro-principle-path path { stroke: currentColor; stroke-width: 1.2; stroke-dasharray: 5 6; transition: stroke-dashoffset 1s ease; }
+.intro-principle-path circle { fill: #80a6d9; stroke: #fff; stroke-width: 2; }
+.intro-principle-tone-1 .intro-principle-path { color: #d7192027; }
+.intro-principle-tone-1 .intro-principle-path circle { fill: #df7b84; }
+.intro-principle-ring { position: absolute; width: 115px; height: 115px; right: 42px; bottom: -70px; border: 1px solid #0047ab12; border-radius: 50%; animation: academy-intro-drift 8s ease-in-out infinite alternate; }
+.intro-principle-tone-1 .intro-principle-ring { animation-delay: -3s; border-color: #d7192018; }
+.intro-principle-tone-2 .intro-principle-ring { animation-delay: -5s; }
+.intro-principle-body { padding: 24px 28px 23px; }
+.intro-principle-body h3 { font-size: 18px; color: var(--deep); line-height: 1.4; letter-spacing: -.025em; }
+.intro-principle-body p { margin: 11px 0 21px; font-size: 13px; color: #64748b; line-height: 1.85; }
+.intro-principle-rule { display: block; width: 27px; height: 3px; background: var(--cobalt); border-radius: 4px; transition: width .45s ease, background .45s ease; }
+.intro-principle-tone-1 .intro-principle-rule { background: var(--red); }
+.intro-principle:hover { transform: translateY(-6px); border-color: #a9c4e9; box-shadow: 0 17px 30px #00245e10; }
+.intro-principle:hover .intro-principle-icon { transform: rotate(-5deg) translateY(-2px); color: #fff; background: var(--cobalt); }
+.intro-principle-tone-1:hover .intro-principle-icon { background: var(--red); }
+.intro-principle:hover .intro-principle-path path { stroke-dashoffset: -33; }
+.intro-principle:hover .intro-principle-rule { width: 54px; }
+.academy-intro-credit { margin: 15px 0 0; text-align: right; font-size: 7px; color: #7b8ba1; }
+@keyframes academy-intro-drift { from { transform: translateY(-6px) rotate(-12deg); } to { transform: translateY(10px) rotate(12deg); } }
+@media (max-width: 900px) { .academy-intro-heading { gap: 30px; }.academy-intro-heading h2 { font-size: 38px; }.intro-principle-body { padding-inline: 20px; }.intro-principle-body h3 { font-size: 17px; } }
+@media (max-width: 640px) {
+  .academy-intro-heading { grid-template-columns: 1fr; gap: 25px; }
+  .academy-intro-heading .eyebrow { margin-bottom: 20px; font-size: 8px; }
+  .academy-intro-heading h2 { font-size: clamp(31px, 8.5vw, 40px); }
+  .academy-intro-heading-line { margin-top: 20px; }
+  .academy-intro-message { padding: 23px; border-radius: 14px; }
+  .academy-intro-message > p { font-size: 13px; }
+  .academy-intro-link { font-size: 11px; gap: 12px; }
+  .academy-intro-principles { grid-template-columns: 1fr; gap: 18px; margin-top: 28px; }
+  .intro-principle-art { height: 102px; }
+  .intro-principle-icon { top: 21px; left: 24px; width: 60px; height: 60px; }
+  .intro-principle-body { padding: 22px 24px; }
+  .intro-principle-body h3 { font-size: 19px; }
+  .intro-principle-body p { font-size: 13px; }
+  .academy-intro-backdrop { inset: 0; opacity: .065; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .academy-introduction *, .academy-introduction *::before, .academy-introduction *::after { animation: none !important; transition: none !important; }
+  .intro-principle:hover, .intro-principle:hover .intro-principle-icon, .academy-intro-link:hover > span { transform: none; }
+}

@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -206,7 +208,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
         assigned_batch_ids: assignedBatchIds,
         assigned_student_ids: assignedStudentIds,
       };
-      const res = await fetch("/api/admin/psychologists", {
+      const res = await scmFetch("/api/admin/psychologists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -240,7 +242,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
     setBusy(true);
     setNotice({});
     try {
-      const res = await fetch("/api/admin/psychologists", {
+      const res = await scmFetch("/api/admin/psychologists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "toggle-status", psychologist_id: psych.id, account_status: nextStatus }),
@@ -269,7 +271,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
     setBusy(true);
     setNotice({});
     try {
-      const res = await fetch("/api/admin/psychologists", {
+      const res = await scmFetch("/api/admin/psychologists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "generate-credentials", psychologist_id: psych.id }),
@@ -298,7 +300,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
     setBusy(true);
     setNotice({});
     try {
-      const res = await fetch("/api/admin/psychologists", {
+      const res = await scmFetch("/api/admin/psychologists", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "send-recovery", psychologist_id: psych.id }),
@@ -553,7 +555,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
                   value={email}
                   disabled={modalMode === "edit"}
                   onChange={e => setEmail(e.target.value)}
-                  placeholder="psychologist@k2academy.edu"
+                  placeholder="Psychologist email address"
                   required
                 />
               </label>

@@ -1,4 +1,7 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+import { scmPath } from "@/lib/scm-path";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Upload } from "lucide-react";
@@ -11,7 +14,7 @@ export function RecordFile({type,id,exists,editable=true,version}:{type:"student
   const [status,setStatus]=useState<{error?:string;success?:string}>({});
   const attachment=type==="assignment";
   const name=attachment?"attachment":type==="institution"?"logo":"profile photo";
-  const path="/api/files?type="+type+"&id="+id;
+  const path=scmPath("/api/files?type="+type+"&id="+id);
   const hasFile=exists||rev>0;
   const previewUrl=path+"&v="+encodeURIComponent((version??"")+":"+rev);
   async function upload(file:File|undefined){
@@ -20,7 +23,7 @@ export function RecordFile({type,id,exists,editable=true,version}:{type:"student
     try{
       const data=new FormData();
       data.set("type",type);data.set("id",id);data.set("file",file);
-      const response=await fetch("/api/files",{method:"POST",body:data});
+      const response=await scmFetch("/api/files",{method:"POST",body:data});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error);
       setRev(value=>value+1);

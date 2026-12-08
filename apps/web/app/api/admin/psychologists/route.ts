@@ -1,3 +1,5 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
+import { scmAbsoluteUrl } from "@/lib/scm-path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { actor, apiAllowed, appUrl, db, serviceDb, staffAuthAccount } from "@/lib/db";
@@ -137,8 +139,7 @@ async function syncAssignments(
 }
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (!origin || ![new URL(request.url).origin, new URL(appUrl()).origin].includes(origin)) {
+  if (!isScmRequestOrigin(request)) {
     return fail("Invalid request origin.", 403);
   }
   const user = await actor();
@@ -480,7 +481,7 @@ export async function POST(request: Request) {
     if (!stf?.email) return fail("No email address is registered for this psychologist.");
 
     const authClient = await db();
-    await authClient.auth.resetPasswordForEmail(stf.email, { redirectTo: appUrl() + "/auth/confirm" });
+    await authClient.auth.resetPasswordForEmail(stf.email, { redirectTo: scmAbsoluteUrl("/auth/confirm", appUrl()) });
     return NextResponse.json({ sent: true, email: stf.email });
   } catch (err) {
     console.error("[api/admin/psychologists]:", err);

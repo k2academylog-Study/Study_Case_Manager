@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 import { useState } from "react";
 import { Link2 } from "lucide-react";
 import { Notice } from "./ui";
@@ -56,11 +58,11 @@ export function IntegrationCheck({ online }: { online: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/ai/integrations?verify=true", { cache: "no-store" });
+      const response = await scmFetch("/api/ai/integrations?verify=true", { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setStatus(result);
-      const usageResponse = await fetch("/api/ai/usage", { cache: "no-store" });
+      const usageResponse = await scmFetch("/api/ai/usage", { cache: "no-store" });
       if (usageResponse.ok) setUsage(await usageResponse.json());
     } catch (err) {
       setError((err as Error).message);

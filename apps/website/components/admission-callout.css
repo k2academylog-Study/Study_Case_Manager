@@ -1,0 +1,2 @@
+.admission-editable { isolation: isolate; }
+.admission-editable-background { position: absolute; inset: 0; z-index: -1; background-size: cover; pointer-events: none; }

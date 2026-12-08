@@ -704,7 +704,7 @@ export function PsychologistStudentsPage({
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   {!demo && !imgError[selectedStudent.id] ? (
                     <img
-                      src={`/api/files?type=student&id=${selectedStudent.id}`}
+                      src={`/scm/api/files?type=student&id=${selectedStudent.id}`}
                       alt={String(selectedStudent.name)}
                       onError={() => setImgError(prev => ({ ...prev, [selectedStudent.id]: true }))}
                       style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--cobalt-line)" }}

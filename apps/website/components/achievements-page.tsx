@@ -1,0 +1,6 @@
+import { PageText } from "@/components/page-content";
+import Link from "next/link";
+import { ArrowUpRight, Trophy } from "lucide-react";
+import { AcademyBanner, MonitoringSupport, TopScorers } from "@/components/achievements";
+import type { HomeContent } from "@/lib/home-content";
+export function AchievementsContent({ content }: { content: HomeContent }) { const scorers=content.sections.find(section=>section.id==="achievements")!; return <><AcademyBanner /><MonitoringSupport /><div className="achievement-divider container"><Trophy size={25} /><span><PageText field="route-achievements.Achievements.1ezagbj" fallback="EFFORT. PROGRESS. ACHIEVEMENT." /></span><i /></div><TopScorers section={scorers} expanded /><section className="achievement-cta"><div className="container"><div><p className="eyebrow light"><PageText field="route-achievements.Achievements.1ey3tr2" fallback="YOUR NEXT CHAPTER" /></p><h2><PageText field="route-achievements.Achievements.1lykpiz" fallback="Great journeys start" /><br /><PageText field="route-achievements.Achievements.1axk4gb" fallback="with a little direction." /></h2></div><Link href="/admissions" className="button red"><PageText field="route-achievements.Achievements.1f10ven" fallback="Find your programme" /> <ArrowUpRight size={18} /></Link></div></section></>; }

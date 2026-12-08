@@ -1,0 +1,23 @@
+.programmes-page { display: flow-root; }
+.programmes-page > section { margin-block: 0; }
+#main .programmes-page > .section,
+.programmes-page > .section,
+.programmes-page > .programme-guide { padding-block: 30px; }
+.programmes-page > .programme-index-opening { padding-block: 30px 24px; }
+.programmes-page .programme-index-top { margin-bottom: 20px; }
+.programmes-page .programme-index-bottom { margin-top: 24px; }
+.programmes-page .section-heading { margin-bottom: 26px; }
+.programmes-page .programme-guide-grid { margin-top: 24px; }
+.programmes-page .programme-guide-grid > article { padding-top: 20px; }
+.programmes-page .programme-questions > div > p:not(.eyebrow) { margin-block: 18px; }
+@media (max-width: 640px) {
+  #main .programmes-page > .section,
+  .programmes-page > .section,
+  .programmes-page > .programme-guide { padding-block: 22px; }
+  .programmes-page > .programme-index-opening { padding-block: 22px 20px; }
+  .programmes-page .programme-index-top { margin-bottom: 18px; }
+  .programmes-page .programme-index-bottom { margin-top: 20px; gap: 20px; }
+  .programmes-page .section-heading { margin-bottom: 22px; }
+  .programmes-page .programme-guide-grid { margin-top: 22px; }
+  .programmes-page .programme-questions { gap: 24px; }
+}

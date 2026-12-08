@@ -1,0 +1,25 @@
+.website-admin .wa-page-studio .wa-sidebar { background: radial-gradient(circle at 0 0, #0a448f, #00245e 55%); }
+.website-admin .wa-page-select { color: #c6dafa; margin: 0 0 20px; font-size: 10px; letter-spacing: .04em; }
+.website-admin .wa-page-select select { border-color: #ffffff45; background: #fff; color: #00245e; border-radius: 8px; padding: 12px 10px; font-size: 12px; }
+.website-admin .wa-page-studio .wa-sidebar > button { border-radius: 0 7px 7px 0; }
+.website-admin .wa-page-path { font-size: 12px; margin: 7px 0 0; color: #7890ad; overflow-wrap: anywhere; }
+.website-admin .wa-page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.website-admin .wa-page-name { font-size: 19px; line-height: 1.5; }
+.website-admin .wa-page-studio .wa-overview > div, .website-admin .wa-page-studio .wa-editor, .website-admin .wa-page-studio .wa-history > div { border-radius: 12px; }
+.website-admin .wa-page-studio .wa-button { border-radius: 7px; }
+.website-admin .wa-publish-note { font-size: 11px; color: #6b809d; margin: -5px 0 22px; line-height: 1.8; }
+.website-admin .wa-field-search { display: flex; align-items: center; gap: 8px; width: min(290px,100%); }
+.website-admin .wa-field-search input { min-width: 0; }
+.website-admin .wa-media-settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; padding: 22px; border: 1px solid #e0e8f4; border-radius: 10px; background: #f8fafd; }
+.website-admin .wa-media-copy { display: grid; gap: 20px; align-content: start; min-width: 0; }
+@media (max-width: 850px) {
+  .website-admin .wa-page-select { grid-column: 1/-1; margin-bottom: 10px; }
+  .website-admin .wa-page-studio .wa-sidebar-label { display: block; grid-column: 1/-1; margin-block: 8px 4px; }
+}
+@media (max-width: 540px) {
+  .website-admin .wa-media-settings { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
+  .website-admin .wa-page-actions { gap: 8px; }
+  .website-admin .wa-field-search { width: 100%; }
+  .website-admin .wa-page-studio .wa-toolbar { position: static; }
+  .website-admin .wa-page-name { font-size: 17px; }
+}

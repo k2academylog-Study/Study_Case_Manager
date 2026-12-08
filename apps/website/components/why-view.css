@@ -1,0 +1,6 @@
+.why-view-copy { min-width: 0; }
+.why-view-copy p { margin: 0 0 16px; font-size: 14px; line-height: 1.95; color: var(--muted); text-wrap: pretty; }
+.why-view-copy p:last-child { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .why-view-copy p { font-size: 13px; line-height: 1.9; margin-bottom: 14px; }
+}

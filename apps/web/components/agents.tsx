@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Activity, ClipboardCheck, Plus, Send, Sparkles } from "lucide-react";
@@ -11,7 +13,7 @@ import { Empty, Notice, PageHeading } from "./ui";
 import { InAppStaffMessages } from "./staff-messages";
 
 async function call<T>(path:string,body?:unknown):Promise<T>{
-  const response=await fetch("/api/ai/"+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  const response=await scmFetch("/api/ai/"+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
   const result=await response.json();
   if(!response.ok)throw new Error(result.error??"The AI request failed.");
   return result as T;

@@ -16,11 +16,12 @@ export async function sendEmail({
   html: string;
 }): Promise<EmailDeliveryResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || "onboarding@resend.dev";
+  const from = process.env.EMAIL_FROM;
 
   if (!apiKey) {
     return { success: false, error: "RESEND_API_KEY is not configured in .env.local" };
   }
+  if (!from) return { success: false, error: "EMAIL_FROM is not configured in .env.local" };
 
   try {
     const res = await fetch("https://api.resend.com/emails", {

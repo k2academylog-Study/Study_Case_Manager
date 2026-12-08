@@ -1,0 +1,16 @@
+{
+  "id": "/scm/",
+  "name": "Study Case Manager - K2 Academy",
+  "short_name": "SCM",
+  "description": "Intelligent academic and student management platform",
+  "start_url": "/scm/",
+  "scope": "/scm/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0047AB",
+  "icons": [
+    { "src": "/scm/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/scm/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/scm/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

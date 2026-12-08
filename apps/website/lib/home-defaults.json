@@ -1,0 +1,343 @@
+{
+  "site": {
+    "name": "K2 ACADEMY",
+    "strapline": "BEYOND COACHING.",
+    "topline": "Education with purpose. Excellence with direction.",
+    "tagline": "Beyond Coaching. Towards Excellence.",
+    "footerIntro": "Building knowledge. Shaping futures. One student at a time.",
+    "logo": ""
+  },
+  "sections": [
+    {
+      "id": "hero",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "THE NEXT CHAPTER STARTS HERE",
+        "title": "Building knowledge.",
+        "highlight": "Shaping futures.",
+        "description": "Big ambitions begin with a deeper understanding. Discover purposeful academic coaching that puts your child’s learning journey first.",
+        "primaryLabel": "Explore our programmes",
+        "primaryHref": "/programmes",
+        "secondaryLabel": "The K2 approach",
+        "secondaryHref": "/our-approach",
+        "photo": "/images/academy-campus.png",
+        "photoAlt": "Illustrative academy campus scene with a student",
+        "photoCredit": "Illustrative image | AI-generated",
+        "photoLabel": "BEYOND THE CLASSROOM",
+        "photoTitle": "A little clarity. A bigger possibility.",
+        "subjects": "CBSE 6–12 · JEE · NEET · Foundation"
+      },
+      "items": [
+        {
+          "title": "Where questions become understanding.",
+          "label": "CLARITY IN THE CLASSROOM",
+          "photo": "/images/classroom.jpg",
+          "photoAlt": "Sample classroom scene showing learners listening to a lesson",
+          "photoCredit": "Sample photography | Unsplash"
+        },
+        {
+          "title": "A focused moment. A confident next step.",
+          "label": "THE POWER OF PRACTICE",
+          "photo": "/images/study.jpg",
+          "photoAlt": "Sample photograph of a learner writing study notes",
+          "photoCredit": "Sample photography | Unsplash"
+        },
+        {
+          "title": "There is always more to discover.",
+          "label": "CURIOSITY WITHOUT LIMITS",
+          "photo": "/images/books.jpg",
+          "photoAlt": "Sample photograph of books lining a library",
+          "photoCredit": "Sample photography | Unsplash"
+        }
+      ]
+    },
+    {
+      "id": "achievements",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "CELEBRATING EXCELLENCE",
+        "title": "Our",
+        "highlight": "Top scorers",
+        "description": "Big dreams. Consistent effort. Outstanding milestones.",
+        "linkLabel": "Explore achievements",
+        "linkHref": "/achievements",
+        "studentsValue": "7000+",
+        "studentsLabel": "Students",
+        "studentsDetail": "Guided across batches",
+        "staffValue": "11+",
+        "staffLabel": "Experienced Staff",
+        "staffDetail": "Subject-specialist faculty",
+        "experienceValue": "23",
+        "experienceLabel": "Years of Experience",
+        "experienceDetail": "Teaching in Kumbakonam since 2003"
+      },
+      "items": [
+        {
+          "title": "JEE Main",
+          "name": "Aarav S.",
+          "score": "99.21",
+          "detail": "Percentile",
+          "year": "2026",
+          "status": "Sample",
+          "photo": "/images/sample-scorers.png",
+          "photoAlt": "Fictional student portrait for a sample result",
+          "photoCredit": "AI-generated sample portrait",
+          "photoPosition": "10% center"
+        },
+        {
+          "title": "NEET",
+          "name": "Diya R.",
+          "score": "680",
+          "detail": "/ 720 marks",
+          "year": "2026",
+          "status": "Sample",
+          "photo": "/images/sample-scorers.png",
+          "photoAlt": "Fictional student portrait for a sample result",
+          "photoCredit": "AI-generated sample portrait",
+          "photoPosition": "50% center"
+        },
+        {
+          "title": "CBSE XII",
+          "name": "Aditya K.",
+          "score": "98.6%",
+          "detail": "Overall score",
+          "year": "2026",
+          "status": "Sample",
+          "photo": "/images/sample-scorers.png",
+          "photoAlt": "Fictional student portrait for a sample result",
+          "photoCredit": "AI-generated sample portrait",
+          "photoPosition": "90% center"
+        }
+      ]
+    },
+    {
+      "id": "introduction",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "MORE THAN AN EXAMINATION",
+        "title": "Great learning begins",
+        "highlight": "with being understood.",
+        "description": "Every student brings different strengths, questions and ambitions. At K2 Academy, structured teaching and thoughtful guidance come together to make the next step clearer.",
+        "linkLabel": "Get to know K2 Academy",
+        "linkHref": "/about"
+      },
+      "items": [
+        {
+          "title": "Clarity before complexity",
+          "body": "Build strong concepts that support deeper learning."
+        },
+        {
+          "title": "Progress with purpose",
+          "body": "Connect practice, assessment and regular review."
+        },
+        {
+          "title": "Attention to the individual",
+          "body": "Make room for questions, confidence and growth."
+        }
+      ]
+    },
+    {
+      "id": "editorial",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "ROOM TO ASK. SPACE TO GROW.",
+        "title": "Curiosity belongs",
+        "highlight": "in every classroom.",
+        "description": "A question can be the beginning of a breakthrough. Explore a learning approach that brings together explanation, practice and time to understand.",
+        "photo": "/images/classroom.jpg",
+        "photoAlt": "Sample classroom photograph showing students listening to a lesson",
+        "photoCredit": "Sample photography · Unsplash",
+        "linkLabel": "Discover our faculty page",
+        "linkHref": "/faculty"
+      },
+      "items": []
+    },
+    {
+      "id": "programmes",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "FIND YOUR DIRECTION",
+        "title": "The right preparation.",
+        "highlight": "For what comes next.",
+        "linkLabel": "All programmes",
+        "linkHref": "/programmes"
+      },
+      "items": [
+        {
+          "title": "CBSE Classes 6–8",
+          "label": "MIDDLE SCHOOL",
+          "body": "Build a strong foundation. Develop conceptual understanding, consistent study habits and the confidence to ask why.",
+          "href": "/programmes/cbse-classes-6-8",
+          "photo": "/images/learning.jpg",
+          "photoAlt": "Sample learning photograph illustrating CBSE Classes 6–8",
+          "photoCredit": "Sample photography | Unsplash",
+          "photoPosition": "center"
+        },
+        {
+          "title": "CBSE Classes 9–10",
+          "label": "SECONDARY SCHOOL",
+          "body": "Connect subject knowledge with purposeful practice, structured revision and board examination preparation.",
+          "href": "/programmes/cbse-classes-9-10",
+          "photo": "/images/classroom.jpg",
+          "photoAlt": "Sample learning photograph illustrating CBSE Classes 9–10",
+          "photoCredit": "Sample photography | Unsplash",
+          "photoPosition": "center"
+        },
+        {
+          "title": "CBSE Classes 11–12",
+          "label": "SENIOR SECONDARY",
+          "body": "Explore advanced concepts and strengthen problem-solving with focused support across your chosen subjects.",
+          "href": "/programmes/cbse-classes-11-12",
+          "photo": "/images/study.jpg",
+          "photoAlt": "Sample learning photograph illustrating CBSE Classes 11–12",
+          "photoCredit": "Sample photography | Unsplash",
+          "photoPosition": "center"
+        },
+        {
+          "title": "JEE preparation",
+          "label": "ENGINEERING ENTRANCE",
+          "body": "Develop conceptual clarity, analytical thinking and problem-solving strategies for JEE Main and Advanced.",
+          "href": "/programmes/jee",
+          "photo": "/images/books.jpg",
+          "photoAlt": "Sample learning photograph illustrating JEE preparation",
+          "photoCredit": "Sample photography | Unsplash",
+          "photoPosition": "center"
+        },
+        {
+          "title": "NEET preparation",
+          "label": "MEDICAL ENTRANCE",
+          "body": "Bring together subject understanding, regular practice and thoughtful revision for the medical entrance journey.",
+          "href": "/programmes/neet",
+          "photo": "/images/together.jpg",
+          "photoAlt": "Sample learning photograph illustrating NEET preparation",
+          "photoCredit": "Sample photography | Unsplash",
+          "photoPosition": "center"
+        },
+        {
+          "title": "A confident head start",
+          "label": "FOUNDATION",
+          "body": "Nurture curiosity and build the mathematical and scientific thinking that supports the next stage of learning.",
+          "href": "/programmes/foundation",
+          "photo": "/images/academy-campus.png",
+          "photoAlt": "Illustrative campus image for the foundation programme",
+          "photoCredit": "Illustrative image | AI-generated",
+          "photoPosition": "center"
+        }
+      ]
+    },
+    {
+      "id": "technology",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "PEOPLE, WITH A CLEARER PICTURE",
+        "title": "We understand the student.",
+        "highlight": "Not just the score.",
+        "description": "Academic progress is a story, not a single number. Thoughtful monitoring can help teachers see learning patterns and decide where additional support may help.",
+        "linkLabel": "Discover a thoughtful approach",
+        "linkHref": "/why-choose-us",
+        "panelLabel": "THE STUDENT at the centre",
+        "note": "AI-assisted insights support teacher review. Professional psychological assessment belongs with qualified practitioners."
+      },
+      "items": [
+        {
+          "title": "Structured teaching",
+          "body": "Clear concepts and purposeful practice."
+        },
+        {
+          "title": "Informed academic review",
+          "body": "Patterns that help guide human decisions."
+        },
+        {
+          "title": "Personalized guidance",
+          "body": "Support shaped around the learner."
+        }
+      ]
+    },
+    {
+      "id": "journey",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "SMALL STEPS. MEANINGFUL PROGRESS.",
+        "title": "A learning journey",
+        "highlight": "with direction.",
+        "linkLabel": "Explore our teaching approach",
+        "linkHref": "/our-approach"
+      },
+      "items": [
+        {
+          "title": "Understand",
+          "body": "Start with the learner. Identify strengths and concepts that need attention."
+        },
+        {
+          "title": "Learn",
+          "body": "Build understanding through clear explanations and purposeful examples."
+        },
+        {
+          "title": "Practise",
+          "body": "Turn understanding into confidence with guided, consistent practice."
+        },
+        {
+          "title": "Assess",
+          "body": "Use regular assessments to see what is understood and what needs review."
+        },
+        {
+          "title": "Support",
+          "body": "Bring teacher-led guidance to the areas that need more attention."
+        },
+        {
+          "title": "Improve",
+          "body": "Review progress, adapt the plan and keep moving forward."
+        }
+      ]
+    },
+    {
+      "id": "discover",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "A CLOSER LOOK",
+        "title": "Discover the people.",
+        "highlight": "Picture the possibilities."
+      },
+      "items": [
+        {
+          "title": "People who help you move forward",
+          "label": "Faculty",
+          "href": "/faculty",
+          "photo": "/images/classroom.jpg",
+          "photoAlt": "Sample educational photograph for the Faculty page",
+          "photoCredit": "Sample photography · Unsplash"
+        },
+        {
+          "title": "Every step of progress matters",
+          "label": "Results",
+          "href": "/result",
+          "photo": "/images/study.jpg",
+          "photoAlt": "Sample educational photograph for the Results page",
+          "photoCredit": "Sample photography · Unsplash"
+        },
+        {
+          "title": "A glimpse into the world of learning",
+          "label": "Gallery",
+          "href": "/gallery",
+          "photo": "/images/together.jpg",
+          "photoAlt": "Sample educational photograph for the Gallery page",
+          "photoCredit": "Sample photography · Unsplash"
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "enabled": true,
+      "fields": {
+        "eyebrow": "LET’S LOOK AHEAD, TOGETHER",
+        "title": "Your child’s next",
+        "highlight": "chapter begins here.",
+        "linkLabel": "Start an admission enquiry",
+        "linkHref": "/admissions",
+        "background": "/images/classroom.jpg",
+        "backgroundCredit": "Background: sample photography · Unsplash"
+      },
+      "items": []
+    }
+  ]
+}

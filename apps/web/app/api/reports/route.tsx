@@ -1,7 +1,8 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { z } from "zod";
-import { actor, apiAllowed, appUrl } from "@/lib/db";
+import { actor, apiAllowed } from "@/lib/db";
 import { loadData } from "@/lib/data";
 import { AcademicPdf, ScopedGuidancePdf, type ScopedGuidancePdfData } from "@/lib/pdf";
 import { makeReport, reportTypes } from "@/lib/report";
@@ -28,7 +29,7 @@ const filter = z.object({
 const error = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 export async function POST(request: Request) {
-  if (![new URL(request.url).origin, new URL(appUrl()).origin].includes(request.headers.get("origin") ?? "")) {
+  if (!isScmRequestOrigin(request)) {
     return error("Invalid request origin.", 403);
   }
   const user = await actor();
@@ -293,7 +294,7 @@ export async function POST(request: Request) {
       return error("The report history could not be saved.", 502);
     }
     await user.client.from("report_access_logs").insert({ institution_id: user.institution_id, report_id: id, user_id: user.userId });
-    return NextResponse.json({ url: `/api/reports?id=${encodeURIComponent(id)}` }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ url: `/scm/api/reports?id=${encodeURIComponent(id)}` }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return error("The report could not be generated.", 502);
   }

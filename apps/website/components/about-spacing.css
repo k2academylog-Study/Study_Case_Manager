@@ -1,0 +1,30 @@
+.about-page { display: flow-root; }
+.about-page > section { margin-block: 0; }
+#main .about-page > .section,
+.about-page > .section,
+.about-page > .quote-band,
+.about-page > .academy-purpose,
+.about-page > .admission-banner { padding-block: 30px; }
+.about-page > .about-opening { padding-block: 30px 24px; }
+.about-page .about-intro-label { padding-bottom: 16px; }
+.about-page .about-opening h1 { margin-top: 24px; }
+.about-page .about-opening-bottom { margin-top: 22px; }
+.about-page .about-logo-watermark { height: 200px; }
+.about-page .section-heading { margin-bottom: 26px; }
+.about-page .quote-band blockquote { margin-bottom: 16px; }
+.about-page .values-grid { margin-top: 24px; }
+.about-page .family-partnership { margin-top: 30px; padding-top: 25px; }
+@media (max-width: 640px) {
+  #main .about-page > .section,
+  .about-page > .section,
+  .about-page > .quote-band,
+  .about-page > .academy-purpose,
+  .about-page > .admission-banner { padding-block: 22px; }
+  .about-page > .about-opening { padding-block: 22px 20px; }
+  .about-page .about-intro-label { padding-bottom: 14px; }
+  .about-page .about-opening h1 { margin-top: 20px; }
+  .about-page .about-opening-bottom { margin-top: 20px; }
+  .about-page .about-logo-watermark { top: 0; width: 200px; height: 100%; max-height: 200px; }
+  .about-page .section-heading { margin-bottom: 22px; }
+  .about-page .family-partnership { margin-top: 24px; padding-top: 22px; }
+}

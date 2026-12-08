@@ -2,6 +2,7 @@ export type Portal = "admin" | "staff";
 
 export function portalFromPath(pathname: string | null | undefined): Portal | undefined {
   if (!pathname) return undefined;
+  pathname = stripScmPath(pathname);
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin";
   if (pathname === "/staff" || pathname.startsWith("/staff/")) return "staff";
   return undefined;
@@ -40,3 +41,4 @@ export function resolvePortalFromRequestParts({
   }
   return undefined;
 }
+import { stripScmPath } from "./scm-path";

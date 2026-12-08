@@ -6,26 +6,26 @@ import { dateKey, relativeDate } from "../../lib/metrics";
 const MOBILE_VIEWPORTS = [320, 375, 430, 768, 1280] as const;
 
 const CORE_ROUTES = [
-  "/",
-  "/admin/login",
-  "/demo/admin/dashboard",
-  "/demo/admin/students",
-  "/demo/admin/calendar",
-  "/demo/admin/ai/assistant",
-  "/demo/admin/ai/student-performance",
-  "/demo/admin/ai/communication",
-  "/demo/admin/subjects",
-  "/demo/staff/attendance?create=1",
-  "/demo/staff/psychology/dashboard",
-  "/demo/staff/psychology/assessment",
-  "/demo/staff/psychology/guidance",
-  "/demo/staff/psychology/stress",
+  "/scm/",
+  "/scm/admin/login",
+  "/scm/demo/admin/dashboard",
+  "/scm/demo/admin/students",
+  "/scm/demo/admin/calendar",
+  "/scm/demo/admin/ai/assistant",
+  "/scm/demo/admin/ai/student-performance",
+  "/scm/demo/admin/ai/communication",
+  "/scm/demo/admin/subjects",
+  "/scm/demo/staff/attendance?create=1",
+  "/scm/demo/staff/psychology/dashboard",
+  "/scm/demo/staff/psychology/assessment",
+  "/scm/demo/staff/psychology/guidance",
+  "/scm/demo/staff/psychology/stress",
 ] as const;
 
 test.describe("Mobile navigation drawer & scroll locking", () => {
   test("locks background scroll, allows drawer scroll, traps focus, and closes via all triggers", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/admin/students");
+    await page.goto("/scm/demo/admin/students");
     await page.waitForLoadState("networkidle");
 
     // Scroll page down first so scroll restoration is meaningfully tested
@@ -120,7 +120,7 @@ test.describe("Mobile attendance editor", () => {
       localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
     }, { ...data, class_sessions: [] });
 
-    await page.goto("/demo/staff/attendance?create=1");
+    await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
     await expect(dialog).toBeVisible();
     const sheetMargins = await dialog.evaluate(element => {
@@ -179,7 +179,7 @@ test.describe("Mobile attendance editor", () => {
       staff_assignments: [{ ...assignment, batch_id: batch.id, subject_id: physics.id }],
     });
 
-    await page.goto("/demo/staff/attendance?create=1");
+    await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
     const units = dialog.getByRole("checkbox", { name: "Units and Measurements" });
     await expect(units).toBeVisible();
@@ -237,7 +237,7 @@ test.describe("Mobile attendance editor", () => {
       assignment_submissions: [],
     });
 
-    await page.goto("/demo/staff/attendance?create=1");
+    await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
     const assignment = dialog.getByRole("combobox", { name: "Assignment given" });
     const panel = dialog.locator(".attendance-assignment-card");
@@ -286,7 +286,7 @@ test.describe("Mobile attendance editor", () => {
       ],
     });
 
-    await page.goto("/demo/staff/attendance?create=1");
+    await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
     const picker = dialog.getByRole("combobox", { name: "Assignment given" });
     await picker.selectOption(assignment.id);
@@ -354,7 +354,7 @@ test.describe("Responsive overflow & component adaptations", () => {
 
   test("RecordTable switches to mobile card view below 720px and keeps desktop table above 720px", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/admin/students");
+    await page.goto("/scm/demo/admin/students");
     await expect(page.locator(".record-cards .record-card").first()).toBeVisible();
     await expect(page.locator(".table-scroll").first()).not.toBeVisible();
 
@@ -365,7 +365,7 @@ test.describe("Responsive overflow & component adaptations", () => {
 
   test("Attendance modal uses stacked student cards on mobile and locks scroll", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/staff/attendance?create=1");
+    await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Mark Attendance" })).toBeVisible();
     await expect(dialog.locator(".attendance-roster-row").first()).toBeVisible();
@@ -378,14 +378,14 @@ test.describe("Responsive overflow & component adaptations", () => {
 
   test("Academic calendar shows compact mobile agenda list on 375px", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/admin/calendar");
+    await page.goto("/scm/demo/admin/calendar");
     await expect(page.locator(".mobile-agenda-panel")).toBeVisible();
     await expect(page.locator(".mobile-agenda-item").first()).toBeVisible();
   });
 
   test("AI Assistant collapses conversation history into toggleable drawer on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/admin/ai/assistant");
+    await page.goto("/scm/demo/admin/ai/assistant");
     const toggle = page.getByRole("button", { name: /^Conversations/ });
     await expect(toggle).toBeVisible();
     await expect(page.locator(".chat-history")).not.toBeVisible();
@@ -395,7 +395,7 @@ test.describe("Responsive overflow & component adaptations", () => {
 
   test("Psychologist assessment sections render stacked with no overflow at 320px", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/demo/staff/psychology/assessment");
+    await page.goto("/scm/demo/staff/psychology/assessment");
     await expect(page.getByRole("heading", { name: "Psychological Assessment" })).toBeVisible();
     const metrics = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,

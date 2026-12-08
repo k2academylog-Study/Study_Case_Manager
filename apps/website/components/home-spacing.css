@@ -1,0 +1,22 @@
+.home-page { display: flow-root; }
+.home-page > section { margin-block: 0; }
+#main .home-page > .section,
+.home-page > .section,
+.home-page > .editorial-band,
+.home-page > .admission-banner { padding-block: 30px; }
+.home-page > .academy-statistics { padding-block: 12px 0; }
+.home-page > .top-scorers { padding-block: 24px; }
+.home-page .programme-ribbon { padding-block: 20px; }
+.home-page .section-heading { margin-bottom: 28px; }
+.home-page .academy-intro-principles { margin-top: 30px; }
+@media (max-width: 640px) {
+  #main .home-page > .section,
+  .home-page > .section,
+  .home-page > .editorial-band,
+  .home-page > .admission-banner { padding-block: 22px; }
+  .home-page > .academy-statistics { padding-block: 8px 0; }
+  .home-page > .top-scorers { padding-block: 20px; }
+  .home-page .programme-ribbon { padding-block: 16px; }
+  .home-page .section-heading { margin-bottom: 22px; }
+  .home-page .academy-intro-principles { margin-top: 22px; }
+}

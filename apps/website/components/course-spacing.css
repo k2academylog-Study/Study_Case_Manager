@@ -1,0 +1,42 @@
+.course-page { display: flow-root; }
+.course-page > section { margin-block: 0; }
+.course-page > .course-opening,
+#main .course-page > .section,
+.course-page > .section { padding-block: 30px; }
+.course-page .course-opening > .container { gap: 45px; }
+.course-page .course-back { margin-bottom: 20px; }
+.course-page .course-description { margin-block: 18px 20px; }
+.course-page .course-visual { padding-bottom: 28px; }
+.course-page .course-visual .photo-frame { height: 340px; }
+.course-page .course-subject-ticket { padding: 18px; }
+.course-page .detail-layout { gap: 40px; }
+.course-page .editorial-copy > p:not(.eyebrow) { margin-block: 16px; }
+.course-page .learning-pillars { margin-block: 24px; }
+.course-page .learning-pillars > div { padding-top: 14px; gap: 9px; }
+.course-page .programme-learning h3 { margin: 24px 0 12px !important; }
+.course-page .programme-learning p { margin-block: 12px; }
+.course-page .course-focus-list { margin-block: 16px 22px; }
+.course-page .course-focus-list > article { padding-block: 14px; gap: 14px; }
+.course-page .programme-learning + .detail-photo { margin-top: 22px; }
+.course-page .programme-sidebar { padding: 24px; }
+.course-page .programme-sidebar h3 { margin-block: 18px 10px; }
+.course-page .programme-sidebar hr { margin-block: 18px; }
+.course-page .programme-sidebar .button { margin-block: 16px; }
+@media (max-width: 850px) {
+  .course-page .detail-layout { gap: 24px; }
+}
+@media (max-width: 640px) {
+  .course-page > .course-opening,
+  #main .course-page > .section,
+  .course-page > .section { padding-block: 22px; }
+  .course-page .course-opening > .container { gap: 24px; }
+  .course-page .course-back { margin-bottom: 16px; }
+  .course-page .course-description { margin-block: 16px 18px; }
+  .course-page .course-visual { padding-bottom: 20px; }
+  .course-page .course-visual .photo-frame { height: 245px; }
+  .course-page .course-subject-ticket { padding: 14px; }
+  .course-page .learning-pillars { margin-block: 20px; }
+  .course-page .programme-learning h3 { margin-top: 22px !important; }
+  .course-page .course-focus-list > article { padding-block: 12px; }
+  .course-page .programme-sidebar { padding: 22px; }
+}

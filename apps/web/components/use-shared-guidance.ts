@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 
 import { useCallback, useEffect, useState } from "react";
 import type { Data, Item } from "@/lib/catalog";
@@ -48,7 +50,7 @@ export function useSharedGuidance(portal: Portal, enabled: boolean, studentId?: 
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        const response = await scmFetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Shared guidance is unavailable.");
         const { reports, stress, studentGuidance, errors } = await response.json() as GuidanceResponse;
         if (controller.signal.aborted) return;

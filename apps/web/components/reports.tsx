@@ -1,4 +1,7 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+import { scmPath } from "@/lib/scm-path";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -295,7 +298,7 @@ export function ReportPage({
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else {
-        const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parameters) });
+        const res = await scmFetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parameters) });
         const result = await res.json();
         if (!res.ok) throw new Error(result.error);
         const link = document.createElement("a");
@@ -912,7 +915,7 @@ export function ReportPage({
             columns={["title", "report_type", "created_at"]}
             renderAction={row => (
               <>
-                <a className="text-link" href={"/api/reports?id=" + row.id}>Download again</a>
+                <a className="text-link" href={scmPath("/api/reports?id=" + row.id)}>Download again</a>
                 {row.subject_id && row.report_type === "staff" ? (
                   <Link className="text-link" href={base + "/ai/communication?recipient=" + row.subject_id}>Message staff member</Link>
                 ) : null}

@@ -36,6 +36,7 @@ import { Brand } from "./brand";
 import { AnimatedAccordion } from "./motion";
 import { Initials } from "./ui";
 import { SessionKeeper } from "./session-keeper";
+import { clearScmUserStorage } from "@/lib/scm-browser";
 import { signOut } from "@/app/auth/actions";
 import type { ActorRole, Role } from "@/lib/catalog";
 
@@ -398,7 +399,7 @@ export function Shell({
               <span>Exit demo</span>
             </Link>
           ) : (
-            <form action={signOut}>
+            <form action={signOut} onSubmit={clearScmUserStorage}>
               <input type="hidden" name="role" value={role} />
               <button type="submit" className="side-link">
                 <LogOut size={18} />

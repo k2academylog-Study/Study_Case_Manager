@@ -1,3 +1,4 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -8,7 +9,7 @@ import {
   saveGuidanceSchema,
   saveStressSchema,
 } from "@/lib/psychology";
-import { actor, apiAllowed, appUrl } from "@/lib/db";
+import { actor, apiAllowed } from "@/lib/db";
 
 function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -28,8 +29,7 @@ const commandSchema = z.discriminatedUnion("operation", [
 ]);
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (!origin || ![new URL(request.url).origin, new URL(appUrl()).origin].includes(origin)) {
+  if (!isScmRequestOrigin(request)) {
     return fail("Invalid request origin.", 403);
   }
   const user = await actor();

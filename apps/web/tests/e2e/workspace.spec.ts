@@ -1,20 +1,20 @@
 import { expect, test } from "@playwright/test";
 
 test("public navigation and restricted institutional routes",async({page})=>{
-  await page.goto("/");
+  await page.goto("/scm/");
   await expect(page.getByRole("heading",{name:"Welcome Back"})).toBeVisible();
   await page.getByRole("link",{name:"Login as Admin"}).click();
   await expect(page.getByRole("heading",{name:"Administrator login"})).toBeVisible();
   await page.getByRole("link",{name:"Go to staff login"}).click();
   await expect(page.getByRole("heading",{name:"Staff login",exact:true})).toBeVisible();
-  await page.goto("/admin/dashboard");
+  await page.goto("/scm/admin/dashboard");
   await expect(page).toHaveURL(/\/admin\/login$/);
 });
 
 test("enroll a demo student and see their record after navigation",async({page})=>{
   const errors:string[]=[];
   page.on("pageerror",error=>errors.push(error.message));
-  await page.goto("/demo/admin/dashboard");
+  await page.goto("/scm/demo/admin/dashboard");
   await expect(page.getByText("Demo workspace")).toBeVisible();
   await page.getByRole("navigation",{name:"Workspace navigation"}).getByRole("link",{name:"Students",exact:true}).click();
   await page.getByRole("link",{name:"Add student"}).click();
@@ -31,7 +31,7 @@ test("enroll a demo student and see their record after navigation",async({page})
 });
 
 test("teacher form offers only the requested subjects",async({page})=>{
-  await page.goto("/demo/admin/staff/add");
+  await page.goto("/scm/demo/admin/staff/add");
   const options=page.getByRole("group",{name:"Subjects handled options"});
   await expect(options.getByRole("button")).toHaveText([
     "Tamil","English","Mathematics","Science","Social Science",
@@ -48,7 +48,7 @@ test("teacher form offers only the requested subjects",async({page})=>{
 });
 
 test("staff marks attendance and reviews completed records",async({page})=>{
-  await page.goto("/demo/staff/attendance?create=1");
+  await page.goto("/scm/demo/staff/attendance?create=1");
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByRole("heading",{name:"Mark Attendance"})).toBeVisible();
   await dialog.getByText("Mark all present",{exact:true}).click();
@@ -59,7 +59,7 @@ test("staff marks attendance and reviews completed records",async({page})=>{
 });
 
 test("demo report exports a PDF",async({page})=>{
-  await page.goto("/demo/admin/reports/students/00000000-0000-4000-8000-000000000500");
+  await page.goto("/scm/demo/admin/reports/students/00000000-0000-4000-8000-000000000500");
   await expect(page.getByRole("heading",{name:"Aarav Mehta"})).toBeVisible();
   const downloadPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download PDF"}).click();
@@ -68,10 +68,10 @@ test("demo report exports a PDF",async({page})=>{
 
 test("in-app messages reach the selected staff Notifications inbox", async ({ page, context }) => {
   const inbox = await context.newPage();
-  await inbox.goto("/demo/staff/notifications");
+  await inbox.goto("/scm/demo/staff/notifications");
   await expect(inbox.getByRole("heading", { name: "Faculty planning meeting" })).toBeVisible();
 
-  await page.goto("/demo/admin/ai/communication");
+  await page.goto("/scm/demo/admin/ai/communication");
   const compose = page.getByRole("region", { name: "Compose in-app staff message" });
   await expect(page.getByRole("button", { name: "Quick send", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scheduled messaging", exact: true })).toHaveCount(0);
@@ -100,18 +100,18 @@ test("in-app messages reach the selected staff Notifications inbox", async ({ pa
   await page.getByText("Classroom reminder", { exact: true }).click();
   await expect(page.getByText("To Priya Sharma", { exact: true })).toBeVisible();
 
-  await page.goto("/demo/admin/ai/communication?student=00000000-0000-4000-8000-000000000500");
+  await page.goto("/scm/demo/admin/ai/communication?student=00000000-0000-4000-8000-000000000500");
   await expect(compose.getByRole("checkbox", { name: "Priya Sharma" })).toBeChecked();
   await expect(compose.getByRole("checkbox", { name: "Meera Iyer" })).not.toBeChecked();
-  await page.goto("/demo/admin/ai/communication?recipient=00000000-0000-4000-8000-000000000301");
+  await page.goto("/scm/demo/admin/ai/communication?recipient=00000000-0000-4000-8000-000000000301");
   await expect(compose.getByRole("checkbox", { name: "Meera Iyer" })).toBeChecked();
   await expect(compose.getByRole("checkbox", { name: "Priya Sharma" })).not.toBeChecked();
-  const externalApi = await page.request.post("/api/ai/communication/send", { data: {} });
+  const externalApi = await page.request.post("/scm/api/ai/communication/send", { data: {} });
   expect(externalApi.status()).toBe(404);
 });
 
 test("a student report displays only its own shared stress level", async ({ page }) => {
-  const reportPath = "/demo/admin/reports/students/00000000-0000-4000-8000-000000000";
+  const reportPath = "/scm/demo/admin/reports/students/00000000-0000-4000-8000-000000000";
   await page.goto(reportPath + "500");
   await expect(page.getByText(/^Level 3:/)).toBeVisible();
 
@@ -124,7 +124,7 @@ test("a student report displays only its own shared stress level", async ({ page
 test("an approved standalone stress level appears for the intended staff or admin viewer", async ({ page, context }) => {
   const studentId = "00000000-0000-4000-8000-000000000514";
   const studentName = "Aarav Mehta S.";
-  await page.goto(`/demo/staff/psychology/stress?student=${studentId}`);
+  await page.goto(`/scm/demo/staff/psychology/stress?student=${studentId}`);
   await expect(page.getByLabel("Assigned Student")).toHaveValue(studentId);
   await expect(page.getByLabel("Visibility Scope").locator("option")).toHaveText(["Psychologist only", "Admin", "Selected staff"]);
   await page.getByRole("button", { name: /^Level 4/ }).click();
@@ -134,7 +134,7 @@ test("an approved standalone stress level appears for the intended staff or admi
   await page.getByRole("button", { name: "Record Stress Assessment" }).click();
   await expect(page.getByText(/stress record saved with explicit sharing permission/)).toBeVisible();
 
-  await page.goto("/demo/staff/student-performance");
+  await page.goto("/scm/demo/staff/student-performance");
   await page.getByRole("row").filter({ hasText: studentName }).getByRole("button", { name: "View performance" }).click();
   const performance = page.getByRole("dialog");
   await expect(performance.getByText(/^Level 4:/)).toBeVisible();
@@ -143,15 +143,15 @@ test("an approved standalone stress level appears for the intended staff or admi
   await expect(performance.getByText("No guidance reports shared")).toBeVisible();
   await expect(performance.getByText("Private assessment note")).toHaveCount(0);
 
-  await page.goto(`/demo/admin/reports/students/${studentId}`);
+  await page.goto(`/scm/demo/admin/reports/students/${studentId}`);
   await expect(page.getByText("No stress level has been shared.")).toBeVisible();
 
-  await page.goto("/demo/admin/reports");
+  await page.goto("/scm/demo/admin/reports");
   await page.getByRole("combobox", { name: "Report type" }).selectOption("student");
   await page.getByRole("combobox", { name: "Report subject" }).selectOption(studentId);
   await expect(page.getByText("No stress level has been shared.")).toBeVisible();
   const psychologist = await context.newPage();
-  await psychologist.goto(`/demo/staff/psychology/stress?student=${studentId}`);
+  await psychologist.goto(`/scm/demo/staff/psychology/stress?student=${studentId}`);
   await psychologist.getByRole("button", { name: /^Level 5/ }).click();
   await psychologist.getByLabel("Visibility Scope").selectOption("admin");
   await psychologist.getByRole("button", { name: "Record Stress Assessment" }).click();
@@ -159,14 +159,15 @@ test("an approved standalone stress level appears for the intended staff or admi
 });
 
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
-  await page.goto("/demo/admin/timetable");
+  await page.goto("/scm/demo/admin/timetable");
   const schedule=page.getByRole("region",{name:"Monday to Saturday fixed timetable"});
   await expect(schedule).toBeVisible();
   await expect(schedule.getByText("Monday",{exact:true})).toBeVisible();
   await expect(schedule.getByText("Saturday",{exact:true})).toBeVisible();
   await expect(schedule.getByText("Sunday",{exact:true})).toHaveCount(0);
   await expect(schedule.getByText("Morning · 6:00–8:00 AM").first()).toBeVisible();
-  await expect(schedule.getByText("Evening · 6:00–9:00 PM").first()).toBeVisible();
+  await expect(schedule.getByText("Evening · 6:00–8:00 PM").first()).toBeVisible();
+  await expect(schedule.getByText("Evening · 7:00–9:00 PM").first()).toBeVisible();
 
   await page.getByRole("button",{name:"Schedule class"}).click();
   const dialog=page.getByRole("dialog");
@@ -189,8 +190,8 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await page.getByRole("button",{name:"Schedule class"}).click();
   await dialog.getByLabel("Session title").fill("General study session");
   await dialog.getByLabel("Teaching assignment").selectOption("");
-  await dialog.getByRole("button",{name:"Evening Slot (6:00 PM – 9:00 PM)"}).click();
-  await dialog.getByLabel(/Starts/).fill("2030-02-05T18:00");
+  await dialog.getByRole("button",{name:"Evening Slot 2 (7:00 PM – 9:00 PM)"}).click();
+  await dialog.getByLabel(/Starts/).fill("2030-02-05T19:00");
   await dialog.getByLabel(/Ends/).fill("2030-02-05T21:00");
   await dialog.getByRole("button",{name:"Save record"}).click();
   await expect(dialog).not.toBeVisible();
@@ -199,7 +200,7 @@ test("the timetable validates visible form inputs and renders calendar views",as
 
 test("the staff portal keeps retired marks and assessment pages inaccessible", async ({ page }) => {
   for (const route of ["marks", "assessments"]) {
-    await page.goto(`/demo/staff/${route}`);
+    await page.goto(`/scm/demo/staff/${route}`);
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   }
 });
@@ -208,24 +209,24 @@ test("admin manages psychologists and psychologist completes assessment flow in 
   const errors:string[]=[];
   page.on("pageerror",error=>errors.push(error.message));
 
-  await page.goto("/demo/admin/psychologists");
+  await page.goto("/scm/demo/admin/psychologists");
   await expect(page.getByRole("heading",{name:"Psychologist Management"})).toBeVisible();
   await page.getByRole("button",{name:"Add Psychologist"}).click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByRole("heading",{name:"Add Psychologist"})).toBeVisible();
   await dialog.getByLabel("Cancel").or(dialog.getByRole("button",{name:"Cancel"})).click();
 
-  await page.goto("/demo/staff/psychology/dashboard");
+  await page.goto("/scm/demo/staff/psychology/dashboard");
   await expect(page.getByText("Confidentiality by default")).toBeVisible();
-  await page.goto("/demo/staff/psychology/assessment");
+  await page.goto("/scm/demo/staff/psychology/assessment");
   await expect(page.getByText("Section 1 of 8")).toBeVisible();
   await expect(page.getByText("Section 8 of 8")).toBeVisible();
   await expect(page.getByText("0 / 250 words").first()).toBeVisible();
 
-  await page.goto("/demo/staff/psychology/stress");
+  await page.goto("/scm/demo/staff/psychology/stress");
   await expect(page.getByRole("heading",{name:"Student Stress Level Tracking"})).toBeVisible();
 
-  await page.goto("/demo/admin/guidance-reports");
+  await page.goto("/scm/demo/admin/guidance-reports");
   await expect(page.getByRole("heading",{name:"Guidance Reports"})).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -233,10 +234,10 @@ test("admin manages psychologists and psychologist completes assessment flow in 
 test("guidance shares only the sections and notes approved for each recipient", async ({ page, context }) => {
   const title = "Section permissions test report";
   const admin = await context.newPage();
-  await admin.goto("/demo/admin/guidance-reports");
+  await admin.goto("/scm/demo/admin/guidance-reports");
   const sharedReport = admin.getByRole("button", { name: new RegExp(title) });
   await expect(sharedReport).toHaveCount(0);
-  await page.goto("/demo/staff/psychology/guidance");
+  await page.goto("/scm/demo/staff/psychology/guidance");
   await expect(page.getByRole("combobox", { name: /^Section \d access$/ })).toHaveCount(8);
   const writtenAudience = page.getByLabel("Share written guidance with");
   const writtenStaff = page.getByRole("group", { name: "Staff for written guidance" });
@@ -278,7 +279,7 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await expect(admin.getByText(/^Section 3 ·/)).toHaveCount(0);
   await expect(admin.getByText("Psychologist’s private notes")).toHaveCount(0);
 
-  await page.goto("/demo/staff/psychology/guidance");
+  await page.goto("/scm/demo/staff/psychology/guidance");
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Edit / Permissions" }).click();
   await expect(page.getByLabel("Section 3 notes")).toHaveValue("Psychologist’s private notes");
   await expect(page.getByLabel("Section 6 access")).toHaveValue("admin");
@@ -294,7 +295,7 @@ test("guidance shares only the sections and notes approved for each recipient", 
   await expect(admin.getByText(/^Section 6 ·/)).toHaveCount(0);
   await expect(admin.getByText("Guidance for the selected teacher")).toHaveCount(0);
 
-  await page.goto("/demo/staff/guidance-reports");
+  await page.goto("/scm/demo/staff/guidance-reports");
   await page.getByRole("button", { name: new RegExp(title) }).click();
   await expect(page.getByText("Guidance for the selected teacher")).toBeVisible();
   await expect(page.getByText(/^Section 8 ·/)).toHaveCount(0);
@@ -302,7 +303,7 @@ test("guidance shares only the sections and notes approved for each recipient", 
 
 test("republishing a guidance report replaces older student and broad staff shares", async ({ page }) => {
   const title = "Classroom Confidence & Exam Readiness Support";
-  await page.goto("/demo/staff/psychology/guidance");
+  await page.goto("/scm/demo/staff/psychology/guidance");
   const report = page.getByRole("row", { name: new RegExp(title) });
   await expect(report.getByText("student", { exact: true })).toBeVisible();
   await report.getByRole("button", { name: "Edit / Permissions" }).click();
@@ -314,14 +315,14 @@ test("republishing a guidance report replaces older student and broad staff shar
   await expect(page.getByText("Guidance report published with selective recipient permissions enforced.")).toBeVisible();
   await expect(report.getByText("student", { exact: true })).toHaveCount(0);
 
-  await page.goto("/demo/staff/guidance-reports");
+  await page.goto("/scm/demo/staff/guidance-reports");
   await expect(page.getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
-  await page.goto("/demo/admin/guidance-reports");
+  await page.goto("/scm/demo/admin/guidance-reports");
   await expect(page.getByRole("button", { name: new RegExp(title) })).toBeVisible();
 });
 
 test("admin deletes single and multiple teaching assignment records", async ({ page }) => {
-  await page.goto("/demo/admin/teaching-assignments");
+  await page.goto("/scm/demo/admin/teaching-assignments");
   const initialCount = await page.locator("tbody tr").count();
   expect(initialCount).toBeGreaterThanOrEqual(4);
 
@@ -348,7 +349,7 @@ test("staff and psychologist topbar bell displays unread messages and quick prev
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Staff portal shows initial notification indicator
-  await page.goto("/demo/staff/dashboard");
+  await page.goto("/scm/demo/staff/dashboard");
   const staffBell = page.getByRole("button", { name: /Notifications \(1 message is available\)/ });
   await expect(staffBell).toBeVisible();
   await expect(staffBell).toContainText("1 message available");
@@ -360,7 +361,7 @@ test("staff and psychologist topbar bell displays unread messages and quick prev
   await expect(page.getByRole("button", { name: "Notifications (no new messages)" })).toBeVisible();
 
   // Psychologist portal shows topbar bell and message preview cleanly on desktop and mobile
-  await page.goto("/demo/staff/psychology/dashboard");
+  await page.goto("/scm/demo/staff/psychology/dashboard");
   const psychBell = page.getByRole("button", { name: /Notifications \(1 message is available\)/ });
   await expect(psychBell).toBeVisible();
   await psychBell.click();

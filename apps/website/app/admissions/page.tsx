@@ -1,0 +1,11 @@
+import { PageText } from "@/components/page-content";
+import { websiteMetadata } from "@/lib/seo";
+import { EnquiryForm } from "@/components/enquiry-form";
+import { programmes } from "@/lib/programmes";
+import { Photo } from "@/components/photography";
+export const metadata = websiteMetadata("/admissions", { title: "Admissions and enquiries" });
+export default async function Page({ searchParams }: { searchParams: Promise<{ programme?: string }> }) {
+  const { programme } = await searchParams;
+  const selected = programmes.some(p => p.slug === programme) ? programme : "";
+  return <section className="container admissions-opening"><div className="admission-poster"><div><p className="eyebrow light"><PageText field="route-admissions.Page.1ey3tr2" fallback="YOUR NEXT CHAPTER" /></p><h1><PageText field="route-admissions.Page.1o6jznk" fallback="Big possibilities." /><br /><PageText field="route-admissions.Page.15sdbyt" fallback="One first step." /></h1><p><PageText field="route-admissions.Page.1gve22i" fallback="A conversation about your child’s academic future starts here." /></p></div><Photo contentKey="route-admissions.Page.image-1" name="together" alt="Sample photograph illustrating a learning conversation" priority /><span><PageText field="route-admissions.Page.nj6srq" fallback="Beyond Coaching. Towards Excellence." /></span></div><div className="admission-form-side"><p className="eyebrow"><PageText field="route-admissions.Page.ng68kt" fallback="LET’S FIND A DIRECTION, TOGETHER" /></p><h2><PageText field="route-admissions.Page.675d4c" fallback="Tell us what comes next." /></h2><p><PageText field="route-admissions.Page.ietjcc" fallback="Share your academic requirements. Enquire about programmes, current batches and the admission process." /></p><EnquiryForm programme={selected} /><div className="admission-next-steps"><span><b>01</b><PageText field="route-admissions.Page.xxm4kv" fallback="Send your enquiry" /></span><span><b>02</b><PageText field="route-admissions.Page.17i19rp" fallback="Discuss your needs" /></span><span><b>03</b><PageText field="route-admissions.Page.rbz299" fallback="Explore your options" /></span></div><p className="small-note"><PageText field="route-admissions.Page.1pqsb55" fallback="An enquiry submission does not reserve a place or confirm admission." /></p></div></section>;
+}

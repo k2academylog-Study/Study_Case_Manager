@@ -1,4 +1,6 @@
 "use server";
+import { scmAbsoluteUrl } from "@/lib/scm-path";
+
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -145,7 +147,7 @@ export async function requestReset(_state: Result, data: FormData): Promise<Resu
   if (!email.success) return { error: "Enter a valid email address." };
   if (!configured()) return { error: "Institutional access is awaiting Neon database configuration." };
   const client = await db();
-  await client.auth.resetPasswordForEmail(email.data, { redirectTo: appUrl() + "/auth/confirm" });
+  await client.auth.resetPasswordForEmail(email.data, { redirectTo: scmAbsoluteUrl("/auth/confirm", appUrl()) });
   return { notice: "If this address belongs to an active account, a password reset email will arrive shortly." };
 }
 

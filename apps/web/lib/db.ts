@@ -1,4 +1,6 @@
 import "server-only";
+import { scmAbsoluteUrl } from "./scm-path";
+import { appOrigin } from "./app-origin";
 import crypto from "node:crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
@@ -17,7 +19,7 @@ export function authSecret(): string {
 }
 
 export function appUrl() {
-  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  return appOrigin();
 }
 
 export function configured() {
@@ -243,7 +245,7 @@ export class NeonSessionClient extends NeonDataClient {
         "INSERT INTO auth.reset_tokens(user_id, token_hash, token_type, expires_at) VALUES($1, $2, 'recovery', now() + interval '1 hour')",
         [user.id, tokenHash]
       );
-      const targetBase = options?.redirectTo || `${appUrl()}/auth/confirm`;
+      const targetBase = options?.redirectTo || scmAbsoluteUrl("/auth/confirm", appUrl());
       const resetUrl = new URL(targetBase);
       resetUrl.searchParams.set("token_hash", rawToken);
       resetUrl.searchParams.set("type", "recovery");

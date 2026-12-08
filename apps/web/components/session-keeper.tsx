@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 
 import { useEffect, useRef } from "react";
 
@@ -19,7 +21,7 @@ export function SessionKeeper({ demo = false, portal }: { demo?: boolean; portal
     const pingSession = async () => {
       try {
         lastPingRef.current = Date.now();
-        await fetch(portal ? `/api/auth/session?portal=${portal}` : "/api/auth/session", {
+        await scmFetch(portal ? `/api/auth/session?portal=${portal}` : "/api/auth/session", {
           method: "GET",
           cache: "no-store",
           credentials: "same-origin",

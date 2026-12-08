@@ -1,0 +1,2852 @@
+{
+  "about-page.AboutPageContent": [
+    {
+      "id": "about-page.AboutPageContent.1kitn76",
+      "label": "Text · OUR PURPOSE / YOUR POSSIBILITIES",
+      "type": "text",
+      "value": "OUR PURPOSE / YOUR POSSIBILITIES"
+    },
+    {
+      "id": "about-page.AboutPageContent.142ogy5",
+      "label": "Heading · Education with purpose.",
+      "type": "heading",
+      "value": "Education with purpose."
+    },
+    {
+      "id": "about-page.AboutPageContent.138sa8i",
+      "label": "Text · Excellence with direction.",
+      "type": "text",
+      "value": "Excellence with direction."
+    },
+    {
+      "id": "about-page.AboutPageContent.1g52yqx",
+      "label": "Text · Discover our story",
+      "type": "text",
+      "value": "Discover our story"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-1.src",
+      "label": "Image · Sample photograph of a learner writing notes",
+      "type": "image",
+      "value": "/images/study.jpg"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-1.alt",
+      "label": "Image description · Sample photograph of a learner writing notes",
+      "type": "text",
+      "value": "Sample photograph of a learner writing notes"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-1.credit",
+      "label": "Image credit · Sample photograph of a learner writing notes",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-1.position",
+      "label": "Image position · Sample photograph of a learner writing notes",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-2.src",
+      "label": "Image · Sample photograph showing discussion in a classroom",
+      "type": "image",
+      "value": "/images/classroom.jpg"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-2.alt",
+      "label": "Image description · Sample photograph showing discussion in a classroom",
+      "type": "text",
+      "value": "Sample photograph showing discussion in a classroom"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-2.credit",
+      "label": "Image credit · Sample photograph showing discussion in a classroom",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "about-page.AboutPageContent.image-2.position",
+      "label": "Image position · Sample photograph showing discussion in a classroom",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "about-page.AboutPageContent.15q2o36",
+      "label": "Text · CLARITY. CONFIDENCE. CURIOSITY.",
+      "type": "text",
+      "value": "CLARITY. CONFIDENCE. CURIOSITY."
+    },
+    {
+      "id": "about-page.AboutPageContent.138azut",
+      "label": "Text · BUILDING SOMETHING MEANINGFUL",
+      "type": "text",
+      "value": "BUILDING SOMETHING MEANINGFUL"
+    },
+    {
+      "id": "about-page.AboutPageContent.bcvf1x",
+      "label": "Heading · Ambition needs",
+      "type": "heading",
+      "value": "Ambition needs"
+    },
+    {
+      "id": "about-page.AboutPageContent.1jdminu",
+      "label": "Text · a strong foundation.",
+      "type": "text",
+      "value": "a strong foundation."
+    },
+    {
+      "id": "about-page.AboutPageContent.1qrd1bs",
+      "label": "Text · See how we approach learning",
+      "type": "text",
+      "value": "See how we approach learning"
+    },
+    {
+      "id": "about-page.AboutPageContent.1ugnq9s",
+      "label": "Text · THE K2 PHILOSOPHY",
+      "type": "text",
+      "value": "THE K2 PHILOSOPHY"
+    },
+    {
+      "id": "about-page.AboutPageContent.h5rdui",
+      "label": "Text · Every student is different.",
+      "type": "text",
+      "value": "Every student is different."
+    },
+    {
+      "id": "about-page.AboutPageContent.153lvt1",
+      "label": "Text · Their learning should be too.",
+      "type": "text",
+      "value": "Their learning should be too."
+    },
+    {
+      "id": "about-page.AboutPageContent.nj6srq",
+      "label": "Text · Beyond Coaching. Towards Excellence.",
+      "type": "text",
+      "value": "Beyond Coaching. Towards Excellence."
+    }
+  ],
+  "why-page.WhyPageContent": [
+    {
+      "id": "why-page.WhyPageContent.jgea4k",
+      "label": "Heading · More than a score.",
+      "type": "heading",
+      "value": "More than a score."
+    },
+    {
+      "id": "why-page.WhyPageContent.15qhxp6",
+      "label": "Text · A whole person.",
+      "type": "text",
+      "value": "A whole person."
+    },
+    {
+      "id": "why-page.WhyPageContent.13dsf6u",
+      "label": "Text · Let’s talk about your child",
+      "type": "text",
+      "value": "Let’s talk about your child"
+    },
+    {
+      "id": "why-page.WhyPageContent.10eo2ca",
+      "label": "Text · AT THE CENTRE",
+      "type": "text",
+      "value": "AT THE CENTRE"
+    },
+    {
+      "id": "why-page.WhyPageContent.pjb4ah",
+      "label": "Text · The learner.",
+      "type": "text",
+      "value": "The learner."
+    },
+    {
+      "id": "why-page.WhyPageContent.a5o3s2",
+      "label": "Caption · Understood. Supported.",
+      "type": "caption",
+      "value": "Understood. Supported."
+    },
+    {
+      "id": "why-page.WhyPageContent.nhep86",
+      "label": "Text · Conceptual teaching",
+      "type": "text",
+      "value": "Conceptual teaching"
+    },
+    {
+      "id": "why-page.WhyPageContent.d5mt05",
+      "label": "Text · Purposeful practice",
+      "type": "text",
+      "value": "Purposeful practice"
+    },
+    {
+      "id": "why-page.WhyPageContent.164qsz9",
+      "label": "Text · Personal guidance",
+      "type": "text",
+      "value": "Personal guidance"
+    },
+    {
+      "id": "why-page.WhyPageContent.1sh03uf",
+      "label": "Text · Teacher review",
+      "type": "text",
+      "value": "Teacher review"
+    },
+    {
+      "id": "why-page.WhyPageContent.5excs6",
+      "label": "Heading · A wider view.",
+      "type": "heading",
+      "value": "A wider view."
+    },
+    {
+      "id": "why-page.WhyPageContent.1pkgbxc",
+      "label": "Text · A more thoughtful next step.",
+      "type": "text",
+      "value": "A more thoughtful next step."
+    },
+    {
+      "id": "why-page.WhyPageContent.image-1.src",
+      "label": "Image · Sample photograph illustrating a collaborative learning",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "why-page.WhyPageContent.image-1.alt",
+      "label": "Image description · Sample photograph illustrating a collaborative learning",
+      "type": "text",
+      "value": "Sample photograph illustrating a collaborative learning conversation"
+    },
+    {
+      "id": "why-page.WhyPageContent.image-1.credit",
+      "label": "Image credit · Sample photograph illustrating a collaborative learning",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "why-page.WhyPageContent.image-1.position",
+      "label": "Image position · Sample photograph illustrating a collaborative learning",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "why-page.WhyPageContent.86fz6l",
+      "label": "Text · THE HUMAN SIDE OF LEARNING",
+      "type": "text",
+      "value": "THE HUMAN SIDE OF LEARNING"
+    },
+    {
+      "id": "why-page.WhyPageContent.k9q2l6",
+      "label": "Heading · Support begins",
+      "type": "heading",
+      "value": "Support begins"
+    },
+    {
+      "id": "why-page.WhyPageContent.1i5qacu",
+      "label": "Text · with listening.",
+      "type": "text",
+      "value": "with listening."
+    },
+    {
+      "id": "why-page.WhyPageContent.ogybla",
+      "label": "Paragraph · Discuss your child’s learning needs with the academy. Ask about ",
+      "type": "paragraph",
+      "value": "Discuss your child’s learning needs with the academy. Ask about academic guidance and the support available for their programme."
+    },
+    {
+      "id": "why-page.WhyPageContent.1xaypvv",
+      "label": "Text · Start a conversation",
+      "type": "text",
+      "value": "Start a conversation"
+    }
+  ],
+  "approach-page.ApproachPageContent": [
+    {
+      "id": "approach-page.ApproachPageContent.1tl71rd",
+      "label": "Heading · A little structure.",
+      "type": "heading",
+      "value": "A little structure."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.1kyg06",
+      "label": "Text · A world of difference.",
+      "type": "text",
+      "value": "A world of difference."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.1lutvez",
+      "label": "Text · Follow the learning journey",
+      "type": "text",
+      "value": "Follow the learning journey"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.1917bsv",
+      "label": "Text · Understand.",
+      "type": "text",
+      "value": "Understand."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.wdc0iy",
+      "label": "Text · Practise.",
+      "type": "text",
+      "value": "Practise."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.rxmvpd",
+      "label": "Text · Move forward",
+      "type": "text",
+      "value": "Move forward"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.h3dqki",
+      "label": "Caption · THE NEXT STEP STARTS WITH UNDERSTANDING.",
+      "type": "caption",
+      "value": "THE NEXT STEP STARTS WITH UNDERSTANDING."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.q6cxr5",
+      "label": "Text · PURPOSE AT EVERY STEP",
+      "type": "text",
+      "value": "PURPOSE AT EVERY STEP"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.f76oz0",
+      "label": "Heading · Learning is a journey.",
+      "type": "heading",
+      "value": "Learning is a journey."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.1fbd0gu",
+      "label": "Text · Give it direction.",
+      "type": "text",
+      "value": "Give it direction."
+    },
+    {
+      "id": "approach-page.ApproachPageContent.image-1.src",
+      "label": "Image · Sample photograph of books and learning materials",
+      "type": "image",
+      "value": "/images/learning.jpg"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.image-1.alt",
+      "label": "Image description · Sample photograph of books and learning materials",
+      "type": "text",
+      "value": "Sample photograph of books and learning materials"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.image-1.credit",
+      "label": "Image credit · Sample photograph of books and learning materials",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.image-1.position",
+      "label": "Image position · Sample photograph of books and learning materials",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "approach-page.ApproachPageContent.1tzz25e",
+      "label": "Text · Build understanding. Put it into practice. Review what comes nex",
+      "type": "text",
+      "value": "Build understanding. Put it into practice. Review what comes next."
+    }
+  ],
+  "admission-callout.AdmissionCallout": [
+    {
+      "id": "admission-callout.AdmissionCallout.epkiq4",
+      "label": "Heading · Let’s shape the",
+      "type": "heading",
+      "value": "Let’s shape the"
+    },
+    {
+      "id": "admission-callout.AdmissionCallout.j4lkjr",
+      "label": "Heading · next chapter, together.",
+      "type": "heading",
+      "value": "next chapter, together."
+    },
+    {
+      "id": "admission-callout.AdmissionCallout.ie1exa",
+      "label": "Text · Discuss your learning journey",
+      "type": "text",
+      "value": "Discuss your learning journey"
+    }
+  ],
+  "academy-story.AboutStory": [
+    {
+      "id": "academy-story.AboutStory.1ei1h2c",
+      "label": "Text · WHAT GUIDES US",
+      "type": "text",
+      "value": "WHAT GUIDES US"
+    },
+    {
+      "id": "academy-story.AboutStory.hljft8",
+      "label": "Heading · A purpose that reaches",
+      "type": "heading",
+      "value": "A purpose that reaches"
+    },
+    {
+      "id": "academy-story.AboutStory.r5gyu4",
+      "label": "Text · beyond the classroom.",
+      "type": "text",
+      "value": "beyond the classroom."
+    },
+    {
+      "id": "academy-story.AboutStory.v3o1e7",
+      "label": "Text · 01 / OUR MISSION",
+      "type": "text",
+      "value": "01 / OUR MISSION"
+    },
+    {
+      "id": "academy-story.AboutStory.59juhr",
+      "label": "Heading · Make understanding the foundation.",
+      "type": "heading",
+      "value": "Make understanding the foundation."
+    },
+    {
+      "id": "academy-story.AboutStory.z9vy2d",
+      "label": "Paragraph · Our mission is to help students connect what they learn with how",
+      "type": "paragraph",
+      "value": "Our mission is to help students connect what they learn with how they think. We place clear explanation, meaningful practice and constructive feedback at the heart of academic preparation, so that students can build knowledge they can use with confidence."
+    },
+    {
+      "id": "academy-story.AboutStory.1djzi92",
+      "label": "Paragraph · That means making space for questions, revisiting a concept when",
+      "type": "paragraph",
+      "value": "That means making space for questions, revisiting a concept when it needs more attention and helping learners see the next manageable step. We value the effort behind improvement as much as the final mark."
+    },
+    {
+      "id": "academy-story.AboutStory.1xvt6z0",
+      "label": "Text · 02 / OUR VISION",
+      "type": "text",
+      "value": "02 / OUR VISION"
+    },
+    {
+      "id": "academy-story.AboutStory.vrtx8t",
+      "label": "Heading · Help learners move forward with direction.",
+      "type": "heading",
+      "value": "Help learners move forward with direction."
+    },
+    {
+      "id": "academy-story.AboutStory.qm34ou",
+      "label": "Paragraph · Our vision is a learning environment where ambition has a practi",
+      "type": "paragraph",
+      "value": "Our vision is a learning environment where ambition has a practical plan. From the middle-school years to board examinations and entrance preparation, we want students to grow into thoughtful, independent learners who understand their strengths and take responsibility for their progress."
+    },
+    {
+      "id": "academy-story.AboutStory.c2jwou",
+      "label": "Paragraph · Academic success and personal confidence can grow together. A st",
+      "type": "paragraph",
+      "value": "Academic success and personal confidence can grow together. A stronger learning journey gives students the tools to approach unfamiliar questions, respond to feedback and keep improving."
+    },
+    {
+      "id": "academy-story.AboutStory.1bompjy",
+      "label": "Text · THE K2 WAY",
+      "type": "text",
+      "value": "THE K2 WAY"
+    },
+    {
+      "id": "academy-story.AboutStory.82edpb",
+      "label": "Heading · Small habits.",
+      "type": "heading",
+      "value": "Small habits."
+    },
+    {
+      "id": "academy-story.AboutStory.12w5da9",
+      "label": "Text · Lasting foundations.",
+      "type": "text",
+      "value": "Lasting foundations."
+    },
+    {
+      "id": "academy-story.AboutStory.1ntdchc",
+      "label": "Paragraph · Our educational philosophy is built around the everyday experien",
+      "type": "paragraph",
+      "value": "Our educational philosophy is built around the everyday experiences that shape learning: a clear explanation, a useful question, a well-chosen practice problem and a conversation that helps a student try again."
+    },
+    {
+      "id": "academy-story.AboutStory.1nqn0sd",
+      "label": "Text · A SHARED LEARNING JOURNEY",
+      "type": "text",
+      "value": "A SHARED LEARNING JOURNEY"
+    },
+    {
+      "id": "academy-story.AboutStory.4tr2w1",
+      "label": "Heading · Students, families and teachers,",
+      "type": "heading",
+      "value": "Students, families and teachers,"
+    },
+    {
+      "id": "academy-story.AboutStory.19cv83o",
+      "label": "Heading · working towards the same goal.",
+      "type": "heading",
+      "value": "working towards the same goal."
+    },
+    {
+      "id": "academy-story.AboutStory.1wezb2d",
+      "label": "Paragraph · Choosing academic support is an important family decision. We en",
+      "type": "paragraph",
+      "value": "Choosing academic support is an important family decision. We encourage parents and students to discuss their current learning needs, subject priorities and longer-term ambitions with the academy. A useful conversation begins with where the student is today and what they want to work towards."
+    },
+    {
+      "id": "academy-story.AboutStory.1eiuo0t",
+      "label": "Paragraph · Explore the programmes, ask about the support available and talk",
+      "type": "paragraph",
+      "value": "Explore the programmes, ask about the support available and talk through the practical details of a study routine. A clear starting point helps everyone understand the next step."
+    },
+    {
+      "id": "academy-story.AboutStory.xm4272",
+      "label": "Text · Get to know the academy",
+      "type": "text",
+      "value": "Get to know the academy"
+    }
+  ],
+  "academy-story.WhyLearningSupport": [
+    {
+      "id": "academy-story.WhyLearningSupport.189ptur",
+      "label": "Text · SUPPORT WITH CONTEXT",
+      "type": "text",
+      "value": "SUPPORT WITH CONTEXT"
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.28ckh5",
+      "label": "Heading · A clearer plan.",
+      "type": "heading",
+      "value": "A clearer plan."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.1jao49a",
+      "label": "Text · A more confident learner.",
+      "type": "text",
+      "value": "A more confident learner."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.hiwkj6",
+      "label": "Paragraph · A difficult chapter, a missed assignment or an uneven test resul",
+      "type": "paragraph",
+      "value": "A difficult chapter, a missed assignment or an uneven test result can be a useful starting point for guidance. Looking at those experiences together helps students reflect on how they learn and decide what to work on next."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.14w927o",
+      "label": "Paragraph · Our approach brings academic structure and human understanding i",
+      "type": "paragraph",
+      "value": "Our approach brings academic structure and human understanding into the same conversation. The goal is to help students develop better learning habits alongside stronger subject knowledge."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.m789uq",
+      "label": "Text · FROM INFORMATION TO ACTION",
+      "type": "text",
+      "value": "FROM INFORMATION TO ACTION"
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.rt1y92",
+      "label": "Heading · Make feedback useful.",
+      "type": "heading",
+      "value": "Make feedback useful."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.nu6412",
+      "label": "Paragraph · Academic monitoring is most helpful when it leads to a practical",
+      "type": "paragraph",
+      "value": "Academic monitoring is most helpful when it leads to a practical next step. That might mean revisiting a foundational idea, choosing a more focused set of practice questions or making more space for revision. Teachers give progress information context by considering the student's work, questions and learning goals."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.8og6bh",
+      "label": "Paragraph · AI-assisted insights can help organize patterns for review. The ",
+      "type": "paragraph",
+      "value": "AI-assisted insights can help organize patterns for review. The conversations, explanations and decisions around a learner remain guided by people."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.1v3iki2",
+      "label": "Text · THE PERSON BEHIND THE PERFORMANCE",
+      "type": "text",
+      "value": "THE PERSON BEHIND THE PERFORMANCE"
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.1ivyi2b",
+      "label": "Heading · Give confidence room to grow.",
+      "type": "heading",
+      "value": "Give confidence room to grow."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.4doesj",
+      "label": "Paragraph · Students need room to ask for help, learn from mistakes and try ",
+      "type": "paragraph",
+      "value": "Students need room to ask for help, learn from mistakes and try a different approach. Encouragement and realistic expectations can make an academic plan easier to follow. Listening to how a learner experiences study is part of understanding what support may be useful."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.fxwo3z",
+      "label": "Paragraph · Families can ask the academy about the psychologist support avai",
+      "type": "paragraph",
+      "value": "Families can ask the academy about the psychologist support available and how an appropriate referral or consultation is arranged. Professional support is considered alongside the student's needs and consent."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.1sudwph",
+      "label": "Heading · Start with the questions that matter to you.",
+      "type": "heading",
+      "value": "Start with the questions that matter to you."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.hr0qtn",
+      "label": "Paragraph · Which concepts need attention? What does the student want to ach",
+      "type": "paragraph",
+      "value": "Which concepts need attention? What does the student want to achieve? How much time can they realistically set aside for practice? Bring those questions to a conversation with the academy, and discuss the programme, academic support and study routine that suit your family's needs."
+    },
+    {
+      "id": "academy-story.WhyLearningSupport.10dl82t",
+      "label": "Text · Talk through your learning goals",
+      "type": "text",
+      "value": "Talk through your learning goals"
+    }
+  ],
+  "programme-opening.ProgrammeOpening": [
+    {
+      "id": "programme-opening.ProgrammeOpening.tjgbut",
+      "label": "Text · ACADEMIC PROGRAMMES",
+      "type": "text",
+      "value": "ACADEMIC PROGRAMMES"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.1ybgcue",
+      "label": "Heading · Different ambitions.",
+      "type": "heading",
+      "value": "Different ambitions."
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.16mj0ef",
+      "label": "Text · Your next step.",
+      "type": "text",
+      "value": "Your next step."
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.f10ics",
+      "label": "Paragraph · From strong foundations to focused entrance preparation. Explore",
+      "type": "paragraph",
+      "value": "From strong foundations to focused entrance preparation. Explore your options and discuss the right starting point with the academy."
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.18h75pb",
+      "label": "Text · Explore programmes",
+      "type": "text",
+      "value": "Explore programmes"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.1stt0sg",
+      "label": "Text · Discuss your goals",
+      "type": "text",
+      "value": "Discuss your goals"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-1.src",
+      "label": "Image · Sample photograph of study notes and learning materials",
+      "type": "image",
+      "value": "/images/study.jpg"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-1.alt",
+      "label": "Image description · Sample photograph of study notes and learning materials",
+      "type": "text",
+      "value": "Sample photograph of study notes and learning materials"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-1.credit",
+      "label": "Image credit · Sample photograph of study notes and learning materials",
+      "type": "caption",
+      "value": "Sample photography | Unsplash"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-1.position",
+      "label": "Image position · Sample photograph of study notes and learning materials",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-2.src",
+      "label": "Image · Sample photograph of classroom learning",
+      "type": "image",
+      "value": "/images/classroom.jpg"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-2.alt",
+      "label": "Image description · Sample photograph of classroom learning",
+      "type": "text",
+      "value": "Sample photograph of classroom learning"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-2.credit",
+      "label": "Image credit · Sample photograph of classroom learning",
+      "type": "caption",
+      "value": ""
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.image-2.position",
+      "label": "Image position · Sample photograph of classroom learning",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.y9nih0",
+      "label": "Text · FIND YOUR DIRECTION",
+      "type": "text",
+      "value": "FIND YOUR DIRECTION"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.1rt42tp",
+      "label": "Text · Learn with purpose.",
+      "type": "text",
+      "value": "Learn with purpose."
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.15rte81",
+      "label": "Text · Choose your pathway",
+      "type": "text",
+      "value": "Choose your pathway"
+    },
+    {
+      "id": "programme-opening.ProgrammeOpening.6lshzc",
+      "label": "Text · SCHOOL · ENTRANCE · FOUNDATION",
+      "type": "text",
+      "value": "SCHOOL · ENTRANCE · FOUNDATION"
+    }
+  ],
+  "programme-guide.ProgrammeLearning": [
+    {
+      "id": "programme-guide.ProgrammeLearning.fx6qgi",
+      "label": "Heading · Who this programme is for",
+      "type": "heading",
+      "value": "Who this programme is for"
+    },
+    {
+      "id": "programme-guide.ProgrammeLearning.165wl7",
+      "label": "Heading · What the learning focuses on",
+      "type": "heading",
+      "value": "What the learning focuses on"
+    },
+    {
+      "id": "programme-guide.ProgrammeLearning.1gpdy1y",
+      "label": "Heading · Making preparation part of your week",
+      "type": "heading",
+      "value": "Making preparation part of your week"
+    },
+    {
+      "id": "programme-guide.ProgrammeLearning.1ujyzgk",
+      "label": "Paragraph · A useful study routine gives time to understanding, practice and",
+      "type": "paragraph",
+      "value": "A useful study routine gives time to understanding, practice and review. After working through a topic, return to your notes, attempt questions and identify where you need another explanation. Bringing those specific doubts to a discussion makes feedback more useful."
+    },
+    {
+      "id": "programme-guide.ProgrammeLearning.8jewo1",
+      "label": "Paragraph · Talk to the academy about a realistic starting point, the subjec",
+      "type": "paragraph",
+      "value": "Talk to the academy about a realistic starting point, the subjects available and how preparation can fit around your school commitments. Confirm the current course structure, batch timings, materials and fees before enrolling."
+    }
+  ],
+  "programme-guide.ProgrammeGuide": [
+    {
+      "id": "programme-guide.ProgrammeGuide.lwasc0",
+      "label": "Text · CHOOSING YOUR PATHWAY",
+      "type": "text",
+      "value": "CHOOSING YOUR PATHWAY"
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.1m759i9",
+      "label": "Heading · Start with your needs.",
+      "type": "heading",
+      "value": "Start with your needs."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.foixms",
+      "label": "Text · Build towards your goals.",
+      "type": "text",
+      "value": "Build towards your goals."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.1adt2am",
+      "label": "Paragraph · A useful programme choice connects your current stage of learnin",
+      "type": "paragraph",
+      "value": "A useful programme choice connects your current stage of learning with the goal ahead. Some students want to strengthen their school subjects; others are preparing for board examinations or building the depth needed for an entrance examination."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.dvp9t5",
+      "label": "Paragraph · Before choosing, think about the subjects you want support with,",
+      "type": "paragraph",
+      "value": "Before choosing, think about the subjects you want support with, the concepts that feel challenging and the time you can give to practice. The academy can help you discuss a starting point that fits those priorities."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.1lhdtw",
+      "label": "Text · BEFORE YOU ENQUIRE",
+      "type": "text",
+      "value": "BEFORE YOU ENQUIRE"
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.1v7mfb0",
+      "label": "Heading · A little clarity",
+      "type": "heading",
+      "value": "A little clarity"
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.eh8qoo",
+      "label": "Text · for your next step.",
+      "type": "text",
+      "value": "for your next step."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.1gbnt75",
+      "label": "Paragraph · Explore the programme pages, then bring your questions to the ac",
+      "type": "paragraph",
+      "value": "Explore the programme pages, then bring your questions to the academy. Confirm the current batch details and available support before making your choice."
+    },
+    {
+      "id": "programme-guide.ProgrammeGuide.13w5sxk",
+      "label": "Text · Discuss a programme",
+      "type": "text",
+      "value": "Discuss a programme"
+    }
+  ],
+  "programme-card.ProgrammeCard": [
+    {
+      "id": "programme-card.ProgrammeCard.11yh99y",
+      "label": "Text · Explore programme",
+      "type": "text",
+      "value": "Explore programme"
+    }
+  ],
+  "achievements.TopScorers": [
+    {
+      "id": "achievements.TopScorers.1oyjsuq",
+      "label": "Text · K2 ACADEMY",
+      "type": "text",
+      "value": "K2 ACADEMY"
+    },
+    {
+      "id": "achievements.TopScorers.1pyce50",
+      "label": "Text · Sample names and scores shown for layout preview. These are not ",
+      "type": "text",
+      "value": "Sample names and scores shown for layout preview. These are not published K2 Academy results."
+    }
+  ],
+  "achievements.AcademyBanner": [
+    {
+      "id": "achievements.AcademyBanner.image-1.src",
+      "label": "Image · Illustrative academy campus scene with a student",
+      "type": "image",
+      "value": "/images/academy-campus.png"
+    },
+    {
+      "id": "achievements.AcademyBanner.image-1.alt",
+      "label": "Image description · Illustrative academy campus scene with a student",
+      "type": "text",
+      "value": "Illustrative academy campus scene with a student"
+    },
+    {
+      "id": "achievements.AcademyBanner.image-1.credit",
+      "label": "Image credit · Illustrative academy campus scene with a student",
+      "type": "caption",
+      "value": ""
+    },
+    {
+      "id": "achievements.AcademyBanner.image-1.position",
+      "label": "Image position · Illustrative academy campus scene with a student",
+      "type": "position",
+      "value": "center 18%"
+    },
+    {
+      "id": "achievements.AcademyBanner.csm4y8",
+      "label": "Text · Illustrative image | AI-generated",
+      "type": "text",
+      "value": "Illustrative image | AI-generated"
+    },
+    {
+      "id": "achievements.AcademyBanner.1peka4d",
+      "label": "Text · K2 ACADEMY · ACHIEVEMENTS",
+      "type": "text",
+      "value": "K2 ACADEMY · ACHIEVEMENTS"
+    },
+    {
+      "id": "achievements.AcademyBanner.8dtur9",
+      "label": "Heading · We understand the student.",
+      "type": "heading",
+      "value": "We understand the student."
+    },
+    {
+      "id": "achievements.AcademyBanner.q3fgc9",
+      "label": "Text · Not just the score.",
+      "type": "text",
+      "value": "Not just the score."
+    },
+    {
+      "id": "achievements.AcademyBanner.gf3bel",
+      "label": "Text · Clear concepts, thoughtful monitoring and personalized guidance.",
+      "type": "text",
+      "value": "Clear concepts, thoughtful monitoring and personalized guidance. A stronger foundation for every achievement."
+    },
+    {
+      "id": "achievements.AcademyBanner.1jvlf0y",
+      "label": "Text · Meet our top scorers",
+      "type": "text",
+      "value": "Meet our top scorers"
+    }
+  ],
+  "achievements.MonitoringSupport": [
+    {
+      "id": "achievements.MonitoringSupport.5t2zzc",
+      "label": "Text · K2",
+      "type": "text",
+      "value": "K2"
+    },
+    {
+      "id": "achievements.MonitoringSupport.8i7w0b",
+      "label": "Text · K2 Student Monitoring",
+      "type": "text",
+      "value": "K2 Student Monitoring"
+    },
+    {
+      "id": "achievements.MonitoringSupport.1pyaqfy",
+      "label": "Text · Illustrative overview",
+      "type": "text",
+      "value": "Illustrative overview"
+    },
+    {
+      "id": "achievements.MonitoringSupport.1f4h48",
+      "label": "Text · Overall performance",
+      "type": "text",
+      "value": "Overall performance"
+    },
+    {
+      "id": "achievements.MonitoringSupport.7ckqbz",
+      "label": "Caption · Practice. Review. Progress.",
+      "type": "caption",
+      "value": "Practice. Review. Progress."
+    },
+    {
+      "id": "achievements.MonitoringSupport.1numojh",
+      "label": "Text · Subject performance",
+      "type": "text",
+      "value": "Subject performance"
+    },
+    {
+      "id": "achievements.MonitoringSupport.13ktdai",
+      "label": "Text · Learning, with direction",
+      "type": "text",
+      "value": "Learning, with direction"
+    },
+    {
+      "id": "achievements.MonitoringSupport.pughhh",
+      "label": "Text · Sample data",
+      "type": "text",
+      "value": "Sample data"
+    },
+    {
+      "id": "achievements.MonitoringSupport.t91jks",
+      "label": "Text · A CLEARER PICTURE",
+      "type": "text",
+      "value": "A CLEARER PICTURE"
+    },
+    {
+      "id": "achievements.MonitoringSupport.1we3acg",
+      "label": "Text · AI-assisted",
+      "type": "text",
+      "value": "AI-assisted"
+    },
+    {
+      "id": "achievements.MonitoringSupport.mjlrdo",
+      "label": "Heading · student monitoring.",
+      "type": "heading",
+      "value": "student monitoring."
+    },
+    {
+      "id": "achievements.MonitoringSupport.1y3vu42",
+      "label": "Text · Bring academic patterns into focus, so teachers can plan a more ",
+      "type": "text",
+      "value": "Bring academic patterns into focus, so teachers can plan a more meaningful next step."
+    },
+    {
+      "id": "achievements.MonitoringSupport.1yewr7j",
+      "label": "Caption · Illustrative overview. AI-assisted insights support teacher revi",
+      "type": "caption",
+      "value": "Illustrative overview. AI-assisted insights support teacher review."
+    },
+    {
+      "id": "achievements.MonitoringSupport.image-2.src",
+      "label": "Image · Illustrative conversation between a student and an acad",
+      "type": "image",
+      "value": "/images/academy-guidance.png"
+    },
+    {
+      "id": "achievements.MonitoringSupport.image-2.alt",
+      "label": "Image description · Illustrative conversation between a student and an acad",
+      "type": "text",
+      "value": "Illustrative conversation between a student and an academic counsellor"
+    },
+    {
+      "id": "achievements.MonitoringSupport.image-2.credit",
+      "label": "Image credit · Illustrative conversation between a student and an acad",
+      "type": "caption",
+      "value": "Illustrative image · AI-generated"
+    },
+    {
+      "id": "achievements.MonitoringSupport.image-2.position",
+      "label": "Image position · Illustrative conversation between a student and an acad",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "achievements.MonitoringSupport.1udyxuf",
+      "label": "Text · THE PERSON BEHIND THE PROGRESS",
+      "type": "text",
+      "value": "THE PERSON BEHIND THE PROGRESS"
+    },
+    {
+      "id": "achievements.MonitoringSupport.14bg4nm",
+      "label": "Heading · Specialized",
+      "type": "heading",
+      "value": "Specialized"
+    },
+    {
+      "id": "achievements.MonitoringSupport.pblduu",
+      "label": "Text · psychologist support.",
+      "type": "text",
+      "value": "psychologist support."
+    },
+    {
+      "id": "achievements.MonitoringSupport.dq7dyz",
+      "label": "Paragraph · Space to listen, understand and guide. Support that considers co",
+      "type": "paragraph",
+      "value": "Space to listen, understand and guide. Support that considers confidence, motivation and the habits behind learning."
+    },
+    {
+      "id": "achievements.MonitoringSupport.16gwbzx",
+      "label": "Text · Talk to the academy",
+      "type": "text",
+      "value": "Talk to the academy"
+    }
+  ],
+  "faculty-subjects.FacultySubjects": [
+    {
+      "id": "faculty-subjects.FacultySubjects.1qa5cq3",
+      "label": "Text · SUBJECT FOCUS",
+      "type": "text",
+      "value": "SUBJECT FOCUS"
+    },
+    {
+      "id": "faculty-subjects.FacultySubjects.3q12dt",
+      "label": "Text · Ask about teaching support",
+      "type": "text",
+      "value": "Ask about teaching support"
+    }
+  ],
+  "gallery.Gallery": [
+    {
+      "id": "gallery.Gallery.4kaw4m",
+      "label": "Text · photographs",
+      "type": "text",
+      "value": "photographs"
+    },
+    {
+      "id": "gallery.Gallery.khbf7c",
+      "label": "Text · SAMPLE PHOTOGRAPHY",
+      "type": "text",
+      "value": "SAMPLE PHOTOGRAPHY"
+    },
+    {
+      "id": "gallery.Gallery.1wwoad4",
+      "label": "Text · GALLERY /",
+      "type": "text",
+      "value": "GALLERY /"
+    },
+    {
+      "id": "gallery.Gallery.11ze2ug",
+      "label": "Text · OF",
+      "type": "text",
+      "value": "OF"
+    }
+  ],
+  "results-directory.ResultsDirectory": [
+    {
+      "id": "results-directory.ResultsDirectory.10vk42u",
+      "label": "Heading · Every achievement deserves",
+      "type": "heading",
+      "value": "Every achievement deserves"
+    },
+    {
+      "id": "results-directory.ResultsDirectory.3xono0",
+      "label": "Heading · a story told well.",
+      "type": "heading",
+      "value": "a story told well."
+    },
+    {
+      "id": "results-directory.ResultsDirectory.1cepfr1",
+      "label": "Text · Student names, photographs and scores are shared only with appro",
+      "type": "text",
+      "value": "Student names, photographs and scores are shared only with appropriate consent."
+    },
+    {
+      "id": "results-directory.ResultsDirectory.hjxgo8",
+      "label": "Text · Ask the academy about results",
+      "type": "text",
+      "value": "Ask the academy about results"
+    }
+  ],
+  "enquiry-form.EnquiryForm": [
+    {
+      "id": "enquiry-form.EnquiryForm.14ny12i",
+      "label": "Text · Parent / guardian name",
+      "type": "text",
+      "value": "Parent / guardian name"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.6y1a6m",
+      "label": "Text · Student name (optional)",
+      "type": "text",
+      "value": "Student name (optional)"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.ve2mf8",
+      "label": "Text · Contact number",
+      "type": "text",
+      "value": "Contact number"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1cdit03",
+      "label": "Text · Email address",
+      "type": "text",
+      "value": "Email address"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1hxy3u6",
+      "label": "Text · Current class",
+      "type": "text",
+      "value": "Current class"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.zlht15",
+      "label": "Text · Select class",
+      "type": "text",
+      "value": "Select class"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.mgtyu7",
+      "label": "Text · Class",
+      "type": "text",
+      "value": "Class"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.ukzedx",
+      "label": "Text · Other",
+      "type": "text",
+      "value": "Other"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1dve83g",
+      "label": "Text · Interested programme",
+      "type": "text",
+      "value": "Interested programme"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1mmwe2j",
+      "label": "Text · Select programme",
+      "type": "text",
+      "value": "Select programme"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.cvkeeu",
+      "label": "Text · General enquiry",
+      "type": "text",
+      "value": "General enquiry"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1asuvwb",
+      "label": "Text · Preferred contact method",
+      "type": "text",
+      "value": "Preferred contact method"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.kb2lhr",
+      "label": "Text · Phone",
+      "type": "text",
+      "value": "Phone"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.inbfc7",
+      "label": "Text · Email",
+      "type": "text",
+      "value": "Email"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.1d5zzif",
+      "label": "Text · WhatsApp",
+      "type": "text",
+      "value": "WhatsApp"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.yydla1",
+      "label": "Text · How can we help?",
+      "type": "text",
+      "value": "How can we help?"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.dc7alm",
+      "label": "Text · Website",
+      "type": "text",
+      "value": "Website"
+    },
+    {
+      "id": "enquiry-form.EnquiryForm.10vz7lx",
+      "label": "Paragraph · I agree that K2 Academy may store these details and contact me a",
+      "type": "paragraph",
+      "value": "I agree that K2 Academy may store these details and contact me about this enquiry using my preferred method. This consent covers this enquiry and does not subscribe me to promotional messages."
+    }
+  ],
+  "navigation.Navigation": [
+    {
+      "id": "navigation.Navigation.1l658y2",
+      "label": "Text · K",
+      "type": "text",
+      "value": "K"
+    },
+    {
+      "id": "navigation.Navigation.1kwswqz",
+      "label": "Text · Academics",
+      "type": "text",
+      "value": "Academics"
+    },
+    {
+      "id": "navigation.Navigation.5ih76q",
+      "label": "Text · Enquire now",
+      "type": "text",
+      "value": "Enquire now"
+    }
+  ],
+  "website-footer.WebsiteFooter": [
+    {
+      "id": "website-footer.WebsiteFooter.ljbnj0",
+      "label": "Heading · Explore",
+      "type": "heading",
+      "value": "Explore"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1swfk5f",
+      "label": "Text · About the academy",
+      "type": "text",
+      "value": "About the academy"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.u0hims",
+      "label": "Text · Our programmes",
+      "type": "text",
+      "value": "Our programmes"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1wjibfj",
+      "label": "Text · Faculty",
+      "type": "text",
+      "value": "Faculty"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1fmplbh",
+      "label": "Text · Achievements & top scorers",
+      "type": "text",
+      "value": "Achievements & top scorers"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.17jx85x",
+      "label": "Text · Results",
+      "type": "text",
+      "value": "Results"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1nund99",
+      "label": "Text · Gallery",
+      "type": "text",
+      "value": "Gallery"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1xaypvv",
+      "label": "Heading · Start a conversation",
+      "type": "heading",
+      "value": "Start a conversation"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1wqum23",
+      "label": "Text · Admission enquiry",
+      "type": "text",
+      "value": "Admission enquiry"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1oav3eq",
+      "label": "Text · Contact the academy",
+      "type": "text",
+      "value": "Contact the academy"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1nx7b0z",
+      "label": "Text · Create an account",
+      "type": "text",
+      "value": "Create an account"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.b8qrck",
+      "label": "Text · Account sign in",
+      "type": "text",
+      "value": "Account sign in"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.1ymx31v",
+      "label": "Text · Our approach",
+      "type": "text",
+      "value": "Our approach"
+    },
+    {
+      "id": "website-footer.WebsiteFooter.gpwale",
+      "label": "Text · Discover the K2 approach",
+      "type": "text",
+      "value": "Discover the K2 approach"
+    }
+  ],
+  "route-programmes.Page": [
+    {
+      "id": "route-programmes.Page.1kb52u",
+      "label": "Text · CHOOSE YOUR NEXT STEP",
+      "type": "text",
+      "value": "CHOOSE YOUR NEXT STEP"
+    },
+    {
+      "id": "route-programmes.Page.7kgef7",
+      "label": "Heading · A foundation for today.",
+      "type": "heading",
+      "value": "A foundation for today."
+    },
+    {
+      "id": "route-programmes.Page.g9phht",
+      "label": "Text · A direction for tomorrow.",
+      "type": "text",
+      "value": "A direction for tomorrow."
+    },
+    {
+      "id": "route-programmes.Page.s08165",
+      "label": "Text · CBSE · ENTRANCE · FOUNDATION",
+      "type": "text",
+      "value": "CBSE · ENTRANCE · FOUNDATION"
+    }
+  ],
+  "route-programmes--slug-.Page": [
+    {
+      "id": "route-programmes--slug-.Page.1qnb31j",
+      "label": "Text · All programmes",
+      "type": "text",
+      "value": "All programmes"
+    },
+    {
+      "id": "route-programmes--slug-.Page.atdkn7",
+      "label": "Text · Enquire about this programme",
+      "type": "text",
+      "value": "Enquire about this programme"
+    },
+    {
+      "id": "route-programmes--slug-.Page.r83upy",
+      "label": "Text · MAKE UNDERSTANDING YOUR STARTING POINT",
+      "type": "text",
+      "value": "MAKE UNDERSTANDING YOUR STARTING POINT"
+    },
+    {
+      "id": "route-programmes--slug-.Page.1n79dtg",
+      "label": "Heading · A clear direction",
+      "type": "heading",
+      "value": "A clear direction"
+    },
+    {
+      "id": "route-programmes--slug-.Page.b1qe4",
+      "label": "Text · for learning.",
+      "type": "text",
+      "value": "for learning."
+    },
+    {
+      "id": "route-programmes--slug-.Page.image-1.src",
+      "label": "Image · Sample photograph showing a classroom lesson",
+      "type": "image",
+      "value": "/images/classroom.jpg"
+    },
+    {
+      "id": "route-programmes--slug-.Page.image-1.alt",
+      "label": "Image description · Sample photograph showing a classroom lesson",
+      "type": "text",
+      "value": "Sample photograph showing a classroom lesson"
+    },
+    {
+      "id": "route-programmes--slug-.Page.image-1.credit",
+      "label": "Image credit · Sample photograph showing a classroom lesson",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-programmes--slug-.Page.image-1.position",
+      "label": "Image position · Sample photograph showing a classroom lesson",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-programmes--slug-.Page.14putnu",
+      "label": "Text · YOUR PROGRAMME AT A GLANCE",
+      "type": "text",
+      "value": "YOUR PROGRAMME AT A GLANCE"
+    },
+    {
+      "id": "route-programmes--slug-.Page.ld587f",
+      "label": "Heading · Subject focus",
+      "type": "heading",
+      "value": "Subject focus"
+    },
+    {
+      "id": "route-programmes--slug-.Page.1jlzdng",
+      "label": "Heading · Plan your next step",
+      "type": "heading",
+      "value": "Plan your next step"
+    },
+    {
+      "id": "route-programmes--slug-.Page.t81sc",
+      "label": "Text · Contact the academy to confirm eligibility, current batches, tim",
+      "type": "text",
+      "value": "Contact the academy to confirm eligibility, current batches, timings, materials and fees."
+    },
+    {
+      "id": "route-programmes--slug-.Page.n3ds7n",
+      "label": "Text · Start an enquiry",
+      "type": "text",
+      "value": "Start an enquiry"
+    },
+    {
+      "id": "route-programmes--slug-.Page.b8n4bl",
+      "label": "Text · Explore other programmes",
+      "type": "text",
+      "value": "Explore other programmes"
+    }
+  ],
+  "route-faculty.Page": [
+    {
+      "id": "route-faculty.Page.111pyit",
+      "label": "Text · THE PEOPLE BEHIND THE PROGRESS",
+      "type": "text",
+      "value": "THE PEOPLE BEHIND THE PROGRESS"
+    },
+    {
+      "id": "route-faculty.Page.91jf87",
+      "label": "Heading · A good teacher",
+      "type": "heading",
+      "value": "A good teacher"
+    },
+    {
+      "id": "route-faculty.Page.geyte2",
+      "label": "Heading · changes",
+      "type": "heading",
+      "value": "changes"
+    },
+    {
+      "id": "route-faculty.Page.v8oow0",
+      "label": "Text · the perspective.",
+      "type": "text",
+      "value": "the perspective."
+    },
+    {
+      "id": "route-faculty.Page.1kq49em",
+      "label": "Paragraph · A clear explanation. A thoughtful question. A little encourageme",
+      "type": "paragraph",
+      "value": "A clear explanation. A thoughtful question. A little encouragement at just the right moment. Explore the human side of learning."
+    },
+    {
+      "id": "route-faculty.Page.image-1.src",
+      "label": "Image · Sample classroom scene, not K2 Academy faculty",
+      "type": "image",
+      "value": "/images/classroom.jpg"
+    },
+    {
+      "id": "route-faculty.Page.image-1.alt",
+      "label": "Image description · Sample classroom scene, not K2 Academy faculty",
+      "type": "text",
+      "value": "Sample classroom scene, not K2 Academy faculty"
+    },
+    {
+      "id": "route-faculty.Page.image-1.credit",
+      "label": "Image credit · Sample classroom scene, not K2 Academy faculty",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-faculty.Page.image-1.position",
+      "label": "Image position · Sample classroom scene, not K2 Academy faculty",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-faculty.Page.1k2xtw6",
+      "label": "Text · Explain.",
+      "type": "text",
+      "value": "Explain."
+    },
+    {
+      "id": "route-faculty.Page.9mowt8",
+      "label": "Text · Encourage.",
+      "type": "text",
+      "value": "Encourage."
+    },
+    {
+      "id": "route-faculty.Page.heiclt",
+      "label": "Text · Inspire.",
+      "type": "text",
+      "value": "Inspire."
+    },
+    {
+      "id": "route-faculty.Page.elh33u",
+      "label": "Caption · TEACHING WITH PURPOSE.",
+      "type": "caption",
+      "value": "TEACHING WITH PURPOSE."
+    },
+    {
+      "id": "route-faculty.Page.image-2.src",
+      "label": "Image · Sample collaborative learning scene, not K2 Academy fac",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "route-faculty.Page.image-2.alt",
+      "label": "Image description · Sample collaborative learning scene, not K2 Academy fac",
+      "type": "text",
+      "value": "Sample collaborative learning scene, not K2 Academy faculty"
+    },
+    {
+      "id": "route-faculty.Page.image-2.credit",
+      "label": "Image credit · Sample collaborative learning scene, not K2 Academy fac",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-faculty.Page.image-2.position",
+      "label": "Image position · Sample collaborative learning scene, not K2 Academy fac",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-faculty.Page.1q0hchc",
+      "label": "Text · TEACHING WITH PURPOSE",
+      "type": "text",
+      "value": "TEACHING WITH PURPOSE"
+    },
+    {
+      "id": "route-faculty.Page.116ra8q",
+      "label": "Heading · Knowledge shared.",
+      "type": "heading",
+      "value": "Knowledge shared."
+    },
+    {
+      "id": "route-faculty.Page.l6j2j9",
+      "label": "Text · Confidence built.",
+      "type": "text",
+      "value": "Confidence built."
+    },
+    {
+      "id": "route-faculty.Page.xfe7d4",
+      "label": "Paragraph · Clear explanations and individual attention can turn difficult c",
+      "type": "paragraph",
+      "value": "Clear explanations and individual attention can turn difficult concepts into moments of understanding. Our academic approach places questions, practice and thoughtful feedback at the heart of learning."
+    },
+    {
+      "id": "route-faculty.Page.i7fuf8",
+      "label": "Text · Great teaching makes space for the learner, as well as the lesso",
+      "type": "text",
+      "value": "Great teaching makes space for the learner, as well as the lesson."
+    },
+    {
+      "id": "route-faculty.Page.w4ygw7",
+      "label": "Caption · THE K2 TEACHING PHILOSOPHY",
+      "type": "caption",
+      "value": "THE K2 TEACHING PHILOSOPHY"
+    },
+    {
+      "id": "route-faculty.Page.rryzja",
+      "label": "Text · Explore our approach",
+      "type": "text",
+      "value": "Explore our approach"
+    },
+    {
+      "id": "route-faculty.Page.image-3.src",
+      "label": "Image · Sample photograph illustrating a group learning discuss",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "route-faculty.Page.image-3.alt",
+      "label": "Image description · Sample photograph illustrating a group learning discuss",
+      "type": "text",
+      "value": "Sample photograph illustrating a group learning discussion, not K2 Academy faculty"
+    },
+    {
+      "id": "route-faculty.Page.image-3.credit",
+      "label": "Image credit · Sample photograph illustrating a group learning discuss",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-faculty.Page.image-3.position",
+      "label": "Image position · Sample photograph illustrating a group learning discuss",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-faculty.Page.2a0ypk",
+      "label": "Text · A CLEARER UNDERSTANDING",
+      "type": "text",
+      "value": "A CLEARER UNDERSTANDING"
+    },
+    {
+      "id": "route-faculty.Page.1vpz6j3",
+      "label": "Heading · Different subjects.",
+      "type": "heading",
+      "value": "Different subjects."
+    },
+    {
+      "id": "route-faculty.Page.jisz4s",
+      "label": "Text · The same care for learning.",
+      "type": "text",
+      "value": "The same care for learning."
+    },
+    {
+      "id": "route-faculty.Page.gkkt40",
+      "label": "Text · People.",
+      "type": "text",
+      "value": "People."
+    },
+    {
+      "id": "route-faculty.Page.1r11w4a",
+      "label": "Text · MEET THE TEAM",
+      "type": "text",
+      "value": "MEET THE TEAM"
+    },
+    {
+      "id": "route-faculty.Page.w0ocgx",
+      "label": "Heading · Every educator",
+      "type": "heading",
+      "value": "Every educator"
+    },
+    {
+      "id": "route-faculty.Page.1ltu3tl",
+      "label": "Heading · has a story.",
+      "type": "heading",
+      "value": "has a story."
+    },
+    {
+      "id": "route-faculty.Page.12ya25n",
+      "label": "Paragraph · Verified faculty names, qualifications and professional introduc",
+      "type": "paragraph",
+      "value": "Verified faculty names, qualifications and professional introductions will appear here once approved by the academy."
+    },
+    {
+      "id": "route-faculty.Page.ousz69",
+      "label": "Text · Ask about our faculty",
+      "type": "text",
+      "value": "Ask about our faculty"
+    }
+  ],
+  "route-gallery.Page": [
+    {
+      "id": "route-gallery.Page.1x5pkz6",
+      "label": "Text · THE WORLD OF LEARNING / IN PICTURES",
+      "type": "text",
+      "value": "THE WORLD OF LEARNING / IN PICTURES"
+    },
+    {
+      "id": "route-gallery.Page.17h55mz",
+      "label": "Heading · Life. Learning.",
+      "type": "heading",
+      "value": "Life. Learning."
+    },
+    {
+      "id": "route-gallery.Page.1fnuje7",
+      "label": "Text · Little discoveries.",
+      "type": "text",
+      "value": "Little discoveries."
+    },
+    {
+      "id": "route-gallery.Page.aocwic",
+      "label": "Paragraph · Some moments deserve a closer look. Explore a visual collection ",
+      "type": "paragraph",
+      "value": "Some moments deserve a closer look. Explore a visual collection of curiosity, collaboration and the simple joy of understanding."
+    },
+    {
+      "id": "route-gallery.Page.image-1.src",
+      "label": "Image · Sample library shelves",
+      "type": "image",
+      "value": "/images/books.jpg"
+    },
+    {
+      "id": "route-gallery.Page.image-1.alt",
+      "label": "Image description · Sample library shelves",
+      "type": "text",
+      "value": "Sample library shelves"
+    },
+    {
+      "id": "route-gallery.Page.image-1.credit",
+      "label": "Image credit · Sample library shelves",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-gallery.Page.image-1.position",
+      "label": "Image position · Sample library shelves",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-gallery.Page.image-2.src",
+      "label": "Image · Sample collaborative study session",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "route-gallery.Page.image-2.alt",
+      "label": "Image description · Sample collaborative study session",
+      "type": "text",
+      "value": "Sample collaborative study session"
+    },
+    {
+      "id": "route-gallery.Page.image-2.credit",
+      "label": "Image credit · Sample collaborative study session",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-gallery.Page.image-2.position",
+      "label": "Image position · Sample collaborative study session",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-gallery.Page.image-3.src",
+      "label": "Image · Sample photograph of study notes",
+      "type": "image",
+      "value": "/images/study.jpg"
+    },
+    {
+      "id": "route-gallery.Page.image-3.alt",
+      "label": "Image description · Sample photograph of study notes",
+      "type": "text",
+      "value": "Sample photograph of study notes"
+    },
+    {
+      "id": "route-gallery.Page.image-3.credit",
+      "label": "Image credit · Sample photograph of study notes",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-gallery.Page.image-3.position",
+      "label": "Image position · Sample photograph of study notes",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-gallery.Page.jilivs",
+      "label": "Text · TAKE A CLOSER LOOK",
+      "type": "text",
+      "value": "TAKE A CLOSER LOOK"
+    },
+    {
+      "id": "route-gallery.Page.dsfaw7",
+      "label": "Heading · A different perspective.",
+      "type": "heading",
+      "value": "A different perspective."
+    },
+    {
+      "id": "route-gallery.Page.13h3tqi",
+      "label": "Text · In every frame.",
+      "type": "text",
+      "value": "In every frame."
+    },
+    {
+      "id": "route-gallery.Page.thx9ne",
+      "label": "Paragraph · Gallery preview with sample Unsplash photography. These images d",
+      "type": "paragraph",
+      "value": "Gallery preview with sample Unsplash photography. These images do not show K2 Academy, its faculty or its students."
+    }
+  ],
+  "route-result.Page": [
+    {
+      "id": "route-result.Page.1mn5eie",
+      "label": "Text · CELEBRATING THE JOURNEY",
+      "type": "text",
+      "value": "CELEBRATING THE JOURNEY"
+    },
+    {
+      "id": "route-result.Page.15gkl90",
+      "label": "Heading · Progress is personal.",
+      "type": "heading",
+      "value": "Progress is personal."
+    },
+    {
+      "id": "route-result.Page.5iq696",
+      "label": "Text · Every step matters.",
+      "type": "text",
+      "value": "Every step matters."
+    },
+    {
+      "id": "route-result.Page.1598it3",
+      "label": "Text · Recognizing achievement, consistency and the quiet breakthroughs",
+      "type": "text",
+      "value": "Recognizing achievement, consistency and the quiet breakthroughs that move a learner forward."
+    },
+    {
+      "id": "route-result.Page.hoxuyi",
+      "label": "Text · Explore results",
+      "type": "text",
+      "value": "Explore results"
+    },
+    {
+      "id": "route-result.Page.image-1.src",
+      "label": "Image · Sample photograph of study notes, not a named K2 Academ",
+      "type": "image",
+      "value": "/images/study.jpg"
+    },
+    {
+      "id": "route-result.Page.image-1.alt",
+      "label": "Image description · Sample photograph of study notes, not a named K2 Academ",
+      "type": "text",
+      "value": "Sample photograph of study notes, not a named K2 Academy student"
+    },
+    {
+      "id": "route-result.Page.image-1.credit",
+      "label": "Image credit · Sample photograph of study notes, not a named K2 Academ",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-result.Page.image-1.position",
+      "label": "Image position · Sample photograph of study notes, not a named K2 Academ",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-result.Page.1xoemlb",
+      "label": "Text · Onwards.",
+      "type": "text",
+      "value": "Onwards."
+    },
+    {
+      "id": "route-result.Page.1afh0qn",
+      "label": "Text · ACHIEVEMENT WITH INTEGRITY",
+      "type": "text",
+      "value": "ACHIEVEMENT WITH INTEGRITY"
+    },
+    {
+      "id": "route-result.Page.19mh9y0",
+      "label": "Heading · Success worth celebrating.",
+      "type": "heading",
+      "value": "Success worth celebrating."
+    },
+    {
+      "id": "route-result.Page.onmyuc",
+      "label": "Text · Stories worth sharing.",
+      "type": "text",
+      "value": "Stories worth sharing."
+    },
+    {
+      "id": "route-result.Page.p62vxg",
+      "label": "Text · A dedicated space for confirmed examination results and academic",
+      "type": "text",
+      "value": "A dedicated space for confirmed examination results and academic improvement."
+    },
+    {
+      "id": "route-result.Page.image-2.src",
+      "label": "Image · Sample library photograph illustrating continued learni",
+      "type": "image",
+      "value": "/images/books.jpg"
+    },
+    {
+      "id": "route-result.Page.image-2.alt",
+      "label": "Image description · Sample library photograph illustrating continued learni",
+      "type": "text",
+      "value": "Sample library photograph illustrating continued learning"
+    },
+    {
+      "id": "route-result.Page.image-2.credit",
+      "label": "Image credit · Sample library photograph illustrating continued learni",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-result.Page.image-2.position",
+      "label": "Image position · Sample library photograph illustrating continued learni",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-result.Page.1h2kjri",
+      "label": "Text · BEYOND THE FINAL MARK",
+      "type": "text",
+      "value": "BEYOND THE FINAL MARK"
+    },
+    {
+      "id": "route-result.Page.q82e2p",
+      "label": "Heading · Confidence grows",
+      "type": "heading",
+      "value": "Confidence grows"
+    },
+    {
+      "id": "route-result.Page.1otv9w6",
+      "label": "Text · one concept at a time.",
+      "type": "text",
+      "value": "one concept at a time."
+    },
+    {
+      "id": "route-result.Page.rsqow1",
+      "label": "Paragraph · Top scores are one part of a learning journey. Greater consisten",
+      "type": "paragraph",
+      "value": "Top scores are one part of a learning journey. Greater consistency, stronger understanding and the courage to try again matter too."
+    },
+    {
+      "id": "route-result.Page.ft7lkq",
+      "label": "Text · Discover our learning approach",
+      "type": "text",
+      "value": "Discover our learning approach"
+    }
+  ],
+  "route-achievements.Achievements": [
+    {
+      "id": "route-achievements.Achievements.1ezagbj",
+      "label": "Text · EFFORT. PROGRESS. ACHIEVEMENT.",
+      "type": "text",
+      "value": "EFFORT. PROGRESS. ACHIEVEMENT."
+    },
+    {
+      "id": "route-achievements.Achievements.1ey3tr2",
+      "label": "Text · YOUR NEXT CHAPTER",
+      "type": "text",
+      "value": "YOUR NEXT CHAPTER"
+    },
+    {
+      "id": "route-achievements.Achievements.1lykpiz",
+      "label": "Heading · Great journeys start",
+      "type": "heading",
+      "value": "Great journeys start"
+    },
+    {
+      "id": "route-achievements.Achievements.1axk4gb",
+      "label": "Heading · with a little direction.",
+      "type": "heading",
+      "value": "with a little direction."
+    },
+    {
+      "id": "route-achievements.Achievements.1f10ven",
+      "label": "Text · Find your programme",
+      "type": "text",
+      "value": "Find your programme"
+    }
+  ],
+  "route-contact.Page": [
+    {
+      "id": "route-contact.Page.14tpx59",
+      "label": "Text · GET IN TOUCH",
+      "type": "text",
+      "value": "GET IN TOUCH"
+    },
+    {
+      "id": "route-contact.Page.1dpzdbp",
+      "label": "Heading · A question today.",
+      "type": "heading",
+      "value": "A question today."
+    },
+    {
+      "id": "route-contact.Page.gfcqy4",
+      "label": "Text · A possibility tomorrow.",
+      "type": "text",
+      "value": "A possibility tomorrow."
+    },
+    {
+      "id": "route-contact.Page.t6nfxj",
+      "label": "Paragraph · Let?s discuss your child?s academic future. Share your questions",
+      "type": "paragraph",
+      "value": "Let?s discuss your child?s academic future. Share your questions about academic coaching, competitive examination preparation or the right programme."
+    },
+    {
+      "id": "route-contact.Page.1xaypvv",
+      "label": "Text · Start a conversation",
+      "type": "text",
+      "value": "Start a conversation"
+    },
+    {
+      "id": "route-contact.Page.19tgf7j",
+      "label": "Text · Hello.",
+      "type": "text",
+      "value": "Hello."
+    },
+    {
+      "id": "route-contact.Page.image-1.src",
+      "label": "Image · Sample still life of learning materials",
+      "type": "image",
+      "value": "/images/learning.jpg"
+    },
+    {
+      "id": "route-contact.Page.image-1.alt",
+      "label": "Image description · Sample still life of learning materials",
+      "type": "text",
+      "value": "Sample still life of learning materials"
+    },
+    {
+      "id": "route-contact.Page.image-1.credit",
+      "label": "Image credit · Sample still life of learning materials",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-contact.Page.image-1.position",
+      "label": "Image position · Sample still life of learning materials",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-contact.Page.1kum414",
+      "label": "Caption · EVERY CONVERSATION HAS A STARTING POINT.",
+      "type": "caption",
+      "value": "EVERY CONVERSATION HAS A STARTING POINT."
+    },
+    {
+      "id": "route-contact.Page.ba4tj8",
+      "label": "Text · WE’RE LISTENING",
+      "type": "text",
+      "value": "WE’RE LISTENING"
+    },
+    {
+      "id": "route-contact.Page.1ojnl1v",
+      "label": "Heading · A question is a",
+      "type": "heading",
+      "value": "A question is a"
+    },
+    {
+      "id": "route-contact.Page.1gmiqhi",
+      "label": "Text · good place to start.",
+      "type": "text",
+      "value": "good place to start."
+    },
+    {
+      "id": "route-contact.Page.1rtax7e",
+      "label": "Text · Use the enquiry form to share your question and preferred contac",
+      "type": "text",
+      "value": "Use the enquiry form to share your question and preferred contact method."
+    },
+    {
+      "id": "route-contact.Page.image-2.src",
+      "label": "Image · Sample photograph illustrating an open learning convers",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "route-contact.Page.image-2.alt",
+      "label": "Image description · Sample photograph illustrating an open learning convers",
+      "type": "text",
+      "value": "Sample photograph illustrating an open learning conversation"
+    },
+    {
+      "id": "route-contact.Page.image-2.credit",
+      "label": "Image credit · Sample photograph illustrating an open learning convers",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-contact.Page.image-2.position",
+      "label": "Image position · Sample photograph illustrating an open learning convers",
+      "type": "position",
+      "value": "center"
+    }
+  ],
+  "route-admissions.Page": [
+    {
+      "id": "route-admissions.Page.1ey3tr2",
+      "label": "Text · YOUR NEXT CHAPTER",
+      "type": "text",
+      "value": "YOUR NEXT CHAPTER"
+    },
+    {
+      "id": "route-admissions.Page.1o6jznk",
+      "label": "Heading · Big possibilities.",
+      "type": "heading",
+      "value": "Big possibilities."
+    },
+    {
+      "id": "route-admissions.Page.15sdbyt",
+      "label": "Heading · One first step.",
+      "type": "heading",
+      "value": "One first step."
+    },
+    {
+      "id": "route-admissions.Page.1gve22i",
+      "label": "Text · A conversation about your child’s academic future starts here.",
+      "type": "text",
+      "value": "A conversation about your child’s academic future starts here."
+    },
+    {
+      "id": "route-admissions.Page.image-1.src",
+      "label": "Image · Sample photograph illustrating a learning conversation",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "route-admissions.Page.image-1.alt",
+      "label": "Image description · Sample photograph illustrating a learning conversation",
+      "type": "text",
+      "value": "Sample photograph illustrating a learning conversation"
+    },
+    {
+      "id": "route-admissions.Page.image-1.credit",
+      "label": "Image credit · Sample photograph illustrating a learning conversation",
+      "type": "caption",
+      "value": "Sample photography · Unsplash"
+    },
+    {
+      "id": "route-admissions.Page.image-1.position",
+      "label": "Image position · Sample photograph illustrating a learning conversation",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "route-admissions.Page.nj6srq",
+      "label": "Text · Beyond Coaching. Towards Excellence.",
+      "type": "text",
+      "value": "Beyond Coaching. Towards Excellence."
+    },
+    {
+      "id": "route-admissions.Page.ng68kt",
+      "label": "Text · LET’S FIND A DIRECTION, TOGETHER",
+      "type": "text",
+      "value": "LET’S FIND A DIRECTION, TOGETHER"
+    },
+    {
+      "id": "route-admissions.Page.675d4c",
+      "label": "Heading · Tell us what comes next.",
+      "type": "heading",
+      "value": "Tell us what comes next."
+    },
+    {
+      "id": "route-admissions.Page.ietjcc",
+      "label": "Text · Share your academic requirements. Enquire about programmes, curr",
+      "type": "text",
+      "value": "Share your academic requirements. Enquire about programmes, current batches and the admission process."
+    },
+    {
+      "id": "route-admissions.Page.xxm4kv",
+      "label": "Text · Send your enquiry",
+      "type": "text",
+      "value": "Send your enquiry"
+    },
+    {
+      "id": "route-admissions.Page.17i19rp",
+      "label": "Text · Discuss your needs",
+      "type": "text",
+      "value": "Discuss your needs"
+    },
+    {
+      "id": "route-admissions.Page.rbz299",
+      "label": "Text · Explore your options",
+      "type": "text",
+      "value": "Explore your options"
+    },
+    {
+      "id": "route-admissions.Page.1pqsb55",
+      "label": "Text · An enquiry submission does not reserve a place or confirm admiss",
+      "type": "text",
+      "value": "An enquiry submission does not reserve a place or confirm admission."
+    }
+  ],
+  "catalogue.about": [
+    {
+      "id": "catalogue.about.zcmvdr",
+      "label": "Clarity",
+      "type": "text",
+      "value": "Clarity"
+    },
+    {
+      "id": "catalogue.about.yg34wm",
+      "label": "Paragraph · We believe a student should understand the reasoning behind an an",
+      "type": "paragraph",
+      "value": "We believe a student should understand the reasoning behind an answer. Explaining ideas in approachable steps gives learning a stronger foundation than memorizing a method alone."
+    },
+    {
+      "id": "catalogue.about.1a9zop3",
+      "label": "Consistency",
+      "type": "text",
+      "value": "Consistency"
+    },
+    {
+      "id": "catalogue.about.1uoj6ds",
+      "label": "Paragraph · Progress becomes easier to understand when practice and revision ",
+      "type": "paragraph",
+      "value": "Progress becomes easier to understand when practice and revision have a regular place in the week. Small, purposeful efforts help students identify gaps before they become difficult to manage."
+    },
+    {
+      "id": "catalogue.about.1yeq88w",
+      "label": "Individual attention",
+      "type": "text",
+      "value": "Individual attention"
+    },
+    {
+      "id": "catalogue.about.1dt2m1n",
+      "label": "Paragraph · Students bring different questions, starting points and goals. Li",
+      "type": "paragraph",
+      "value": "Students bring different questions, starting points and goals. Listening to those differences helps teachers make feedback more relevant and academic guidance more useful."
+    }
+  ],
+  "catalogue.programme-guide": [
+    {
+      "id": "catalogue.programme-guide.13fx6a9",
+      "label": "School learning",
+      "type": "text",
+      "value": "School learning"
+    },
+    {
+      "id": "catalogue.programme-guide.196pjlv",
+      "label": "Build understanding at every stage.",
+      "type": "text",
+      "value": "Build understanding at every stage."
+    },
+    {
+      "id": "catalogue.programme-guide.tgyt3v",
+      "label": "Paragraph · For Classes 6–8, the focus is on developing clear concepts and us",
+      "type": "paragraph",
+      "value": "For Classes 6–8, the focus is on developing clear concepts and useful study habits. Classes 9–10 connect that foundation with structured revision and board preparation. In Classes 11–12, students move into deeper subject study and more demanding application."
+    },
+    {
+      "id": "catalogue.programme-guide.ewrvnq",
+      "label": "Entrance preparation",
+      "type": "text",
+      "value": "Entrance preparation"
+    },
+    {
+      "id": "catalogue.programme-guide.5c4wyg",
+      "label": "Turn subject knowledge into application.",
+      "type": "text",
+      "value": "Turn subject knowledge into application."
+    },
+    {
+      "id": "catalogue.programme-guide.zll4cj",
+      "label": "Paragraph · JEE and NEET preparation call for strong concepts, careful questi",
+      "type": "paragraph",
+      "value": "JEE and NEET preparation call for strong concepts, careful question reading and consistent problem-solving practice. Discuss how entrance preparation can fit alongside school learning, including time for revision and reviewing the reasoning behind mistakes."
+    },
+    {
+      "id": "catalogue.programme-guide.4jh3z2",
+      "label": "Foundation learning",
+      "type": "text",
+      "value": "Foundation learning"
+    },
+    {
+      "id": "catalogue.programme-guide.13gqh8r",
+      "label": "Give curiosity a direction.",
+      "type": "text",
+      "value": "Give curiosity a direction."
+    },
+    {
+      "id": "catalogue.programme-guide.qwyuc",
+      "label": "Paragraph · Foundation learning helps students develop mathematical thinking,",
+      "type": "paragraph",
+      "value": "Foundation learning helps students develop mathematical thinking, scientific curiosity and reasoning. It is an opportunity to strengthen the habits and understanding that support future academic choices, while staying connected to the learner's present stage."
+    },
+    {
+      "id": "catalogue.programme-guide.172hd1e",
+      "label": "How do I choose the right programme?",
+      "type": "text",
+      "value": "How do I choose the right programme?"
+    },
+    {
+      "id": "catalogue.programme-guide.i3xqdc",
+      "label": "Paragraph · Start with your class, subject needs and academic goal. Let the a",
+      "type": "paragraph",
+      "value": "Start with your class, subject needs and academic goal. Let the academy know where you feel confident and where you need more support. Discussing those priorities helps clarify whether school coaching, foundation learning or entrance preparation is the most relevant starting point."
+    },
+    {
+      "id": "catalogue.programme-guide.1cbrzku",
+      "label": "Can school and entrance preparation be discussed together?",
+      "type": "text",
+      "value": "Can school and entrance preparation be discussed together?"
+    },
+    {
+      "id": "catalogue.programme-guide.32nd2v",
+      "label": "Paragraph · Yes. Tell the academy about your school stage and entrance goal s",
+      "type": "paragraph",
+      "value": "Yes. Tell the academy about your school stage and entrance goal so you can discuss the available options and a manageable study routine. Confirm the current programme structure and timings directly with the academy."
+    },
+    {
+      "id": "catalogue.programme-guide.1ecuq6d",
+      "label": "What should I share in my enquiry?",
+      "type": "text",
+      "value": "What should I share in my enquiry?"
+    },
+    {
+      "id": "catalogue.programme-guide.cqjqaz",
+      "label": "Paragraph · Include the student's class, programme of interest and main subje",
+      "type": "paragraph",
+      "value": "Include the student's class, programme of interest and main subject priorities. You can also describe any learning difficulties you want to discuss and your preferred contact method. The enquiry form helps begin that conversation."
+    },
+    {
+      "id": "catalogue.programme-guide.s0o4wb",
+      "label": "Where can I find timings, fees and batch availability?",
+      "type": "text",
+      "value": "Where can I find timings, fees and batch availability?"
+    },
+    {
+      "id": "catalogue.programme-guide.uahywp",
+      "label": "Paragraph · Contact the academy for current timings, fees, materials and avai",
+      "type": "paragraph",
+      "value": "Contact the academy for current timings, fees, materials and available batches. These details can vary by programme, so confirm them for the course you are considering."
+    }
+  ],
+  "achievements.ProgrammeRibbon": [
+    {
+      "id": "achievements.ProgrammeRibbon.1ch5bas",
+      "label": "CBSE",
+      "type": "text",
+      "value": "CBSE"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.zucaj1",
+      "label": "Classes 6–12",
+      "type": "text",
+      "value": "Classes 6–12"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.3ruqif",
+      "label": "JEE",
+      "type": "text",
+      "value": "JEE"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.108yhcc",
+      "label": "Main & Advanced",
+      "type": "text",
+      "value": "Main & Advanced"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.sa9u4d",
+      "label": "NEET",
+      "type": "text",
+      "value": "NEET"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.1b10vp6",
+      "label": "Medical entrance",
+      "type": "text",
+      "value": "Medical entrance"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.1mr0jd0",
+      "label": "Foundation",
+      "type": "text",
+      "value": "Foundation"
+    },
+    {
+      "id": "achievements.ProgrammeRibbon.12fj6uy",
+      "label": "A confident head start",
+      "type": "text",
+      "value": "A confident head start"
+    }
+  ],
+  "catalogue.monitoring": [
+    {
+      "id": "catalogue.monitoring.1kaawxp",
+      "label": "Mathematics",
+      "type": "text",
+      "value": "Mathematics"
+    },
+    {
+      "id": "catalogue.monitoring.1k9mq4r",
+      "label": "90%",
+      "type": "text",
+      "value": "90%"
+    },
+    {
+      "id": "catalogue.monitoring.3tk5z6",
+      "label": "Physics",
+      "type": "text",
+      "value": "Physics"
+    },
+    {
+      "id": "catalogue.monitoring.1f7r7es",
+      "label": "84%",
+      "type": "text",
+      "value": "84%"
+    },
+    {
+      "id": "catalogue.monitoring.2zfusl",
+      "label": "Chemistry",
+      "type": "text",
+      "value": "Chemistry"
+    },
+    {
+      "id": "catalogue.monitoring.cd4jaq",
+      "label": "86%",
+      "type": "text",
+      "value": "86%"
+    },
+    {
+      "id": "catalogue.monitoring.1kfcncs",
+      "label": "Biology",
+      "type": "text",
+      "value": "Biology"
+    },
+    {
+      "id": "catalogue.monitoring.1ptl305",
+      "label": "92%",
+      "type": "text",
+      "value": "92%"
+    },
+    {
+      "id": "catalogue.monitoring.177lhh2",
+      "label": "Track academic progress",
+      "type": "text",
+      "value": "Track academic progress"
+    },
+    {
+      "id": "catalogue.monitoring.1kbtkns",
+      "label": "Spot concepts that need more attention",
+      "type": "text",
+      "value": "Spot concepts that need more attention"
+    },
+    {
+      "id": "catalogue.monitoring.tb8psa",
+      "label": "Review subject-wise performance",
+      "type": "text",
+      "value": "Review subject-wise performance"
+    },
+    {
+      "id": "catalogue.monitoring.xu6ayg",
+      "label": "Follow attendance and assignments",
+      "type": "text",
+      "value": "Follow attendance and assignments"
+    },
+    {
+      "id": "catalogue.monitoring.1nvly43",
+      "label": "Shape personalized academic guidance",
+      "type": "text",
+      "value": "Shape personalized academic guidance"
+    },
+    {
+      "id": "catalogue.monitoring.1527kwu",
+      "label": "Examination stress",
+      "type": "text",
+      "value": "Examination stress"
+    },
+    {
+      "id": "catalogue.monitoring.156cpnz",
+      "label": "Motivation & focus",
+      "type": "text",
+      "value": "Motivation & focus"
+    },
+    {
+      "id": "catalogue.monitoring.yy3md5",
+      "label": "Study habits",
+      "type": "text",
+      "value": "Study habits"
+    },
+    {
+      "id": "catalogue.monitoring.kykuh0",
+      "label": "Emotional wellbeing",
+      "type": "text",
+      "value": "Emotional wellbeing"
+    }
+  ],
+  "catalogue.navigation": [
+    {
+      "id": "catalogue.navigation.n0mxf2",
+      "label": "Home",
+      "type": "text",
+      "value": "Home"
+    },
+    {
+      "id": "catalogue.navigation.ukccui",
+      "label": "About us",
+      "type": "text",
+      "value": "About us"
+    },
+    {
+      "id": "catalogue.navigation.11xc3zm",
+      "label": "Programmes",
+      "type": "text",
+      "value": "Programmes"
+    },
+    {
+      "id": "catalogue.navigation.ip3x52",
+      "label": "Why K2",
+      "type": "text",
+      "value": "Why K2"
+    },
+    {
+      "id": "catalogue.navigation.mngvdd",
+      "label": "Achievements",
+      "type": "text",
+      "value": "Achievements"
+    },
+    {
+      "id": "catalogue.navigation.1nund99",
+      "label": "Gallery",
+      "type": "text",
+      "value": "Gallery"
+    },
+    {
+      "id": "catalogue.navigation.w3fq2r",
+      "label": "Contact",
+      "type": "text",
+      "value": "Contact"
+    },
+    {
+      "id": "catalogue.navigation.1wjibfj",
+      "label": "Faculty",
+      "type": "text",
+      "value": "Faculty"
+    },
+    {
+      "id": "catalogue.navigation.1ymx31v",
+      "label": "Our approach",
+      "type": "text",
+      "value": "Our approach"
+    },
+    {
+      "id": "catalogue.navigation.17jx85x",
+      "label": "Results",
+      "type": "text",
+      "value": "Results"
+    }
+  ],
+  "catalogue.gallery": [
+    {
+      "id": "catalogue.gallery.2bnbv9",
+      "label": "All photographs",
+      "type": "text",
+      "value": "All photographs"
+    },
+    {
+      "id": "catalogue.gallery.latnaw",
+      "label": "Classroom",
+      "type": "text",
+      "value": "Classroom"
+    },
+    {
+      "id": "catalogue.gallery.152lspa",
+      "label": "Study",
+      "type": "text",
+      "value": "Study"
+    },
+    {
+      "id": "catalogue.gallery.1cg81ue",
+      "label": "Collaboration",
+      "type": "text",
+      "value": "Collaboration"
+    },
+    {
+      "id": "catalogue.gallery.8bf4ot",
+      "label": "The joy of understanding",
+      "type": "text",
+      "value": "The joy of understanding"
+    },
+    {
+      "id": "gallery.classroom.src",
+      "label": "/images/classroom.jpg",
+      "type": "image",
+      "value": "/images/classroom.jpg"
+    },
+    {
+      "id": "gallery.classroom.alt",
+      "label": "Sample classroom scene with students listening to a teacher",
+      "type": "text",
+      "value": "Sample classroom scene with students listening to a teacher"
+    },
+    {
+      "id": "gallery.classroom.credit",
+      "label": "Sample photography from Unsplash. Not a photograph of K2 Academy.",
+      "type": "caption",
+      "value": "Sample photography from Unsplash. Not a photograph of K2 Academy."
+    },
+    {
+      "id": "gallery.classroom.position",
+      "label": "center",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "catalogue.gallery.w87bo3",
+      "label": "One focused step at a time",
+      "type": "text",
+      "value": "One focused step at a time"
+    },
+    {
+      "id": "gallery.study.src",
+      "label": "/images/study.jpg",
+      "type": "image",
+      "value": "/images/study.jpg"
+    },
+    {
+      "id": "gallery.study.alt",
+      "label": "Sample close-up of a learner writing study notes",
+      "type": "text",
+      "value": "Sample close-up of a learner writing study notes"
+    },
+    {
+      "id": "gallery.study.credit",
+      "label": "Sample photography from Unsplash. Not a photograph of K2 Academy.",
+      "type": "caption",
+      "value": "Sample photography from Unsplash. Not a photograph of K2 Academy."
+    },
+    {
+      "id": "gallery.study.position",
+      "label": "center",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "catalogue.gallery.bt64ho",
+      "label": "Better questions, together",
+      "type": "text",
+      "value": "Better questions, together"
+    },
+    {
+      "id": "gallery.together.src",
+      "label": "/images/together.jpg",
+      "type": "image",
+      "value": "/images/together.jpg"
+    },
+    {
+      "id": "gallery.together.alt",
+      "label": "Sample photograph of learners sharing ideas in a library",
+      "type": "text",
+      "value": "Sample photograph of learners sharing ideas in a library"
+    },
+    {
+      "id": "gallery.together.credit",
+      "label": "Sample photography from Unsplash. Not a photograph of K2 Academy.",
+      "type": "caption",
+      "value": "Sample photography from Unsplash. Not a photograph of K2 Academy."
+    },
+    {
+      "id": "gallery.together.position",
+      "label": "center",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "catalogue.gallery.v2mq5u",
+      "label": "A world waiting to be explored",
+      "type": "text",
+      "value": "A world waiting to be explored"
+    },
+    {
+      "id": "gallery.books.src",
+      "label": "/images/books.jpg",
+      "type": "image",
+      "value": "/images/books.jpg"
+    },
+    {
+      "id": "gallery.books.alt",
+      "label": "Sample photograph of library shelves filled with books",
+      "type": "text",
+      "value": "Sample photograph of library shelves filled with books"
+    },
+    {
+      "id": "gallery.books.credit",
+      "label": "Sample photography from Unsplash. Not a photograph of K2 Academy.",
+      "type": "caption",
+      "value": "Sample photography from Unsplash. Not a photograph of K2 Academy."
+    },
+    {
+      "id": "gallery.books.position",
+      "label": "center",
+      "type": "position",
+      "value": "center"
+    },
+    {
+      "id": "catalogue.gallery.qaql6e",
+      "label": "A foundation for what comes next",
+      "type": "text",
+      "value": "A foundation for what comes next"
+    },
+    {
+      "id": "gallery.learning.src",
+      "label": "/images/learning.jpg",
+      "type": "image",
+      "value": "/images/learning.jpg"
+    },
+    {
+      "id": "gallery.learning.alt",
+      "label": "Sample still life of books, pencils and an apple",
+      "type": "text",
+      "value": "Sample still life of books, pencils and an apple"
+    },
+    {
+      "id": "gallery.learning.credit",
+      "label": "Sample photography from Unsplash. Not a photograph of K2 Academy.",
+      "type": "caption",
+      "value": "Sample photography from Unsplash. Not a photograph of K2 Academy."
+    },
+    {
+      "id": "gallery.learning.position",
+      "label": "center",
+      "type": "position",
+      "value": "center"
+    }
+  ],
+  "catalogue.results": [
+    {
+      "id": "catalogue.results.r8zpo2",
+      "label": "All results",
+      "type": "text",
+      "value": "All results"
+    },
+    {
+      "id": "catalogue.results.1q5igs5",
+      "label": "CBSE Class 10",
+      "type": "text",
+      "value": "CBSE Class 10"
+    },
+    {
+      "id": "catalogue.results.1plj9e7",
+      "label": "CBSE Class 12",
+      "type": "text",
+      "value": "CBSE Class 12"
+    },
+    {
+      "id": "catalogue.results.3ruqif",
+      "label": "JEE",
+      "type": "text",
+      "value": "JEE"
+    },
+    {
+      "id": "catalogue.results.sa9u4d",
+      "label": "NEET",
+      "type": "text",
+      "value": "NEET"
+    },
+    {
+      "id": "catalogue.results.1mh3rjy",
+      "label": "Academic improvement",
+      "type": "text",
+      "value": "Academic improvement"
+    }
+  ],
+  "catalogue.learning": [
+    {
+      "id": "catalogue.learning.yjdyz7",
+      "label": "Conceptual learning",
+      "type": "text",
+      "value": "Conceptual learning"
+    },
+    {
+      "id": "catalogue.learning.1ktqe32",
+      "label": "Guided practice",
+      "type": "text",
+      "value": "Guided practice"
+    },
+    {
+      "id": "catalogue.learning.12r4g35",
+      "label": "Regular review",
+      "type": "text",
+      "value": "Regular review"
+    }
+  ],
+  "catalogue.faculty": [
+    {
+      "id": "catalogue.faculty.1o2y8bw",
+      "label": "Tamil",
+      "type": "text",
+      "value": "Tamil"
+    },
+    {
+      "id": "catalogue.faculty.uadune",
+      "label": "Language, expression and a deeper connection with the written word.",
+      "type": "text",
+      "value": "Language, expression and a deeper connection with the written word."
+    },
+    {
+      "id": "catalogue.faculty.7nql6j",
+      "label": "English",
+      "type": "text",
+      "value": "English"
+    },
+    {
+      "id": "catalogue.faculty.gngirv",
+      "label": "Confident communication, thoughtful reading and clear expression.",
+      "type": "text",
+      "value": "Confident communication, thoughtful reading and clear expression."
+    },
+    {
+      "id": "catalogue.faculty.1kaawxp",
+      "label": "Mathematics",
+      "type": "text",
+      "value": "Mathematics"
+    },
+    {
+      "id": "catalogue.faculty.iyqeei",
+      "label": "Conceptual understanding, logical reasoning and purposeful problem-solving.",
+      "type": "text",
+      "value": "Conceptual understanding, logical reasoning and purposeful problem-solving."
+    },
+    {
+      "id": "catalogue.faculty.eyinvh",
+      "label": "Science",
+      "type": "text",
+      "value": "Science"
+    },
+    {
+      "id": "catalogue.faculty.jz6mfg",
+      "label": "Curiosity, observation and understanding the world through scientific thinking.",
+      "type": "text",
+      "value": "Curiosity, observation and understanding the world through scientific thinking."
+    },
+    {
+      "id": "catalogue.faculty.1izqito",
+      "label": "Social Science",
+      "type": "text",
+      "value": "Social Science"
+    },
+    {
+      "id": "catalogue.faculty.1og0jcj",
+      "label": "Understanding people, places, history and the connections between them.",
+      "type": "text",
+      "value": "Understanding people, places, history and the connections between them."
+    },
+    {
+      "id": "catalogue.faculty.3tk5z6",
+      "label": "Physics",
+      "type": "text",
+      "value": "Physics"
+    },
+    {
+      "id": "catalogue.faculty.6ni9yx",
+      "label": "Explore the principles behind motion, energy and the physical world.",
+      "type": "text",
+      "value": "Explore the principles behind motion, energy and the physical world."
+    },
+    {
+      "id": "catalogue.faculty.2zfusl",
+      "label": "Chemistry",
+      "type": "text",
+      "value": "Chemistry"
+    },
+    {
+      "id": "catalogue.faculty.rke9lr",
+      "label": "Connect ideas about matter, reactions and the patterns of chemistry.",
+      "type": "text",
+      "value": "Connect ideas about matter, reactions and the patterns of chemistry."
+    },
+    {
+      "id": "catalogue.faculty.1kfcncs",
+      "label": "Biology",
+      "type": "text",
+      "value": "Biology"
+    },
+    {
+      "id": "catalogue.faculty.12italh",
+      "label": "Build a clearer understanding of living systems and the science of life.",
+      "type": "text",
+      "value": "Build a clearer understanding of living systems and the science of life."
+    },
+    {
+      "id": "catalogue.faculty.105xtma",
+      "label": "Computer Science",
+      "type": "text",
+      "value": "Computer Science"
+    },
+    {
+      "id": "catalogue.faculty.h2in0",
+      "label": "Computational thinking, structured logic and problem-solving through technology.",
+      "type": "text",
+      "value": "Computational thinking, structured logic and problem-solving through technology."
+    }
+  ]
+}

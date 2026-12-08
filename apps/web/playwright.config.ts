@@ -9,5 +9,5 @@ export default defineConfig({
     ...(process.env.PLAYWRIGHT_CHROMIUM_PATH?{launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_PATH}}:{}),
   },
   projects:[{name:"chromium",use:{...devices["Desktop Chrome"]}}],
-  webServer:process.env.PLAYWRIGHT_BASE_URL?undefined:{command:"npm run dev",url:"http://localhost:3000",reuseExistingServer:true,timeout:120_000},
+  webServer:process.env.PLAYWRIGHT_BASE_URL?undefined:{command:"npm run dev",url:"http://localhost:3000/scm/",reuseExistingServer:true,timeout:120_000},
 });

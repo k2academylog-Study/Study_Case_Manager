@@ -1,0 +1,41 @@
+.why-page .why-principles { gap: 20px; }
+.why-page .why-principles > .why-principle-card {
+  --principle-accent: var(--cobalt);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #dce6f5;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f0f6ff, #fff 72%);
+  box-shadow: 0 4px 18px #00245e04;
+  transition: opacity 650ms ease var(--reveal-delay, 0ms), transform .3s ease, border-color .3s ease, box-shadow .3s ease;
+}
+.why-page .why-principle-card:nth-child(even) { --principle-accent: var(--red); background: linear-gradient(135deg, #fff4f5, #fff 72%); }
+.why-principle-heading { position: relative; display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.why-principle-icon { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border: 1px solid #dce6f5; border-radius: 13px; background: #fff; color: var(--principle-accent); transition: background .3s ease, color .3s ease, transform .3s ease; }
+.why-page .why-principle-card h2 { margin: 0; font-size: clamp(20px, 1.8vw, 25px); line-height: 1.3; color: var(--deep); text-wrap: balance; }
+.why-page .why-principle-card p { position: relative; margin: 0; font-size: 13px; line-height: 1.9; }
+.why-principle-watermark { position: absolute; top: -14px; right: -12px; z-index: -1; color: var(--principle-accent); opacity: .045; transform: rotate(-12deg); pointer-events: none; transition: transform .5s ease, opacity .5s ease; }
+.why-principle-accent { width: 30px; height: 3px; margin-top: 18px; border-radius: 3px; background: var(--principle-accent); transition: width .3s ease; }
+@media (hover: hover) {
+  .why-page .why-principles > .why-principle-card:hover { transform: translateY(-4px); border-color: var(--principle-accent); box-shadow: 0 12px 28px #00245e0c; }
+  .why-principle-card:hover .why-principle-icon { background: var(--principle-accent); color: #fff; transform: rotate(-4deg); }
+  .why-principle-card:hover .why-principle-watermark { opacity: .08; transform: rotate(0deg); }
+  .why-principle-card:hover .why-principle-accent { width: 52px; }
+}
+@media (max-width: 850px) {
+  .why-page .why-principles { gap: 16px; }
+  .why-page .why-principles > .why-principle-card { padding: 20px; }
+  .why-principle-heading { gap: 12px; }
+}
+@media (max-width: 640px) {
+  .why-page .why-principle-card h2 { font-size: 21px; }
+  .why-principle-icon { flex-basis: 44px; height: 44px; }
+  .why-principle-heading { margin-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .why-page .why-principle-card, .why-principle-card * { transition: none !important; animation: none !important; }
+  .why-page .why-principles > .why-principle-card:hover, .why-principle-card:hover .why-principle-icon { transform: none; }
+}

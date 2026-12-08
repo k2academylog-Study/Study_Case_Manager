@@ -1,24 +1,25 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("UI Animations & Micro-Interactions", () => {
-  test("dashboard counters, filter accordion, sidebar collapse tooltips, and submenu rotation", async ({ page }) => {
+  test("dashboard progress, staff activity filter, sidebar collapse tooltips, and submenu rotation", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", err => errors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/demo/admin/dashboard");
+    await page.goto("/scm/demo/admin/dashboard");
     await page.waitForLoadState("networkidle");
 
-    // Counters settle to real non-zero figures without console errors
-    await expect(page.locator(".stats-grid .stat-card strong").first()).toContainText(/[1-9]\d*/);
+    // The current dashboard renders subject progress rather than summary counters.
+    await expect(page.getByRole("progressbar", { name: "Mathematics average score" })).toHaveAttribute("aria-valuenow", /[1-9]\d*/);
 
-    // Filter bar accordion expands and collapses cleanly
-    const filterBtn = page.getByRole("button", { name: "Filters" });
-    await expect(page.getByLabel("Academic filters")).not.toBeVisible();
-    await filterBtn.click();
-    await expect(page.getByLabel("Academic filters")).toBeVisible();
-    await filterBtn.click();
-    await expect(page.getByLabel("Academic filters")).not.toBeVisible();
+    // Verify the staff activity filter exposed by the current dashboard.
+    const staffFilter = page.getByLabel("Filter activity by staff");
+    const selected = await staffFilter.locator("option").nth(1).textContent();
+    await staffFilter.selectOption({ index: 1 });
+    const staffCells = page.locator("#staff-assessments tbody tr td:first-child strong");
+    expect(await staffCells.count()).toBeGreaterThan(0);
+    for (const cell of await staffCells.all()) await expect(cell).toHaveText(selected!.trim());
+    await staffFilter.selectOption("");
 
     // Expandable sidebar submenu toggles aria-expanded
     const navGroupBtn = page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("button", { name: "Academic management" });
@@ -36,7 +37,7 @@ test.describe("UI Animations & Micro-Interactions", () => {
 
   test("table sorting indicator and analytics chart interactions work cleanly", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/demo/admin/students");
+    await page.goto("/scm/demo/admin/students");
     await page.waitForLoadState("networkidle");
 
     const nameSort = page.locator("th .th-sort").first();
@@ -45,18 +46,17 @@ test.describe("UI Animations & Micro-Interactions", () => {
     await nameSort.click();
     await expect(page.locator("th[aria-sort='descending']").first()).toBeVisible();
 
-    // Academic analytics segmented pill & SVG charts
-    await page.goto("/demo/admin/analytics/academic");
+    // The current student analytics view exposes the trend selector and SVG chart.
+    await page.goto("/scm/demo/admin/analytics/students");
     await page.waitForLoadState("networkidle");
-    const metricGroup = page.getByRole("group", { name: "Weekly trend metric" });
-    await metricGroup.getByRole("button", { name: "Assessment" }).click();
-    await expect(metricGroup.getByRole("button", { name: "Assessment" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByLabel("Trend metric").selectOption("Assessment");
+    await expect(page.getByRole("heading", { name: "Assessment trends", exact: true })).toBeVisible();
     await expect(page.locator(".recharts-surface").first()).toBeVisible();
   });
 
   test("psychologist accordions and conditional follow-up fields expand calmly", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/demo/staff/psychology/assessment");
+    await page.goto("/scm/demo/staff/psychology/assessment");
     await page.waitForLoadState("networkidle");
 
     const collapseBtn = page.getByRole("button", { name: "Collapse Section 1" });
@@ -79,7 +79,7 @@ test.describe("UI Animations & Micro-Interactions", () => {
     });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/demo/admin/dashboard");
+    await page.goto("/scm/demo/admin/dashboard");
     await page.waitForLoadState("networkidle");
 
     const hydrationErrors = consoleErrors.filter(err => /hydration|mismatch/i.test(err));

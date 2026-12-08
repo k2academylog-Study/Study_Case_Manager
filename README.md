@@ -11,14 +11,18 @@ npm ci
 npm run dev
 ```
 
-Open [the local application](http://localhost:3000). **Explore the demo** opens a fictional institution. Demo edits stay in the current browser. Admin, staff, and psychologist sign-in routes require a configured Neon PostgreSQL database (`DATABASE_URL` and `AUTH_SECRET`).
+Open [the local SCM application](http://localhost:3000/scm/). The [demo workspace](http://localhost:3000/scm/demo/admin/dashboard) opens a fictional institution. Demo edits stay in the current browser. Admin, staff, and psychologist sign-in routes require a configured Neon PostgreSQL database (`DATABASE_URL` and `AUTH_SECRET`).
+
+SCM is independently installable under `/scm/`. With the separate website running on port 3001, use [SCM on the shared website origin](http://127.0.0.1:3001/scm/); `/` and `/admin` remain the public website and its administration. See [PWA installation, privacy and deployment setup](docs/scm-pwa.md).
+
+The public domain is configured through environment variables. See [connect or change a domain](docs/domain-configuration.md) for public/backend origins, HTTPS, Neon Auth trusted domains, email links and SEO configuration. No database or business-logic changes are needed to change the domain.
 
 ## Configure an institution on Neon
 
 1. Create a free or paid PostgreSQL project at [Neon](https://console.neon.tech) and copy its connection string (`postgresql://neondb_owner:...@...-pooler.../neondb?sslmode=require`).
 2. Generate two 32-byte random secrets:
    - `AUTH_SECRET` (used by both Next.js and FastAPI to sign and verify session JWTs)
-   - `INTERNAL_API_SECRET` (shared between Next.js `/api/ai/*` and FastAPI)
+   - `INTERNAL_API_SECRET` (shared between Next.js `/scm/api/ai/*` and FastAPI)
 3. Copy `.env.example` to `apps/web/.env.local` and `apps/ai-service/.env` and set `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, `INTERNAL_API_SECRET`, and (for password reset / invite emails) `RESEND_API_KEY` + `EMAIL_FROM`. Keep server credentials out of client bundles and source control.
 4. Apply the Neon compatibility schema and all SQL migrations in timestamp order:
 

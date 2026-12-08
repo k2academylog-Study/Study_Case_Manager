@@ -1,0 +1,28 @@
+.about-page .values-grid { gap: 22px; }
+.about-page .values-grid > .about-value-card { --value-accent: var(--cobalt); position: relative; min-width: 0; overflow: hidden; padding: 25px 27px 24px; border: 1px solid #dbe6f5; border-top: 3px solid var(--value-accent); border-radius: 15px; background: linear-gradient(145deg, #f0f6ff, #fff 75%); box-shadow: 0 5px 20px #00245e05; transition: opacity 650ms ease var(--reveal-delay, 0ms), transform .35s ease, box-shadow .35s ease, border-color .35s ease; }
+.about-page .about-value-card:nth-child(2) { --value-accent: var(--red); background: linear-gradient(145deg, #fff2f3, #fff 75%); }
+.about-page .about-value-card:nth-child(3) { --value-accent: var(--deep); background: linear-gradient(145deg, #f0f3fa, #fff 75%); }
+.about-value-visual { position: relative; display: flex; align-items: center; height: 62px; margin-bottom: 20px; }
+.about-value-symbol { display: grid; place-items: center; width: 54px; height: 54px; border: 1px solid #dce5f3; border-radius: 15px; background: #fff; color: var(--value-accent); box-shadow: 0 4px 12px #00245e05; transition: transform .4s ease, color .4s ease, background .4s ease; }
+.about-value-watermark { position: absolute; right: -5px; top: -15px; color: var(--value-accent); opacity: .07; transform: rotate(-10deg); pointer-events: none; transition: transform .6s ease, opacity .6s ease; }
+.about-page .about-value-card h3 { color: var(--deep); font-size: 22px; line-height: 1.3; letter-spacing: -.03em; margin: 0 0 13px; }
+.about-page .about-value-card p { margin: 0; font-size: 13px; line-height: 1.9; color: #5e708a; }
+.about-value-accent { display: block; width: 27px; height: 3px; border-radius: 3px; margin-top: 23px; background: var(--value-accent); transition: width .4s ease; }
+.about-page .values-grid > .about-value-card:hover { transform: translateY(-5px); border-color: var(--value-accent); box-shadow: 0 15px 28px #00245e10; }
+.about-value-card:hover .about-value-symbol { transform: rotate(-5deg); color: #fff; background: var(--value-accent); }
+.about-value-card:hover .about-value-watermark { transform: rotate(0deg) scale(1.06); opacity: .12; }
+.about-value-card:hover .about-value-accent { width: 50px; }
+@media (max-width: 850px) {
+  .about-page .values-grid { gap: 16px; }
+  .about-page .values-grid > .about-value-card { padding: 22px; }
+  .about-page .about-value-card h3 { font-size: 20px; }
+}
+@media (max-width: 640px) {
+  .about-page .values-grid { gap: 18px; }
+  .about-value-visual { margin-bottom: 17px; }
+  .about-page .about-value-card h3 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-value-card, .about-value-card * { transition: none !important; animation: none !important; }
+  .about-page .values-grid > .about-value-card:hover, .about-value-card:hover .about-value-symbol { transform: none; }
+}

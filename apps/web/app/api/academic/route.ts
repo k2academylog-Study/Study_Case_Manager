@@ -1,8 +1,9 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse } from "next/server";
 import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib/command";
 import { validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
-import { actor, apiAllowed, appUrl, serviceDb, staffAuthAccount } from "@/lib/db";
+import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 
@@ -324,8 +325,7 @@ async function cascadeDeleteStaffAssignments(service: ReturnType<typeof serviceD
   return asgnErr;
 }
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (!origin || ![new URL(request.url).origin, new URL(appUrl()).origin].includes(origin)) return fail("Invalid request origin.", 403);
+  if (!isScmRequestOrigin(request)) return fail("Invalid request origin.", 403);
   if (Number(request.headers.get("content-length") ?? 0) > 2_000_000) return fail("The request is too large.", 413);
   const user = await actor();
   if (!user) return fail("Sign in to continue.", 401);

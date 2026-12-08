@@ -1,6 +1,7 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { aiServiceBaseUrl } from "@/lib/ai-service";
-import { actor, apiAllowed, appUrl } from "@/lib/db";
+import { actor, apiAllowed } from "@/lib/db";
 export const maxDuration=120;
 const getRoutes=/^(assistant\/conversations(?:\/[\w-]+)?|performance\/results\/[\w-]+|runs\/[\w-]+|integrations|usage)$/;
 const postRoutes=/^(assistant\/chat|performance\/analyze|interventions)$/;
@@ -11,7 +12,7 @@ async function forward(request:NextRequest,{params}:{params:Promise<{path:string
   const method=request.method;
   const allowed=method==="GET"?getRoutes:method==="PATCH"?patchRoutes:postRoutes;
   if(!allowed.test(path))return fail("This endpoint is unavailable.",404);
-  if(method!=="GET"&&![request.nextUrl.origin,new URL(appUrl()).origin].includes(request.headers.get("origin")??""))return fail("Invalid request origin.",403);
+  if(method!=="GET"&&!isScmRequestOrigin(request))return fail("Invalid request origin.",403);
   const user=await actor();
   if(!user)return fail("Sign in to continue.",401);
   if(user.role==="psychologist")return fail("Confidential psychologist accounts do not access AI agent workflows.",403);

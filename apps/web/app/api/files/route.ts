@@ -1,6 +1,7 @@
+import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { actor, apiAllowed, appUrl, serviceDb } from "@/lib/db";
+import { actor, apiAllowed, serviceDb } from "@/lib/db";
 
 const schema = z.object({ type: z.enum(["student", "staff", "institution", "assignment"]), id: z.uuid() });
 const failure = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (![request.nextUrl.origin, new URL(appUrl()).origin].includes(request.headers.get("origin") ?? "")) {
+  if (!isScmRequestOrigin(request)) {
     return failure("Invalid request origin.", 403);
   }
   if (Number(request.headers.get("content-length") ?? 0) > 3_200_000) {

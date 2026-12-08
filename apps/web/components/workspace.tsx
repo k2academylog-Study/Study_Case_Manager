@@ -1,4 +1,7 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+import { scmPath } from "@/lib/scm-path";
+
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -270,7 +273,7 @@ export function Workspace({
 
   useEffect(() => {
     if (demo || (effectiveRole === "admin" && route !== "notifications")) return;
-    const feed = new EventSource(`/api/academic/notifications?portal=${role}`);
+    const feed = new EventSource(scmPath(`/api/academic/notifications?portal=${role}`));
     feed.onopen = () => router.refresh();
     feed.onmessage = () => router.refresh();
     return () => feed.close();
@@ -305,7 +308,7 @@ export function Workspace({
   const settingsRow = list(data, "institution_settings")[0];
   const logoUrl =
     !demo && settingsRow?.logo_path
-      ? `/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
+      ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
       : undefined;
   const seenKey = `scm_notifications_seen:${effectiveRole}:${String(list(data, "institutions")[0]?.id ?? (demo ? "demo" : "default"))}`;
   const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
@@ -419,7 +422,7 @@ export function Workspace({
       }
       return;
     }
-    const response = await fetch("/api/academic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+    const response = await scmFetch("/api/academic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
     router.refresh();
@@ -437,7 +440,7 @@ export function Workspace({
       }
       return { saved: true };
     }
-    const response = await fetch("/api/psychology", {
+    const response = await scmFetch("/api/psychology", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

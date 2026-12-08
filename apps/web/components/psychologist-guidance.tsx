@@ -1,4 +1,6 @@
 "use client";
+import { scmFetch } from "@/lib/scm-browser";
+
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -110,7 +112,7 @@ async function fetchScopedPdf(
   studentId: string,
   targetId: string
 ) {
-  const res = await fetch("/api/reports", {
+  const res = await scmFetch("/api/reports", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: pdfType, personId: studentId, templateId: targetId }),
