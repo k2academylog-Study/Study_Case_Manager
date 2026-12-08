@@ -3,6 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
+import {
+  MAX_ATTENDANCE_ASSIGNMENTS,
+  countSubmittedAssignmentsByStudent,
+  isSubmittedAssignmentStatus as isSubmittedAssignment,
+  parseAssignmentMeta,
+  selectAttendanceAssignments,
+  type AssignmentType,
+} from "@/lib/attendance-assignments";
 import { dateKey, relativeDate } from "@/lib/metrics";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
@@ -36,10 +44,6 @@ function minutesBetweenTimes(start: string, end: string) {
   const [startHour, startMinute] = start.split(":").map(Number);
   const [endHour, endMinute] = end.split(":").map(Number);
   return ((endHour * 60 + endMinute - startHour * 60 - startMinute) % 1440 + 1440) % 1440;
-}
-
-function isSubmittedAssignment(status: unknown) {
-  return status === "submitted" || status === "late" || status === "evaluated";
 }
 
 export function AttendanceEditor({
@@ -759,58 +763,11 @@ export function AttendanceEditor({
     return sub ? String(sub.name) : "";
   };
 
-  // All assignments available for this batch & subject
-  const batchAssignments = useMemo(() => {
-    if (!selectedBatch) return [];
-    const staffAsgns = list(data, "staff_assignments").filter(a => a.batch_id === selectedBatch);
-    const asgnIds = new Set(staffAsgns.map(a => a.id));
-
-    // Find all assignments belonging to this batch:
-    // 1) Linked via staff_assignments of this batch
-    // 2) OR whose instructions metadata specified this batch
-    const allBatchAssignments = list(data, "assignments").filter(a => {
-      if (asgnIds.has(String(a.staff_assignment_id))) return true;
-      const meta = parseAssignmentMeta(a);
-      if (meta.batchId && meta.batchId === selectedBatch) return true;
-      return false;
-    });
-
-    const allSubjects = list(data, "subjects");
-    const subObj = allSubjects.find(s => s.id === selectedSubject);
-    const selectedSubName = String(subObj?.name ?? "").trim().toLowerCase();
-
-    // Priority sorting:
-    // 1. Exact subject match at top
-    // 2. "General" / no subject next
-    // 3. Other subjects for this batch next
-    // 4. Sorted by due_on descending within each group
-    return allBatchAssignments.sort((a, b) => {
-      const metaA = parseAssignmentMeta(a);
-      const metaB = parseAssignmentMeta(b);
-      const saA = staffAsgns.find(sa => sa.id === a.staff_assignment_id);
-      const saB = staffAsgns.find(sa => sa.id === b.staff_assignment_id);
-
-      const subIdA = metaA.subjectId || saA?.subject_id;
-      const subIdB = metaB.subjectId || saB?.subject_id;
-
-      const subNameA = String(allSubjects.find(s => s.id === subIdA)?.name ?? "").trim().toLowerCase();
-      const subNameB = String(allSubjects.find(s => s.id === subIdB)?.name ?? "").trim().toLowerCase();
-
-      const aExact = (selectedSubject && subIdA === selectedSubject) || (selectedSubName && subNameA === selectedSubName);
-      const bExact = (selectedSubject && subIdB === selectedSubject) || (selectedSubName && subNameB === selectedSubName);
-
-      if (aExact && !bExact) return -1;
-      if (!aExact && bExact) return 1;
-
-      const aGeneral = !subIdA || subNameA === "general";
-      const bGeneral = !subIdB || subNameB === "general";
-
-      if (aGeneral && !bGeneral) return -1;
-      if (!aGeneral && bGeneral) return 1;
-
-      return String(b.due_on ?? "").localeCompare(String(a.due_on ?? ""));
-    });
-  }, [data, selectedBatch, selectedSubject]);
+  // Latest 2 assignments available for this batch & subject in Mark Attendance
+  const batchAssignments = useMemo(
+    () => selectAttendanceAssignments(data, selectedBatch, selectedSubject),
+    [data, selectedBatch, selectedSubject],
+  );
 
   // Past-due assignments (due_on < day)
   const pastDueAssignments = useMemo(() => {
@@ -853,6 +810,10 @@ export function AttendanceEditor({
   const [submissionEdits, setSubmissionEdits] = useState<Record<string, Record<string, SubmissionStatus>>>({});
   const editedSubmissions = submissionEdits[selectedAssignmentId];
   const submissionStatus = (studentId: string) => editedSubmissions?.[studentId] ?? savedSubmissions.get(studentId)?.status;
+  const studentSubmittedCounts = useMemo(
+    () => countSubmittedAssignmentsByStudent(data, batchAssignments, submissionEdits),
+    [data, batchAssignments, submissionEdits],
+  );
 
   const savedAttendance = useMemo(() => new Map(
     (activeSessionId ? list(data, "attendance_records").filter(record => record.session_id === activeSessionId) : [])
@@ -1848,7 +1809,7 @@ export function AttendanceEditor({
                       Assignment & Submission Tracking
                     </h4>
                     <p style={{ margin: "2px 0 0 0", fontSize: ".78rem", color: "#64748b" }}>
-                      Select an assignment given to this batch to record student submissions. The submission box remains locked if no assignment is selected.
+                      Select an assignment given to this batch to record student submissions (showing up to the latest {MAX_ATTENDANCE_ASSIGNMENTS} assignments; earlier records remain saved). The submission box remains locked if no assignment is selected.
                     </p>
                   </div>
                 </div>
@@ -2188,6 +2149,8 @@ export function AttendanceEditor({
                   const SubmissionIcon = isStudentLateSubmission ? Clock : isSubmitted ? Check : Square;
                   const submissionLabel = isStudentLateSubmission ? "Late" : isSubmitted ? "Submitted" : "Not Submitted";
                   const rollCode = student.admission_number || `ST${1001 + idx}`;
+                  const visibleAssignmentCount = batchAssignments.length;
+                  const studentSubmittedCount = studentSubmittedCounts.get(String(student.id)) ?? 0;
 
                   return (
                     <div
@@ -2207,9 +2170,29 @@ export function AttendanceEditor({
                         <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 64 }}>
                           {String(rollCode)}
                         </span>
-                        <strong style={{ fontSize: ".92rem", color: "#0f172a", overflowWrap: "anywhere" }}>
+                        <strong style={{ fontSize: ".92rem", color: "#0f172a", overflowWrap: "anywhere", flex: "1 1 auto", minWidth: 0 }}>
                           {String(student.name)}
                         </strong>
+                        {visibleAssignmentCount > 0 && (
+                          <span
+                            title={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} recent assignments`}
+                            aria-label={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} assignments`}
+                            style={{
+                              flexShrink: 0,
+                              whiteSpace: "nowrap",
+                              marginLeft: "auto",
+                              fontSize: ".74rem",
+                              fontWeight: 700,
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              background: studentSubmittedCount === visibleAssignmentCount ? "#dcfce7" : studentSubmittedCount > 0 ? "var(--cobalt-soft)" : "#f1f5f9",
+                              color: studentSubmittedCount === visibleAssignmentCount ? "#15803d" : studentSubmittedCount > 0 ? "var(--cobalt-dark)" : "#64748b",
+                              border: studentSubmittedCount === visibleAssignmentCount ? "1px solid #bbf7d0" : studentSubmittedCount > 0 ? "1px solid var(--cobalt-line)" : "1px solid #e2e8f0",
+                            }}
+                          >
+                            {studentSubmittedCount}/{visibleAssignmentCount}
+                          </span>
+                        )}
                       </div>
 
                       {/* Present Checkbox Button (Green matching Image 2) */}
@@ -2535,40 +2518,7 @@ export function AttendanceEditor({
   );
 }
 
-export type AssignmentType = "written_assignment" | "seminar" | "quiz" | "project" | "homework";
-
-export const parseAssignmentMeta = (item?: Item | null) => {
-  let kind: AssignmentType = "written_assignment";
-  let subtopicIds: string[] = [];
-  let detailsText: string = String(item?.instructions ?? "");
-  let batchId: string = "";
-  let classId: string = "";
-  let subjectId: string = "";
-
-  if (item?.instructions) {
-    try {
-      const parsed = JSON.parse(String(item.instructions));
-      if (parsed && typeof parsed === "object") {
-        if (parsed.kind) kind = parsed.kind as AssignmentType;
-        if (parsed.batch_id) batchId = String(parsed.batch_id);
-        if (parsed.class_id) classId = String(parsed.class_id);
-        if (parsed.subject_id) subjectId = String(parsed.subject_id);
-        if (Array.isArray(parsed.subtopic_ids)) subtopicIds = parsed.subtopic_ids.map(String);
-        if (parsed.details !== undefined) detailsText = String(parsed.details);
-      }
-    } catch { }
-  }
-
-  const desc = String(item?.description ?? "").toLowerCase();
-  const title = String(item?.title ?? "").toLowerCase();
-  if (desc.includes("seminar") || title.includes("seminar")) kind = "seminar";
-  else if (desc.includes("quiz") || title.includes("quiz")) kind = "quiz";
-  else if (desc.includes("project") || title.includes("project")) kind = "project";
-  else if (desc.includes("homework") || title.includes("homework")) kind = "homework";
-  else if (desc.includes("written") || title.includes("written")) kind = "written_assignment";
-
-  return { kind, subtopicIds, detailsText, batchId, classId, subjectId };
-};
+export { parseAssignmentMeta, type AssignmentType };
 
 export function assignmentTypeBadge(kind: string) {
   const k = kind?.toLowerCase() ?? "";
