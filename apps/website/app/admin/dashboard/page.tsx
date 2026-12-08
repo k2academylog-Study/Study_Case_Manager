@@ -1,15 +1,14 @@
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/website-auth";
-import { homeState } from "@/lib/home-store";
-import { database } from "@/lib/db";
-import { WebsiteEditor } from "@/components/website-editor";
-export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const { page = "/" } = await searchParams;
+import { dashboardRange } from "@/lib/dashboard-data";
+import { websiteDashboard } from "@/lib/dashboard-store";
+import { AdminDashboard } from "@/components/admin-dashboard";
+import { AdminShell } from "@/components/admin-shell";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string; days?: string }> }) {
+  const query = await searchParams;
   const admin = await requireAdmin();
-  const [state, revisions, audit, enquiries] = await Promise.all([
-    homeState(),
-    database().query("SELECT id,version,created_at FROM k2_website.content_revisions ORDER BY created_at DESC LIMIT 15"),
-    database().query("SELECT action,detail,created_at FROM k2_website.audit_logs ORDER BY created_at DESC LIMIT 8"),
-    database().query("SELECT count(*)::int AS count FROM k2_website.enquiries"),
-  ]);
-  return <WebsiteEditor initialPage={page} initial={state} username={admin.username} enquiryCount={enquiries.rows[0].count} revisions={revisions.rows.map(row => ({ ...row, created_at: new Date(row.created_at).toISOString() }))} audit={audit.rows.map(row => ({ ...row, created_at: new Date(row.created_at).toISOString() }))} />;
+  if (query.page !== undefined) redirect(`/admin/editor?page=${encodeURIComponent(query.page)}`);
+  const data = await websiteDashboard(dashboardRange(query.days));
+  return <AdminShell section="dashboard" username={admin.username}><AdminDashboard data={data} /></AdminShell>;
 }

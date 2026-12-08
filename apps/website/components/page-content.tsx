@@ -27,7 +27,7 @@ export function ContentImage({ contentKey, src = "", alt = "", ...props }: ImgHT
 }
 export function PageBackground({ contentKey, className, gradient = "" }: { contentKey: string; className: string; gradient?: string }) {
   const value = usePageValue();
-  const fallbacks: Record<string,string> = { "home.introduction": "/images/classroom.jpg", "home.journey": "/images/books.jpg", "admission.background": "/images/classroom.jpg" };
+  const fallbacks: Record<string,string> = { "home.introduction": "/images/classroom.jpg", "home.journey": "/images/books.jpg", "admission.background": "/images/classroom.jpg", "about.philosophy": "/images/books.jpg" };
   const positions: Record<string,string> = { "home.introduction": "center 42%", "admission.background": "center 45%" };
   return <div className={className} aria-hidden="true" style={{ backgroundImage: `${gradient ? gradient + "," : ""}url('${value(contentKey + ".src", fallbacks[contentKey])}')`, backgroundPosition: value(contentKey + ".position", positions[contentKey] ?? "center") } as CSSProperties} />;
 }

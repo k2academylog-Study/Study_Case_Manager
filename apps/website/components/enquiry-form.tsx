@@ -24,7 +24,7 @@ export function EnquiryForm({ programme = "" }: { programme?: string }) {
       const response = await fetch("/api/website/enquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, consent: data.consent === "on", requestId: requestId.current }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Your enquiry could not be saved. Please try again.");
-      setSuccess(true); setMessage("Your enquiry has been saved. This is an enquiry, not a confirmed admission.");
+      setSuccess(true); setMessage(value("enquiry.success", "Your enquiry has been saved. This is an enquiry, not a confirmed admission."));
       form.reset(); requestId.current = null;
     } catch (error) { setMessage(error instanceof Error ? error.message : "Please try again."); }
     finally { inFlight.current = false; setBusy(false); }

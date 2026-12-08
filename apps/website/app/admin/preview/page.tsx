@@ -11,5 +11,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   await requireAdmin(); const state = await homeState();
   const selected = websitePages.find(item => item.id === page && item.id !== "shared");
   const body = await renderPagePreview(page, state.draft);
-  return <PageContentProvider preview pages={state.draft.pages} pageId={page}><div className="wa-preview-bar"><strong>Private draft preview | {selected?.name} | Version {state.version}</strong><Link href={`/admin/dashboard?page=${encodeURIComponent(page)}`}>Back to editor</Link><Link href={page} target="_blank" rel="noreferrer">Open published page</Link></div><Navigation site={state.draft.site} /><main id="main" className="wa-preview-content">{body}</main><WebsiteFooter site={state.draft.site} /></PageContentProvider>;
+  return <PageContentProvider preview pages={state.draft.pages} pageId={page}><div className="wa-preview-bar"><strong>Private draft preview | {selected?.name} | Version {state.version}</strong><Link href={`/admin/editor?page=${encodeURIComponent(page)}`}>Back to editor</Link><Link href={page} target="_blank" rel="noreferrer">Open published page</Link></div><Navigation site={state.draft.site} /><main id="main" className="wa-preview-content">{body}</main><WebsiteFooter site={state.draft.site} /></PageContentProvider>;
 }

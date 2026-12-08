@@ -1,5 +1,5 @@
 /* SCM only. Bump this version when changing the offline assets or worker. */
-const VERSION = "v1-21e25a9f1bc909bd";
+const VERSION = "v1-c9ea5b5e3f607bd4";
 const CACHE_PREFIX = "scm-pwa-static-";
 const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE = "/scm/";
@@ -19,8 +19,11 @@ self.addEventListener("install", event => {
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name.startsWith(CACHE_PREFIX) && name !== CACHE) await caches.delete(name);
-    await self.clients.claim();
+    // Hand control to open SCM tabs immediately; remove old assets alongside it.
+    await Promise.all([
+      self.clients.claim(),
+      caches.keys().then(names => Promise.all(names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE).map(name => caches.delete(name)))),
+    ]);
   })());
 });
 self.addEventListener("message", event => {

@@ -1,5 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+for (const portal of ["admin", "staff"] as const) {
+  test(`${portal} views guidance within the page without downloading`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await page.goto(`/scm/demo/${portal}/guidance-reports`);
+    const url = page.url();
+    await page.getByRole("button", { name: "View", exact: true }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Guidance Summary", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Download PDF", exact: true })).toBeVisible();
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(page.url()).toBe(url);
+    expect(downloads).toBe(0);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  });
+}
+
 test("public navigation and restricted institutional routes",async({page})=>{
   await page.goto("/scm/");
   await expect(page.getByRole("heading",{name:"Welcome Back"})).toBeVisible();

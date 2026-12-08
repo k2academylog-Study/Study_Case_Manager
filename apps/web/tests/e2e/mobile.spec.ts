@@ -289,13 +289,22 @@ test.describe("Mobile attendance editor", () => {
     await page.goto("/scm/demo/staff/attendance?create=1");
     const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
     const picker = dialog.getByRole("combobox", { name: "Assignment given" });
-    await picker.selectOption(assignment.id);
     const studentRow = dialog.locator(".attendance-roster-row").filter({ hasText: String(student.admission_number) });
+    const gradedRow = dialog.locator(".attendance-roster-row").filter({ hasText: String(gradedStudent.admission_number) });
+    await expect(picker).toHaveValue("");
+    await expect(studentRow.getByLabel("Submitted 0 of 2 assignments", { exact: true })).toBeVisible();
+    await expect(gradedRow.getByLabel("Submitted 1 of 2 assignments", { exact: true })).toBeVisible();
+    await expect(studentRow.getByRole("button", { name: "Locked" })).toBeDisabled();
+    await picker.selectOption(assignment.id);
     const notSubmitted = studentRow.getByRole("button", { name: "Not Submitted", exact: true });
     const submitted = studentRow.getByRole("button", { name: "Submitted", exact: true });
     await notSubmitted.tap();
     await submitted.tap();
     await expect(submitted).toBeVisible();
+    await picker.selectOption("");
+    await expect(studentRow.getByLabel("Submitted 1 of 2 assignments", { exact: true })).toBeVisible();
+    await expect(studentRow.getByRole("button", { name: "Locked" })).toBeDisabled();
+    await picker.selectOption(assignment.id);
 
     await picker.selectOption(otherAssignment.id);
     await expect(notSubmitted).toBeVisible();

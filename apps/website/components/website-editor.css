@@ -7,16 +7,50 @@
 .website-admin .wa-page-name { font-size: 19px; line-height: 1.5; }
 .website-admin .wa-page-studio .wa-overview > div, .website-admin .wa-page-studio .wa-editor, .website-admin .wa-page-studio .wa-history > div { border-radius: 12px; }
 .website-admin .wa-page-studio .wa-button { border-radius: 7px; }
+.website-admin .wa-content-finder { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 18px; }
+.website-admin .wa-content-finder > label { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; padding: 0 14px; border: 1px solid #cbd9ed; border-radius: 9px; background: white; min-width: 0; }
+.website-admin .wa-content-finder input { border: 0; min-width: 0; background: transparent; }
+.website-admin .wa-content-finder [role=group] { display: flex; gap: 6px; }
+.website-admin .wa-content-finder button { border: 1px solid #d7e2f4; background: white; color: #0047ab; border-radius: 8px; padding: 11px 15px; cursor: pointer; }
+.website-admin .wa-content-finder button[aria-pressed=true] { background: #0047ab; border-color: #0047ab; color: white; }
+.website-admin .wa-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.website-admin .wa-catalogue { margin-bottom: 30px; }
+.website-admin .wa-catalogue-heading h2 { margin: 0; font-size: 22px; }
+.website-admin .wa-catalogue-heading p { color: #607491; font-size: 13px; line-height: 1.7; }
+.website-admin .wa-content-group { border: 1px solid #dae4f3; background: white; border-radius: 12px; margin-block: 12px; overflow: hidden; }
+.website-admin .wa-content-group > summary { display: flex; align-items: center; gap: 12px; padding: 20px; cursor: pointer; font-weight: 650; color: #00245e; }
+.website-admin .wa-content-group > summary::before { content: '+'; color: #0047ab; font-size: 22px; font-weight: 400; }
+.website-admin .wa-content-group[open] > summary::before { content: '−'; }
+.website-admin .wa-content-group[open] > summary { background: #f2f6ff; }
+.website-admin .wa-group-count { margin-left: auto; font-size: 11px; font-weight: 500; color: #607491; white-space: nowrap; }
+.website-admin .wa-content-group .wa-fieldset { padding: 22px; }
+.website-admin .wa-catalogue-field { min-width: 0; }
+.website-admin .wa-catalogue .wa-image-field img { object-fit: contain; background: #f3f6fc; }
+.website-admin .wa-catalogue-field > label { display: flex; flex-direction: column; gap: 8px; }
+.website-admin .wa-shared-note { margin: 18px 22px 0; font-size: 12px; color: #586d8b; }
+@media(max-width:540px) {
+  .website-admin .wa-content-group > summary { flex-wrap: wrap; padding: 16px; font-size: 13px; }
+  .website-admin .wa-group-count { white-space: normal; }
+  .website-admin .wa-content-group .wa-fieldset { padding: 16px; }
+}
 .website-admin .wa-publish-note { font-size: 11px; color: #6b809d; margin: -5px 0 22px; line-height: 1.8; }
 .website-admin .wa-field-search { display: flex; align-items: center; gap: 8px; width: min(290px,100%); }
 .website-admin .wa-field-search input { min-width: 0; }
 .website-admin .wa-media-settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; padding: 22px; border: 1px solid #e0e8f4; border-radius: 10px; background: #f8fafd; }
 .website-admin .wa-media-copy { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.website-admin .ad-shell .wa-main { margin: 0; padding: 0; }
+.website-admin .wa-edit-selectors { display: flex; align-items: end; gap: 18px; margin-bottom: 22px; padding: 20px; background: #fff; border: 1px solid #e3eaf5; border-radius: 12px; }
+.website-admin .wa-edit-selectors > label { flex: 1; }
+.website-admin .wa-edit-selectors select { border-radius: 6px; }
+.website-admin .ad-shell .wa-header h1 { font-size: 29px; }
+.website-admin .ad-shell .wa-toolbar .wa-button:not(.wa-ghost) { background: #e50925; border-color: #e50925; }
+.website-admin .ad-shell .wa-toolbar .wa-button:not(.wa-ghost):hover { background: #c8051e; }
 @media (max-width: 850px) {
   .website-admin .wa-page-select { grid-column: 1/-1; margin-bottom: 10px; }
   .website-admin .wa-page-studio .wa-sidebar-label { display: block; grid-column: 1/-1; margin-block: 8px 4px; }
 }
 @media (max-width: 540px) {
+  .website-admin .wa-edit-selectors { flex-direction: column; align-items: stretch; padding: 16px; }
   .website-admin .wa-media-settings { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
   .website-admin .wa-page-actions { gap: 8px; }
   .website-admin .wa-field-search { width: 100%; }

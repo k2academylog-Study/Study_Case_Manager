@@ -61,7 +61,8 @@
 .editorial-copy h3{font-size:20px;color:var(--deep);margin:30px 0 8px}
 .editorial-copy article p{font-size:14px;line-height:1.85;margin:8px 0 20px}
 .editorial-copy .text-link{margin-top:12px}
-.quote-band{position:relative;padding:85px 0;background:linear-gradient(90deg,#00245eed,#0047abdf),url('/images/books.jpg') center/cover;color:#fff;text-align:center}
+.quote-band{position:relative;isolation:isolate;padding:85px 0;background:#00245e;color:#fff;text-align:center}
+.quote-band-background{position:absolute;inset:0;z-index:-1;background-size:cover;pointer-events:none}
 .quote-band .eyebrow{justify-content:center}
 .quote-band blockquote{margin:0 0 25px;font-family:'Manrope Variable';font-size:clamp(30px,4vw,54px);line-height:1.25;letter-spacing:-.04em}
 .quote-band span{font-size:12px;color:#bdd6fa}

@@ -2173,8 +2173,7 @@ export function AttendanceEditor({
                         <strong style={{ fontSize: ".92rem", color: "#0f172a", overflowWrap: "anywhere", flex: "1 1 auto", minWidth: 0 }}>
                           {String(student.name)}
                         </strong>
-                        {visibleAssignmentCount > 0 && (
-                          <span
+                        <span
                             title={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} recent assignments`}
                             aria-label={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} assignments`}
                             style={{
@@ -2185,14 +2184,13 @@ export function AttendanceEditor({
                               fontWeight: 700,
                               padding: "2px 8px",
                               borderRadius: 999,
-                              background: studentSubmittedCount === visibleAssignmentCount ? "#dcfce7" : studentSubmittedCount > 0 ? "var(--cobalt-soft)" : "#f1f5f9",
-                              color: studentSubmittedCount === visibleAssignmentCount ? "#15803d" : studentSubmittedCount > 0 ? "var(--cobalt-dark)" : "#64748b",
-                              border: studentSubmittedCount === visibleAssignmentCount ? "1px solid #bbf7d0" : studentSubmittedCount > 0 ? "1px solid var(--cobalt-line)" : "1px solid #e2e8f0",
+                              background: visibleAssignmentCount > 0 && studentSubmittedCount === visibleAssignmentCount ? "#dcfce7" : studentSubmittedCount > 0 ? "var(--cobalt-soft)" : "#f1f5f9",
+                              color: visibleAssignmentCount > 0 && studentSubmittedCount === visibleAssignmentCount ? "#15803d" : studentSubmittedCount > 0 ? "var(--cobalt-dark)" : "#64748b",
+                              border: visibleAssignmentCount > 0 && studentSubmittedCount === visibleAssignmentCount ? "1px solid #bbf7d0" : studentSubmittedCount > 0 ? "1px solid var(--cobalt-line)" : "1px solid #e2e8f0",
                             }}
                           >
                             {studentSubmittedCount}/{visibleAssignmentCount}
-                          </span>
-                        )}
+                        </span>
                       </div>
 
                       {/* Present Checkbox Button (Green matching Image 2) */}

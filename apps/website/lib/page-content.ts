@@ -21,6 +21,9 @@ texts("copy.journey", journey);
 texts("programme.names", "Foundation");
 texts("enquiry-form.EnquiryForm", programmes.map(programme => programme.name));
 texts("enquiry-form.EnquiryForm", ["Saving enquiry…", "Submit enquiry"]);
+groups["enquiry-form.EnquiryForm"].push({ id: "enquiry.success", label: "Successful enquiry message", type: "paragraph", value: "Your enquiry has been saved. This is an enquiry, not a confirmed admission." });
+groups["achievements.TopScorers"].push({ id: "achievements.TopScorers.sample-label", label: "Sample result label", type: "text", value: "Sample result" });
+groups["navigation.Navigation"].push({ id: "navigation.Navigation.mark-number", label: "Text logo numeral", type: "text", value: "2" }, { id: "navigation.Navigation.skip", label: "Skip navigation link", type: "text", value: "Skip to content" });
 groups["enquiry-form.EnquiryForm"].push({ id: "enquiry.placeholder", label: "Message placeholder", type: "paragraph", value: "Tell us about your academic enquiry. Please do not include medical or psychological information." });
 groups["catalogue.monitoring"].push(
   { id: "monitoring.overall", label: "Illustrative overall performance", type: "text", value: "86" },
@@ -37,6 +40,7 @@ function image(scope: string, key: string, label: string, src: string, alt: stri
   for (const [suffix, type, value] of [["src", "image", src], ["alt", "text", alt], ["credit", "caption", credit], ["position", "position", position]]) groups[scope].push({ id: `${key}.${suffix}`, label: `${label} · ${suffix === "src" ? "Image" : suffix === "alt" ? "Description" : suffix === "credit" ? "Credit" : "Position"}`, type, value });
 }
 image("about.brand", "about.watermark", "Logo watermark", "/images/k2-logo-watermark.png", "", "");
+image("about.backgrounds", "about.philosophy", "Philosophy quote banner background", "/images/books.jpg", "", "");
 image("home.backgrounds", "home.introduction", "Introduction background", "/images/classroom.jpg", "", "Background: sample photography | Unsplash", "center 42%");
 image("home.backgrounds", "home.journey", "Learning journey background", "/images/books.jpg", "", "Background: sample photography | Unsplash");
 image("admission.background", "admission.background", "Admission banner background", "/images/classroom.jpg", "", "", "center 45%");
@@ -51,7 +55,7 @@ programmes.forEach((p, index) => image("directory.images", `directory.${index}`,
 
 const scopeNames: Record<string, string> = {
   "about-page.AboutPageContent": "Opening, story and philosophy", "copy.about": "Academy description and story",
-  "about.brand": "Logo watermark", "academy-story.AboutStory": "Purpose, values and families",
+  "about.brand": "Logo watermark", "about.backgrounds": "Philosophy quote banner background", "academy-story.AboutStory": "Purpose, values and families",
   "why-page.WhyPageContent": "Opening and listening section", "copy.why": "Academy description and six principles",
   "academy-story.WhyLearningSupport": "Learning support and guidance", "why-principles.WhyPrinciples": "Principles",
   "approach-page.ApproachPageContent": "Opening and learning journey", "copy.journey": "Learning steps",
@@ -76,7 +80,7 @@ const scopeNames: Record<string, string> = {
 const closing = ["admission-callout.AdmissionCallout", "admission.background"];
 export const websitePages = [
   { id: "/", name: "Home", scopes: ["achievements.ProgrammeRibbon", "achievements.TopScorers", "programme-card.ProgrammeCard", "home.backgrounds"] },
-  { id: "/about", name: "About us", scopes: ["about-page.AboutPageContent", "copy.about", "about.brand", "academy-story.AboutStory", "catalogue.about", ...closing] },
+  { id: "/about", name: "About us", scopes: ["about-page.AboutPageContent", "copy.about", "about.brand", "about.backgrounds", "academy-story.AboutStory", "catalogue.about", ...closing] },
   { id: "/why-choose-us", name: "Why K2", scopes: ["why-page.WhyPageContent", "copy.why", "academy-story.WhyLearningSupport", ...closing] },
   { id: "/programmes", name: "Programmes", scopes: ["programme-opening.ProgrammeOpening", "route-programmes.Page", "programme.names", "directory.images", "programme-card.ProgrammeCard", "programme-guide.ProgrammeGuide", "catalogue.programme-guide"] },
   ...programmes.map(p => ({ id: `/programmes/${p.slug}`, name: p.name, scopes: [`course.${p.slug}`, "route-programmes--slug-.Page", "programme-guide.ProgrammeLearning", "catalogue.learning"] })),
