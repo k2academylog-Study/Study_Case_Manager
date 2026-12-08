@@ -1,7 +1,4 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
-import { scmPath } from "@/lib/scm-path";
-
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,7 +10,6 @@ import { dateKey, relativeDate, type Filters } from "@/lib/metrics";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordTable, recordValue, StaffInvite, type RunCommand } from "./records";
 import { StudentGuidanceReportTab, StudentStressLevelSection } from "./psychologist-guidance";
-import { useSharedGuidance } from "./use-shared-guidance";
 import { Empty, Initials, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
 
@@ -99,11 +95,11 @@ function DonutCard({
   const total = slices.reduce((sum, item) => sum + item.value, 0);
   return (
     <div
-      className="panel"
+      className="panel interactive-card"
       style={{
         padding: 16,
-        borderRadius: 12,
-        border: "1px solid #e2e8f0",
+        borderRadius: 13,
+        border: "1px solid #e2e8f5",
         background: "#ffffff",
         display: "flex",
         flexDirection: "column",
@@ -158,19 +154,7 @@ function DonutCard({
             {slices.map(slice => {
               const share = Math.round((slice.value * 100) / total);
               return (
-                <div
-                  key={slice.name}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    padding: "6px 10px",
-                    borderRadius: 8,
-                    background: "#f8fafc",
-                    border: "1px solid #f1f5f9",
-                  }}
-                >
+                <div key={slice.name} className="donut-slice-row">
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: ".8rem", fontWeight: 600, color: "#334155" }}>
                     <i style={{ width: 9, height: 9, borderRadius: "50%", background: slice.color, display: "inline-block", flexShrink: 0 }} />
                     {slice.name}
@@ -202,6 +186,7 @@ export function ReportPage({
   embeddedAnalytics = false,
   defaultPeriod,
   viewerRole,
+  loadGuidanceOnDemand = false,
 }: {
   data: Data;
   base: string;
@@ -212,6 +197,7 @@ export function ReportPage({
   embeddedAnalytics?: boolean;
   defaultPeriod?: Exclude<ReportPeriod, "custom">;
   viewerRole?: "admin" | "staff";
+  loadGuidanceOnDemand?: boolean;
 }) {
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
@@ -233,10 +219,51 @@ export function ReportPage({
   const [template, setTemplate] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const portal = viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff");
-  const sharedGuidance = useSharedGuidance(portal, !demo && kind === "student" && Boolean(person), person);
-  const guidanceData = demo ? data : sharedGuidance.data && { ...data, ...sharedGuidance.data };
-  const guidanceLoading = <p role="status">Loading shared guidance and stress information…</p>;
+  const [sharedGuidance, setSharedGuidance] = useState<{ studentId: string; data: Data | null }>();
+  const guidanceStudentId = loadGuidanceOnDemand && !demo && kind === "student" ? person : "";
+
+  useEffect(() => {
+    if (!guidanceStudentId) return;
+    const controller = new AbortController();
+    setSharedGuidance(undefined);
+    async function loadGuidance() {
+      try {
+        const response = await fetch(`/api/guidance?studentId=${encodeURIComponent(guidanceStudentId)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Shared guidance is unavailable.");
+        const { reports, stress, studentGuidance } = await response.json() as {
+          reports: Item[];
+          stress: Record<string, unknown>;
+          studentGuidance: Item[];
+        };
+        if (!controller.signal.aborted) setSharedGuidance({
+          studentId: guidanceStudentId,
+          data: {
+            shared_guidance_reports: reports,
+            shared_student_stress: stress?.has_shared_stress === true
+              ? [{ ...stress, id: guidanceStudentId, student_id: guidanceStudentId }]
+              : [],
+            student_approved_guidance: studentGuidance,
+          },
+        });
+      } catch {
+        if (!controller.signal.aborted) setSharedGuidance({ studentId: guidanceStudentId, data: null });
+      }
+    }
+    void loadGuidance();
+    return () => controller.abort();
+  }, [guidanceStudentId]);
+
+  const guidanceData = useMemo(() => {
+    if (!guidanceStudentId) return data;
+    if (sharedGuidance?.studentId !== guidanceStudentId) return undefined;
+    return sharedGuidance.data && { ...data, ...sharedGuidance.data };
+  }, [data, guidanceStudentId, sharedGuidance]);
+  const guidanceNotice = guidanceData === null
+    ? <Notice type="error">Shared guidance and stress information could not be loaded.</Notice>
+    : <p role="status">Loading shared guidance and stress information…</p>;
 
   useEffect(() => {
     if (personId !== undefined) setPerson(personId);
@@ -298,7 +325,7 @@ export function ReportPage({
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else {
-        const res = await scmFetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parameters) });
+        const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parameters) });
         const result = await res.json();
         if (!res.ok) throw new Error(result.error);
         const link = document.createElement("a");
@@ -422,8 +449,8 @@ export function ReportPage({
                 gap: 12,
                 padding: "14px 18px",
                 borderRadius: 12,
-                background: "linear-gradient(120deg, var(--white), var(--cobalt-soft))",
-                border: "1px solid var(--cobalt-tint)",
+                background: "linear-gradient(120deg, #f5f3ff 0%, #eff6ff 100%)",
+                border: "1px solid #e0e7ff",
                 marginBottom: 16,
               }}
             >
@@ -454,8 +481,8 @@ export function ReportPage({
                 gap: 12,
                 padding: "14px 18px",
                 borderRadius: 12,
-                background: "linear-gradient(120deg, var(--cobalt-soft) 0%, #ecfdf5 100%)",
-                border: "1px solid var(--cobalt-line)",
+                background: "linear-gradient(120deg, #f5f3ff 0%, #ecfdf5 100%)",
+                border: "1px solid #ddd6fe",
                 marginBottom: 16,
               }}
             >
@@ -483,7 +510,7 @@ export function ReportPage({
                 <h2>{report.person ?? report.title}</h2>
                 <p>{report.institution} · {report.academicYear} · {report.period}</p>
               </div>
-              <span className="feature-icon cobalt"><FileText size={21} /></span>
+              <span className="feature-icon purple"><FileText size={21} /></span>
             </div>
           )}
 
@@ -509,9 +536,7 @@ export function ReportPage({
 
           {isStudentView && studentViewTab === "academic" && (
             <div style={{ marginBottom: 14 }}>
-              {guidanceData ? (
-                <StudentStressLevelSection data={guidanceData} studentId={person} unavailable={sharedGuidance.errors?.stress} />
-              ) : guidanceLoading}
+              {guidanceData ? <StudentStressLevelSection data={guidanceData} studentId={person} /> : guidanceNotice}
             </div>
           )}
           {isStudentView && studentViewTab === "guidance" ? (
@@ -519,68 +544,69 @@ export function ReportPage({
               data={guidanceData}
               studentId={person}
               demo={demo}
-              viewerRole={portal}
-              errors={sharedGuidance.errors}
-            /> : guidanceLoading
+              viewerRole={viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff")}
+            /> : guidanceNotice
           ) : (
             <>
           {/* Student Hero Cards + Secondary Strip OR Generic KPIs */}
           {isStudentView ? (
             <>
+              <div className="perf-section-divider" style={{ marginTop: 4 }}>Performance Overview</div>
+
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 215px), 1fr))",
                   gap: 12,
-                  marginBottom: 12,
+                  marginBottom: 14,
                 }}
               >
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#ecfdf5", color: "#059669", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                <div className="perf-hero-card tone-cobalt">
+                  <span className="perf-hero-icon">
                     <CheckCircle2 size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Attendance Rate</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>{metricMap.get("Attendance rate") ?? "—"}</strong>
+                    <div style={{ fontSize: ".74rem", fontWeight: 750, color: "var(--navy)", textTransform: "uppercase", letterSpacing: ".03em" }}>Attendance Rate</div>
+                    <strong style={{ fontSize: "1.5rem", display: "block", lineHeight: 1.2 }}>{metricMap.get("Attendance rate") ?? "—"}</strong>
                     <small style={{ fontSize: ".76rem", color: "#475569" }}>
                       {metricMap.get("Present") ?? "0"} present · {metricMap.get("Absent") ?? "0"} absent / {metricMap.get("Classes conducted") ?? "0"} classes
                     </small>
                   </div>
                 </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#fffbeb", color: "#d97706", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                <div className="perf-hero-card tone-crimson">
+                  <span className="perf-hero-icon">
                     <Clock size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Late Attendance</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>{metricMap.get("Late (Classes)") ?? "0"} classes</strong>
+                    <div style={{ fontSize: ".74rem", fontWeight: 750, color: "#991b1b", textTransform: "uppercase", letterSpacing: ".03em" }}>Late Attendance</div>
+                    <strong style={{ fontSize: "1.5rem", display: "block", lineHeight: 1.2 }}>{metricMap.get("Late (Classes)") ?? "0"} classes</strong>
                     <small style={{ fontSize: ".76rem", color: "#475569" }}>
                       {metricMap.get("Missed teaching hours") ?? "0.0"} hrs missed · {metricMap.get("Attentive sessions") ?? "—"} attentive
                     </small>
                   </div>
                 </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                <div className="perf-hero-card tone-navy">
+                  <span className="perf-hero-icon">
                     <FileCheck2 size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Assignments</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>{metricMap.get("Assignments submitted") ?? "0 / 0"}</strong>
-                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Late submissions") ?? 0) > 0 ? "#b45309" : "#059669" }}>
+                    <div style={{ fontSize: ".74rem", fontWeight: 750, color: "var(--navy)", textTransform: "uppercase", letterSpacing: ".03em" }}>Assignments</div>
+                    <strong style={{ fontSize: "1.5rem", display: "block", lineHeight: 1.2 }}>{metricMap.get("Assignments submitted") ?? "0 / 0"}</strong>
+                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Late submissions") ?? 0) > 0 ? "var(--crimson)" : "var(--cobalt)" }}>
                       {metricMap.get("Late submissions") ?? "0"} late {Number(metricMap.get("Late submissions") ?? 0) === 1 ? "submission" : "submissions"}
                     </small>
                   </div>
                 </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                <div className="perf-hero-card tone-blue">
+                  <span className="perf-hero-icon">
                     <Award size={21} />
                   </span>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Average Score</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>{metricMap.get("Average score") ?? "—"}</strong>
+                    <div style={{ fontSize: ".74rem", fontWeight: 750, color: "var(--cobalt-dark)", textTransform: "uppercase", letterSpacing: ".03em" }}>Average Score</div>
+                    <strong style={{ fontSize: "1.5rem", display: "block", lineHeight: 1.2 }}>{metricMap.get("Average score") ?? "—"}</strong>
                     <small style={{ fontSize: ".76rem", color: "#475569" }}>
                       Pass rate {metricMap.get("Pass rate") ?? "—"} · Range {metricMap.get("Highest / Lowest") ?? "—"}
                     </small>
@@ -589,14 +615,7 @@ export function ReportPage({
               </div>
 
               {/* Secondary Compact KPI Strip */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
-                  gap: 8,
-                  marginBottom: 16,
-                }}
-              >
+              <div className="perf-sub-strip">
                 {[
                   ["Classes conducted", metricMap.get("Classes conducted") ?? "0"],
                   ["Present / Absent", `${metricMap.get("Present") ?? "0"} / ${metricMap.get("Absent") ?? "0"}`],
@@ -604,182 +623,162 @@ export function ReportPage({
                   ["Latest score change", metricMap.get("Latest score change") ?? "—"],
                   ...(metricMap.has("Excused absences") ? [["Excused absences", metricMap.get("Excused absences") ?? "0"]] : []),
                 ].map(([labelText, val]) => (
-                  <div key={labelText} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 9, padding: "8px 12px" }}>
-                    <div style={{ fontSize: ".74rem", color: "#64748b", fontWeight: 600 }}>{labelText}</div>
-                    <strong style={{ fontSize: ".96rem", color: "#0f172a" }}>{val}</strong>
+                  <div key={labelText} className="perf-sub-card">
+                    <div style={{ fontSize: ".74rem", color: "#64748b", fontWeight: 650 }}>{labelText}</div>
+                    <strong style={{ fontSize: "1rem", color: "var(--navy)", display: "block", marginTop: 2 }}>{val}</strong>
                   </div>
                 ))}
               </div>
 
-              {/* Pie / Donut Charts Row */}
-              <div className="dashboard-grid" style={{ marginBottom: 14 }}>
-                <DonutCard
-                  title="Attendance Breakdown"
-                  subtitle="Present, late, and absent distribution for this period"
-                  slices={report.attendanceBreakdown ?? []}
-                  centerValue={metricMap.get("Attendance rate") ?? "0%"}
-                  centerLabel="Attendance"
-                  emptyText="No attendance records recorded for this period."
-                />
-                <DonutCard
-                  title="Assignment Submissions"
-                  subtitle="On-time, late submissions, and pending work"
-                  slices={report.submissionBreakdown ?? []}
-                  centerValue={String((report.submissionBreakdown ?? []).reduce((s, x) => s + x.value, 0))}
-                  centerLabel="Assignments"
-                  emptyText="No assignments scheduled or due in this period."
-                />
-              </div>
-            </>
-          ) : isStaffView ? (
-            <>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
-                  gap: 12,
-                  marginBottom: 12,
-                }}
-              >
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#ecfdf5", color: "#059669", display: "grid", placeItems: "center", flexShrink: 0 }}>
-                    <CheckCircle2 size={21} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Sessions Completed</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
-                      {metricMap.get("Completed sessions") ?? "0"} / {metricMap.get("Scheduled sessions") ?? "0"}
-                    </strong>
-                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Lessons less (uncompleted)") ?? 0) > 0 ? "#b45309" : "#059669" }}>
-                      {metricMap.get("Lessons less (uncompleted)") ?? "0"} less · {metricMap.get("Pending session records") ?? "0"} pending
-                    </small>
-                  </div>
-                </div>
+              <div className="perf-section-divider">Visual Breakdown &amp; Trends</div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
-                    <BookOpen size={21} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Syllabus Covered vs Target</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
-                      {metricMap.get("Syllabus progress") ?? "—"} <small style={{ fontSize: ".82rem", color: "#64748b", fontWeight: 600 }}>/ {metricMap.get("Target syllabus") ?? "—"}</small>
-                    </strong>
-                    <small style={{ fontSize: ".76rem", fontWeight: 700, color: String(metricMap.get("Syllabus gap") ?? "").startsWith("-") ? "#dc2626" : "#059669" }}>
-                      Gap: {metricMap.get("Syllabus gap") ?? "—"}
-                    </small>
+                  {/* Pie / Donut Charts Row */}
+                  <div className="dashboard-grid" style={{ marginBottom: 14 }}>
+                    <DonutCard
+                      title="Attendance Breakdown"
+                      subtitle="Present, late, and absent distribution for this period"
+                      slices={report.attendanceBreakdown ?? []}
+                      centerValue={metricMap.get("Attendance rate") ?? "0%"}
+                      centerLabel="Attendance"
+                      emptyText="No attendance records recorded for this period."
+                    />
+                    <DonutCard
+                      title="Assignment Submissions"
+                      subtitle="On-time, late submissions, and pending work"
+                      slices={report.submissionBreakdown ?? []}
+                      centerValue={String((report.submissionBreakdown ?? []).reduce((s, x) => s + x.value, 0))}
+                      centerLabel="Assignments"
+                      emptyText="No assignments scheduled or due in this period."
+                    />
                   </div>
-                </div>
+                </>
+              ) : isStaffView ? (
+                <>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
+                      gap: 12,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                      <span style={{ width: 42, height: 42, borderRadius: 10, background: "#ecfdf5", color: "#059669", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        <CheckCircle2 size={21} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Sessions Completed</div>
+                        <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                          {metricMap.get("Completed sessions") ?? "0"} / {metricMap.get("Scheduled sessions") ?? "0"}
+                        </strong>
+                        <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Lessons less (uncompleted)") ?? 0) > 0 ? "#b45309" : "#059669" }}>
+                          {metricMap.get("Lessons less (uncompleted)") ?? "0"} less · {metricMap.get("Pending session records") ?? "0"} pending
+                        </small>
+                      </div>
+                    </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "#fffbeb", color: "#d97706", display: "grid", placeItems: "center", flexShrink: 0 }}>
-                    <Clock size={21} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Teaching Hours</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
-                      {metricMap.get("Actual teaching hours") ?? "0.0"} hrs
-                    </strong>
-                    <small style={{ fontSize: ".76rem", color: "#475569" }}>
-                      Planned {metricMap.get("Planned teaching hours") ?? "0.0"} hrs ({metricMap.get("Hours variance") ?? "0.0 hrs"})
-                    </small>
+                    <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                      <span style={{ width: 42, height: 42, borderRadius: 10, background: "#f5f3ff", color: "#7c3aed", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        <BookOpen size={21} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Syllabus Covered vs Target</div>
+                        <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                          {metricMap.get("Syllabus progress") ?? "—"} <small style={{ fontSize: ".82rem", color: "#64748b", fontWeight: 600 }}>/ {metricMap.get("Target syllabus") ?? "—"}</small>
+                        </strong>
+                        <small style={{ fontSize: ".76rem", fontWeight: 700, color: String(metricMap.get("Syllabus gap") ?? "").startsWith("-") ? "#dc2626" : "#059669" }}>
+                          Gap: {metricMap.get("Syllabus gap") ?? "—"}
+                        </small>
+                      </div>
+                    </div>
+
+                    <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                      <span style={{ width: 42, height: 42, borderRadius: 10, background: "#fffbeb", color: "#d97706", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        <Clock size={21} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Teaching Hours</div>
+                        <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                          {metricMap.get("Actual teaching hours") ?? "0.0"} hrs
+                        </strong>
+                        <small style={{ fontSize: ".76rem", color: "#475569" }}>
+                          Planned {metricMap.get("Planned teaching hours") ?? "0.0"} hrs ({metricMap.get("Hours variance") ?? "0.0 hrs"})
+                        </small>
+                      </div>
+                    </div>
+
+                    <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
+                      <span style={{ width: 42, height: 42, borderRadius: 10, background: "#eef2ff", color: "#4f46e5", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                        <UsersRound size={21} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Class Outcomes</div>
+                        <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
+                          {metricMap.get("Student score avg") ?? "—"}
+                        </strong>
+                        <small style={{ fontSize: ".76rem", color: "#475569" }}>
+                          Attendance {metricMap.get("Student attendance (classes)") ?? "—"} · Attentive {metricMap.get("Student attentiveness") ?? "—"}
+                        </small>
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 14, display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ width: 42, height: 42, borderRadius: 10, background: "var(--cobalt-soft)", color: "var(--cobalt)", display: "grid", placeItems: "center", flexShrink: 0 }}>
-                    <UsersRound size={21} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Class Outcomes</div>
-                    <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
-                      {metricMap.get("Student score avg") ?? "—"}
-                    </strong>
-                    <small style={{ fontSize: ".76rem", color: "#475569" }}>
-                      Attendance {metricMap.get("Student attendance (classes)") ?? "—"} · Attentive {metricMap.get("Student attentiveness") ?? "—"}
-                    </small>
+                  {/* Secondary Compact KPI Strip */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+                      gap: 8,
+                      marginBottom: 16,
+                    }}
+                  >
+                    {[
+                      ["Topics completed", metricMap.get("Topics completed") ?? "0"],
+                      ["Topics behind target", metricMap.get("Topics behind target") ?? "0"],
+                      ["Topics pending", metricMap.get("Tracked topics pending") ?? "0"],
+                      ["Met / Late deadlines", `${metricMap.get("Met topic deadlines") ?? "0"} / ${metricMap.get("Completed after target") ?? "0"}`],
+                      ["Assignments / Assessments", `${metricMap.get("Assignments") ?? "0"} / ${metricMap.get("Assessments") ?? "0"}`],
+                      ["Observations logged", metricMap.get("Observations logged") ?? "0"],
+                    ].map(([labelText, val]) => (
+                      <div key={labelText} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 9, padding: "8px 12px" }}>
+                        <div style={{ fontSize: ".74rem", color: "#64748b", fontWeight: 600 }}>{labelText}</div>
+                        <strong style={{ fontSize: ".96rem", color: "#0f172a" }}>{val}</strong>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              </div>
 
-              {/* Secondary Compact KPI Strip */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
-                  gap: 8,
-                  marginBottom: 16,
-                }}
-              >
-                {[
-                  ["Topics completed", metricMap.get("Topics completed") ?? "0"],
-                  ["Topics behind target", metricMap.get("Topics behind target") ?? "0"],
-                  ["Topics pending", metricMap.get("Tracked topics pending") ?? "0"],
-                  ["Met / Late deadlines", `${metricMap.get("Met topic deadlines") ?? "0"} / ${metricMap.get("Completed after target") ?? "0"}`],
-                  ["Assignments / Assessments", `${metricMap.get("Assignments") ?? "0"} / ${metricMap.get("Assessments") ?? "0"}`],
-                  ["Observations logged", metricMap.get("Observations logged") ?? "0"],
-                ].map(([labelText, val]) => (
-                  <div key={labelText} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 9, padding: "8px 12px" }}>
-                    <div style={{ fontSize: ".74rem", color: "#64748b", fontWeight: 600 }}>{labelText}</div>
-                    <strong style={{ fontSize: ".96rem", color: "#0f172a" }}>{val}</strong>
+                  {/* Pie / Donut Charts Row */}
+                  <div className="dashboard-grid" style={{ marginBottom: 14 }}>
+                    <DonutCard
+                      title="Session Delivery Breakdown"
+                      subtitle="Completed vs pending, rescheduled, and cancelled classes"
+                      slices={report.staffSessionBreakdown ?? []}
+                      centerValue={metricMap.get("Completed sessions") ?? "0"}
+                      centerLabel="Completed"
+                      emptyText="No scheduled or completed sessions in this period."
+                    />
+                    <DonutCard
+                      title="Syllabus Topic Status"
+                      subtitle="Topics completed, in progress, behind target, or pending"
+                      slices={report.staffTopicBreakdown ?? []}
+                      centerValue={metricMap.get("Syllabus progress") ?? "0%"}
+                      centerLabel="Covered"
+                      emptyText="No syllabus topics tracked for this staff member."
+                    />
                   </div>
-                ))}
-              </div>
-
-              {/* Pie / Donut Charts Row */}
-              <div className="dashboard-grid" style={{ marginBottom: 14 }}>
-                <DonutCard
-                  title="Session Delivery Breakdown"
-                  subtitle="Completed vs pending, rescheduled, and cancelled classes"
-                  slices={report.staffSessionBreakdown ?? []}
-                  centerValue={metricMap.get("Completed sessions") ?? "0"}
-                  centerLabel="Completed"
-                  emptyText="No scheduled or completed sessions in this period."
-                />
-                <DonutCard
-                  title="Syllabus Topic Status"
-                  subtitle="Topics completed, in progress, behind target, or pending"
-                  slices={report.staffTopicBreakdown ?? []}
-                  centerValue={metricMap.get("Syllabus progress") ?? "0%"}
-                  centerLabel="Covered"
-                  emptyText="No syllabus topics tracked for this staff member."
-                />
-              </div>
-            </>
-          ) : (
-            <div className="report-kpis">
-              {report.metrics.map(([label, value]) => (
-                <div key={label}>
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Trend & Bar Charts Grid */}
-          {(report.trend.some(point => point.Attendance !== null || point.Assessment !== null) || Boolean(report.subjectScores?.length) || Boolean(report.subjectAttendanceChart?.length) || Boolean(report.staffSyllabusCompare?.length)) && (
-            <div className="dashboard-grid" style={{ marginTop: 12, marginBottom: 14 }}>
-              {Boolean(report.staffSyllabusCompare?.length) && (
-                <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
-                  <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Syllabus Target vs Actual Covered %</h3>
-                  <div className="chart-wrap">
-                    <ResponsiveContainer width="100%" height={215} minWidth={0}>
-                      <BarChart data={report.staffSyllabusCompare} margin={{ left: -18, right: 12, top: 10 }}>
-                        <CartesianGrid vertical={false} stroke="var(--line)" />
-                        <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
-                        <Tooltip formatter={value => [String(value) + "%"]} />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Bar dataKey="target" name="Target %" fill="#94a3b8" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="actual" name="Actual Covered %" fill="var(--cobalt)" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+                </>
+              ) : (
+                <div className="report-kpis">
+                  {report.metrics.map(([label, value]) => (
+                    <div key={label}>
+                      <span>{label}</span>
+                      <strong>{value}</strong>
+                    </div>
+                  ))}
                 </div>
               )}
               {report.trend.some(point => point.Attendance !== null || point.Assessment !== null) && (
-                <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
+                <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
                   <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Attendance &amp; Assessment Trend</h3>
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -797,7 +796,7 @@ export function ReportPage({
               )}
 
               {Boolean(report.subjectScores?.length) && (
-                <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
+                <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
                   <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Subject-wise Scores</h3>
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -814,7 +813,7 @@ export function ReportPage({
               )}
 
               {Boolean(report.subjectAttendanceChart?.length) && (
-                <div className="panel" style={{ padding: 16, borderRadius: 12, border: "1px solid #e2e8f0", background: "#ffffff" }}>
+                <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
                   <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Subject-wise Attendance %</h3>
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -823,81 +822,75 @@ export function ReportPage({
                         <XAxis dataKey="subject" tick={{ fontSize: 11 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => v + "%"} />
                         <Tooltip formatter={value => [String(value) + "%", "Attendance"]} />
-                        <Bar dataKey="attendance" fill="#10b981" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="attendance" fill="var(--cobalt)" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
               )}
-            </div>
-          )}
+
+          <div className="perf-section-divider">Subject &amp; Activity Records</div>
 
           {/* Unified All-Sections Display (No Tabs) */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 14 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 10 }}>
             {report.sections.map(section => {
               const expanded = Boolean(expandedSections[section.title]);
               const visibleRows = expanded ? section.rows : section.rows.slice(0, 50);
               const isMissedSection = section.title.startsWith("Missed chapters");
+              const isAlert = isMissedSection && section.rows.length > 0;
               return (
                 <div
                   key={section.title}
-                  style={{
-                    background: "#ffffff",
-                    border: isMissedSection && section.rows.length > 0 ? "1px solid #fecaca" : "1px solid #e2e8f0",
-                    borderRadius: 12,
-                    padding: 16,
-                  }}
+                  className={`perf-section-card${isAlert ? " is-alert" : ""}`}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                    <h3 style={{ margin: 0, fontSize: ".98rem", color: isMissedSection && section.rows.length > 0 ? "#991b1b" : "#0f172a" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid #f1f5f9" }}>
+                    <h3 style={{ margin: 0, fontSize: ".98rem", color: isAlert ? "var(--crimson-dark)" : "var(--navy)" }}>
                       {section.title}
                     </h3>
                     <span
-                      style={{
-                        padding: "2px 9px",
-                        borderRadius: 999,
-                        fontSize: ".74rem",
-                        fontWeight: 700,
-                        background: isMissedSection && section.rows.length > 0 ? "#fef2f2" : "#f1f5f9",
-                        color: isMissedSection && section.rows.length > 0 ? "#dc2626" : "#475569",
-                      }}
+                      className="tag"
+                      style={
+                        isAlert
+                          ? { background: "var(--crimson-soft)", color: "var(--crimson)", borderColor: "#fecaca" }
+                          : undefined
+                      }
                     >
                       {section.rows.length} {section.rows.length === 1 ? "entry" : "entries"}
                     </span>
                   </div>
-                  {section.rows.length ? (
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>{section.headers.map(value => <th key={value}>{value}</th>)}</tr>
-                        </thead>
-                        <tbody>
-                          {visibleRows.map((row, i) => (
-                            <tr key={i}>
-                              {row.map((value, j) => (
-                                <td key={j} style={{ whiteSpace: "pre-wrap", minWidth: 75, overflowWrap: "anywhere" }}>
-                                  {renderStatusPill(section.headers[j] ?? "", value)}
-                                </td>
+                      {section.rows.length ? (
+                        <div className="table-scroll">
+                          <table>
+                            <thead>
+                              <tr>{section.headers.map(value => <th key={value}>{value}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {visibleRows.map((row, i) => (
+                                <tr key={i}>
+                                  {row.map((value, j) => (
+                                    <td key={j} style={{ whiteSpace: "pre-wrap", minWidth: 75, overflowWrap: "anywhere" }}>
+                                      {renderStatusPill(section.headers[j] ?? "", value)}
+                                    </td>
+                                  ))}
+                                </tr>
                               ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {section.rows.length > 50 && (
-                        <div className="no-print" style={{ marginTop: 8 }}>
-                          <button type="button" className="text-link" onClick={() => setExpandedSections(prev => ({ ...prev, [section.title]: !expanded }))}>
-                            {expanded ? "Show fewer rows" : `Show all ${section.rows.length} rows`}
-                          </button>
+                            </tbody>
+                          </table>
+                          {section.rows.length > 50 && (
+                            <div className="no-print" style={{ marginTop: 8 }}>
+                              <button type="button" className="text-link" onClick={() => setExpandedSections(prev => ({ ...prev, [section.title]: !expanded }))}>
+                                {expanded ? "Show fewer rows" : `Show all ${section.rows.length} rows`}
+                              </button>
+                            </div>
+                          )}
                         </div>
+                      ) : (
+                        <p style={{ margin: 0, fontSize: ".85rem", color: "#64748b" }}>No records for this period.</p>
                       )}
                     </div>
-                  ) : (
-                    <p style={{ margin: 0, fontSize: ".85rem", color: "#64748b" }}>No records for this period.</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
             </>
           )}
           <p className="print-only">Authorized signature __________________________ · Generated {report.generated}</p>
@@ -915,7 +908,7 @@ export function ReportPage({
             columns={["title", "report_type", "created_at"]}
             renderAction={row => (
               <>
-                <a className="text-link" href={scmPath("/api/reports?id=" + row.id)}>Download again</a>
+                <a className="text-link" href={"/api/reports?id=" + row.id}>Download again</a>
                 {row.subject_id && row.report_type === "staff" ? (
                   <Link className="text-link" href={base + "/ai/communication?recipient=" + row.subject_id}>Message staff member</Link>
                 ) : null}
@@ -935,9 +928,6 @@ export function PersonPage({ module, entry, data, base, demo, run }: { module: "
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const student = module === "students";
-  const portal = base.endsWith("/admin") ? "admin" : "staff";
-  const sharedGuidance = useSharedGuidance(portal, !demo && student && tab === "Guidance Reports", entry.id);
-  const guidanceData = demo ? data : sharedGuidance.data && { ...data, ...sharedGuidance.data };
   const classId = student ? (entry.class_id ?? (entry.batch_id ? list(data, "batches").find(b => b.id === entry.batch_id)?.class_id : null)) : null;
   const staffDetail = entry.email ? String(entry.email) + (entry.handled_subjects ? " · " + String(entry.handled_subjects) : "") : "Staff profile";
   const studentDetail = student ? String(entry.admission_number) + (classId ? " · " + rowName(data, "classes", classId) : "") + " · " + rowName(data, "batches", entry.batch_id) + (entry.stream ? " · " + String(entry.stream) : "") : staffDetail;
@@ -963,9 +953,7 @@ export function PersonPage({ module, entry, data, base, demo, run }: { module: "
           <dl className="details-grid">{modules[module].fields?.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{recordValue(data, entry, field.key)}</dd></div>)}</dl>
         </section>
       ) : tab === "Guidance Reports" && student ? (
-        guidanceData ? (
-          <StudentGuidanceReportTab data={guidanceData} studentId={entry.id} demo={demo} viewerRole={portal} errors={sharedGuidance.errors} />
-        ) : <p role="status">Loading shared guidance and stress information…</p>
+        <StudentGuidanceReportTab data={data} studentId={entry.id} demo={demo} viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
       ) : (
         <ReportPage data={data} base={base} demo={demo} type={student ? "student" : "staff"} personId={entry.id} embedded viewerRole={base.endsWith("/admin") ? "admin" : "staff"} />
       )}

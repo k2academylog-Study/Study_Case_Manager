@@ -781,7 +781,11 @@ export function Workspace({
           {workTopics && <WorkTopics data={data} kind={workTopics.kind} entry={workTopics.entry} run={run} close={() => setWorkTopics(null)} />}
           {roster &&
             (roster.kind === "student" ? (
-              <Modal title={String(roster.row.name) + " · performance"} close={() => setRoster(null)}>
+              <Modal
+                title={String(roster.row.name) + " · performance"}
+                close={() => setRoster(null)}
+                style={{ maxWidth: 980, width: "min(980px, calc(100% - 16px))" }}
+              >
                 <ReportPage base={base} data={data} demo={demo} type="student" personId={roster.row.id} embedded viewerRole={role} />
               </Modal>
             ) : (

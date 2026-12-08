@@ -2324,6 +2324,181 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   }
 }
 
+/* Student & Staff Performance Report Visual Hierarchy & Hover Effects */
+.perf-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 15px 16px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+  transition: transform var(--dur-hover) var(--ease-smooth), box-shadow var(--dur-hover) ease, border-color var(--dur-hover) ease;
+  min-width: 0;
+}
+
+.perf-hero-card .perf-hero-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: transform var(--dur-hover) var(--ease-smooth);
+}
+
+.perf-hero-card.tone-cobalt {
+  background: linear-gradient(145deg, #ffffff 0%, var(--cobalt-soft) 100%);
+  border-color: var(--cobalt-line);
+  border-left: 4px solid var(--cobalt);
+}
+.perf-hero-card.tone-cobalt .perf-hero-icon { background: var(--cobalt-tint); color: var(--cobalt); }
+.perf-hero-card.tone-cobalt strong { color: var(--cobalt-dark); }
+
+.perf-hero-card.tone-crimson {
+  background: linear-gradient(145deg, #ffffff 0%, var(--crimson-soft) 100%);
+  border-color: #fecaca;
+  border-left: 4px solid var(--crimson);
+}
+.perf-hero-card.tone-crimson .perf-hero-icon { background: #fee2e2; color: var(--crimson); }
+.perf-hero-card.tone-crimson strong { color: var(--crimson-dark); }
+
+.perf-hero-card.tone-navy {
+  background: linear-gradient(145deg, #ffffff 0%, #f8faff 100%);
+  border-color: #cbd5e1;
+  border-left: 4px solid var(--navy);
+}
+.perf-hero-card.tone-navy .perf-hero-icon { background: #e8eefc; color: var(--navy); }
+.perf-hero-card.tone-navy strong { color: var(--navy); }
+
+.perf-hero-card.tone-blue {
+  background: linear-gradient(145deg, #ffffff 0%, #f0f6ff 100%);
+  border-color: #c7d7fe;
+  border-left: 4px solid var(--cobalt-bright);
+}
+.perf-hero-card.tone-blue .perf-hero-icon { background: #e0e7ff; color: var(--cobalt-bright); }
+.perf-hero-card.tone-blue strong { color: var(--cobalt); }
+
+.perf-sub-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #f8faff 0%, #ffffff 100%);
+  border: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+
+.perf-sub-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f5;
+  border-top: 2px solid var(--cobalt-line);
+  border-radius: 10px;
+  padding: 10px 13px;
+  transition: transform var(--dur-hover) var(--ease-smooth), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
+}
+
+.perf-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 12px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cobalt-dark);
+}
+
+.perf-section-divider::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cobalt) 0%, var(--crimson) 100%);
+  flex-shrink: 0;
+}
+
+.perf-section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--cobalt-line) 0%, transparent 100%);
+}
+
+.perf-section-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f5;
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+  transition: transform var(--dur-hover) var(--ease-smooth), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
+}
+
+.perf-section-card.is-alert {
+  border-color: #fecaca;
+  border-left: 4px solid var(--crimson);
+  background: linear-gradient(180deg, #fffafa 0%, #ffffff 42px);
+}
+
+.donut-slice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #f8faff;
+  border: 1px solid #edf1f9;
+  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .perf-hero-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(29, 78, 216, 0.12);
+  }
+  .perf-hero-card.tone-crimson:hover {
+    box-shadow: 0 10px 24px rgba(220, 38, 38, 0.12);
+  }
+  .perf-hero-card:hover .perf-hero-icon {
+    transform: scale(1.06);
+  }
+  .perf-sub-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--cobalt-line);
+    border-top-color: var(--cobalt);
+    box-shadow: 0 6px 16px rgba(29, 78, 216, 0.09);
+  }
+  .perf-section-card:hover {
+    border-color: var(--cobalt-line);
+    box-shadow: 0 8px 22px rgba(29, 78, 216, 0.08);
+    transform: translateY(-1px);
+  }
+  .perf-section-card.is-alert:hover {
+    border-color: #fca5a5;
+    box-shadow: 0 8px 22px rgba(220, 38, 38, 0.1);
+  }
+  .donut-slice-row:hover {
+    background: var(--cobalt-soft);
+    border-color: var(--cobalt-line);
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 640px) {
+  .perf-sub-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+    gap: 8px;
+  }
+  .perf-section-card {
+    padding: 13px 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
