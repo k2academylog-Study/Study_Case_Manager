@@ -1,4 +1,5 @@
 "use server";
+import crypto from "node:crypto";
 import { scmAbsoluteUrl } from "@/lib/scm-path";
 
 
@@ -9,72 +10,128 @@ import { appUrl, configured, db, serviceDb } from "@/lib/db";
 
 export type Result = { error?: string; notice?: string };
 
+const REQUIRED_AUTH_ENV = ["DATABASE_URL", "AUTH_SECRET", "NEXT_PUBLIC_APP_URL"] as const;
+
+function isNextControlFlowError(err: unknown): boolean {
+  const digest = (err as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_HTTP_ERROR_FALLBACK"));
+}
+
+function sanitizeLogText(value: string | undefined): string {
+  if (!value) return "";
+  return value
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, "[REDACTED_DATABASE_URL]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
+    .replace(/\b[0-9a-f]{32,}\b/gi, "[REDACTED_SECRET]")
+    .slice(0, 1200);
+}
+
+function logAuthFailure(action: string, stage: string, err: unknown, extra: Record<string, unknown> = {}): string {
+  const requestId = crypto.randomUUID();
+  const errorObj = err instanceof Error ? err : undefined;
+  const missingEnv = REQUIRED_AUTH_ENV.filter((key) => !process.env[key]);
+  console.error(
+    "[scm-auth]",
+    JSON.stringify({
+      requestId,
+      action,
+      stage,
+      errorType: errorObj?.name ?? typeof err,
+      message: sanitizeLogText(errorObj?.message ?? String(err)),
+      stack: sanitizeLogText(errorObj?.stack),
+      dbConfigured: Boolean(process.env.DATABASE_URL),
+      missingEnv,
+      ...extra,
+    })
+  );
+  return requestId;
+}
+
 export async function signIn(role: "admin" | "staff", _state: Result, data: FormData): Promise<Result> {
   if (!configured()) return { error: "Institutional access is awaiting Neon database configuration. You can explore the demo." };
   const parsed = z.object({ email: z.email(), password: z.string().min(1).max(256) }).safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: "Enter a valid email address and password." };
-  const client = await db(role);
-  const { data: authData, error } = await client.auth.signInWithPassword(parsed.data);
-  if (error) return { error: "Check your credentials or ask your institution to verify your access." };
 
-  const { data: member } = await client.rpc("current_actor").maybeSingle();
-  const actorRole = (member as { role?: string } | null)?.role;
-  const institutionId = (member as { institution_id?: string } | null)?.institution_id;
+  let stage = "db_client";
+  try {
+    const client = await db(role);
+    stage = "password_verify";
+    const { data: authData, error } = await client.auth.signInWithPassword(parsed.data);
+    if (error) return { error: "Check your credentials or ask your institution to verify your access." };
 
-  const allowedOnPortal =
-    role === "admin"
-      ? actorRole === "admin"
-      : actorRole === "staff" || actorRole === "psychologist";
+    stage = "actor_lookup";
+    const { data: member, error: actorError } = await client.rpc("current_actor").maybeSingle();
+    if (actorError) {
+      const ref = logAuthFailure("signIn", stage, new Error(actorError.message), { portal: role, code: actorError.code });
+      return { error: `Sign-in could not verify your institutional role. (Ref: ${ref})` };
+    }
+    const actorRole = (member as { role?: string } | null)?.role;
+    const institutionId = (member as { institution_id?: string } | null)?.institution_id;
 
-  if (!allowedOnPortal) {
-    await client.auth.signOut({ scope: "local" });
-    return { error: "This account does not have access to this portal." };
-  }
+    const allowedOnPortal =
+      role === "admin"
+        ? actorRole === "admin"
+        : actorRole === "staff" || actorRole === "psychologist";
 
-  const user = authData?.user;
-  const service = serviceDb();
-  let dbMustChangePassword = false;
+    if (!allowedOnPortal) {
+      await client.auth.signOut({ scope: "local" });
+      return { error: "This account does not have access to this portal." };
+    }
 
-  if (user?.id) {
-    try {
-      const { data: profileRow } = await service
-        .from("profiles")
-        .select("must_change_password")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      dbMustChangePassword = Boolean((profileRow as { must_change_password?: boolean } | null)?.must_change_password);
-    } catch {}
+    const user = authData?.user;
+    const service = serviceDb();
+    let dbMustChangePassword = false;
 
-    if (actorRole === "psychologist" && institutionId) {
-      const { data: psychProfile } = await service
-        .from("psychologist_profiles")
-        .select("account_status")
-        .eq("user_id", user.id)
-        .eq("institution_id", institutionId)
-        .maybeSingle();
-      if (!psychProfile || psychProfile.account_status !== "active") {
-        await client.auth.signOut({ scope: "local" });
-        return { error: "This psychologist account is currently inactive. Contact your administrator." };
+    if (user?.id) {
+      stage = "profile_lookup";
+      try {
+        const { data: profileRow } = await service
+          .from("profiles")
+          .select("must_change_password")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        dbMustChangePassword = Boolean((profileRow as { must_change_password?: boolean } | null)?.must_change_password);
+      } catch {}
+
+      if (actorRole === "psychologist" && institutionId) {
+        stage = "psychologist_check";
+        const { data: psychProfile } = await service
+          .from("psychologist_profiles")
+          .select("account_status")
+          .eq("user_id", user.id)
+          .eq("institution_id", institutionId)
+          .maybeSingle();
+        if (!psychProfile || psychProfile.account_status !== "active") {
+          await client.auth.signOut({ scope: "local" });
+          return { error: "This psychologist account is currently inactive. Contact your administrator." };
+        }
       }
     }
-  }
 
-  const jar = await cookies();
-  const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");
-  const needsPasswordReset = Boolean(user?.user_metadata?.must_change_password || dbMustChangePassword);
+    stage = "cookie_set";
+    const jar = await cookies();
+    const isSecure = process.env.NODE_ENV === "production" || appUrl().startsWith("https://");
+    const needsPasswordReset = Boolean(user?.user_metadata?.must_change_password || dbMustChangePassword);
 
-  if ((role === "staff" || actorRole === "psychologist") && needsPasswordReset) {
-    jar.delete("scm-password-updated");
-    jar.set("scm-must-change-password", "1", { httpOnly: true, sameSite: "lax", secure: isSecure, maxAge: 3600, path: "/" });
-    redirect("/staff/set-password");
-  } else {
-    jar.delete("scm-must-change-password");
-  }
+    if ((role === "staff" || actorRole === "psychologist") && needsPasswordReset) {
+      jar.delete("scm-password-updated");
+      jar.set("scm-must-change-password", "1", { httpOnly: true, sameSite: "lax", secure: isSecure, maxAge: 3600, path: "/" });
+      stage = "redirect";
+      redirect("/staff/set-password");
+    } else {
+      jar.delete("scm-must-change-password");
+    }
 
-  if (actorRole === "psychologist") {
-    redirect("/staff/psychology/dashboard");
+    stage = "redirect";
+    if (actorRole === "psychologist") {
+      redirect("/staff/psychology/dashboard");
+    }
+    redirect("/" + role + "/dashboard");
+  } catch (err) {
+    if (isNextControlFlowError(err)) throw err;
+    const ref = logAuthFailure("signIn", stage, err, { portal: role });
+    return { error: `Sign-in could not be completed due to a server error. (Ref: ${ref})` };
   }
-  redirect("/" + role + "/dashboard");
 }
 
 export async function setFirstTimePassword(_state: Result, data: FormData): Promise<Result> {
