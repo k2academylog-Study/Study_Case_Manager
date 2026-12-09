@@ -2,7 +2,7 @@
 
 This is the separate public website application. The existing SCM remains in `apps/web`.
 
-The website forwards `/scm/` to the independent SCM deployment using the required `SCM_ORIGIN` setting. Set `WEBSITE_URL` to the canonical public origin, and set SCM's `NEXT_PUBLIC_APP_URL` to that same public origin. Only SCM is installable; the website and its `/admin` pages have no SCM manifest or service worker. See [domain configuration](../../docs/domain-configuration.md) and [SCM PWA setup](../../docs/scm-pwa.md) for deployment instructions.
+Cloudflare forwards `/scm/` to the SCM Worker through `SCM_SERVICE`. With standalone Next.js locally, set `SCM_ORIGIN` to the loopback SCM server, such as `http://127.0.0.1:3000`. Set `WEBSITE_URL` and SCM's `NEXT_PUBLIC_APP_URL` to the same public origin. See [Cloudflare deployment](../../docs/deployment.md#cloudflare-workers) and [SCM PWA setup](../../docs/scm-pwa.md).
 
 From this directory run:
 

@@ -23,13 +23,12 @@ Use the website's shared origin for all three entry points:
 
 ## Deployment configuration
 
-Keep SCM and the website in **separate deployments with separate environment variables**. Do not share their `DATABASE_URL` settings. The existing root Vercel configuration, AI service, workers and database schemas are unchanged by this PWA implementation.
+SCM and the website deploy as separate Cloudflare Workers with separate Neon databases and runtime variables. See [Cloudflare deployment](deployment.md#cloudflare-workers).
 
-1. Deploy `apps/web` with its existing SCM database, authentication and AI environment settings. Next.js compiles SCM with `basePath: "/scm"`; its backend deployment must serve that prefix.
-2. Set the website deployment's `SCM_ORIGIN` to the trusted HTTPS origin of that SCM deployment. Supply only the origin, without `/scm`, credentials or query parameters. Rebuild/redeploy the website after changing it. Local execution also reads this setting explicitly from its environment file.
-3. Set the website's `WEBSITE_URL` and SCM's existing `NEXT_PUBLIC_APP_URL` to the same canonical public origin. This keeps recovery and invitation links on the public domain under `/scm/auth/confirm`. See [domain configuration](domain-configuration.md) for the DNS, HTTPS and Neon trusted-origin steps for any purchased domain.
-4. Attach the public domain to the website deployment. Its Next.js rewrites forward only `/scm/` and its descendants to SCM, including its JavaScript, icons, API calls and server actions. Website routes and APIs continue to use the website deployment.
-5. Verify on the deployed HTTPS domain that `/scm/` returns SCM, `/scm/sw.js` has `Service-Worker-Allowed: /scm/`, and `/admin` remains website administration. Also verify existing AI webhook routing independently; the PWA adds no new root-level webhook routes.
+1. Deploy `apps/web` first as `study-case-manager-scm`. Next.js compiles the app with `basePath: "/scm"`.
+2. Deploy `apps/website` as `study-case-manager` and attach the public domain there. The `SCM_SERVICE` binding forwards `/scm/` and its descendants, including JavaScript, icons, API calls and server actions.
+3. Set the website's `WEBSITE_URL` and SCM's `NEXT_PUBLIC_APP_URL` to the same canonical public origin. This keeps recovery and invitation links under `/scm/auth/confirm`. See [domain configuration](domain-configuration.md).
+4. Verify `/scm/` returns SCM, `/scm/sw.js` has `Service-Worker-Allowed: /scm/`, and `/admin` serves website administration.
 
 No database migrations, dependency installations, account changes or DNS changes are required by the source changes. Production deployment and domain configuration have not been performed locally.
 

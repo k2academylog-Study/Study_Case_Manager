@@ -62,4 +62,4 @@ python -m pytest -q
 
 ## Deployment
 
-Deploy from the repository root using the two services in [vercel.json](vercel.json). Set `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, and `INTERNAL_API_SECRET` on Vercel (and `AUTH_SECRET`, `DATABASE_URL`, `INTERNAL_API_SECRET`, and `OPENAI_API_KEY` on FastAPI). [Deployment and operations](docs/deployment.md) covers Neon, the private AI binding, and backups.
+Deploy the private SCM Worker (`study-case-manager-scm`) before the promotional website Worker (`study-case-manager`). The website serves both apps on the same domain via `SCM_SERVICE`. [Deployment and operations](docs/deployment.md#cloudflare-workers) covers builds, the Cloudflare Dashboard, Neon, and the separate FastAPI and Celery services.

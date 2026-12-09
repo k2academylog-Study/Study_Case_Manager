@@ -11,9 +11,9 @@ The public domain is deployment configuration. Changing it does not require data
 | `/scm` | Permanent redirect to `/scm/`, preserving query parameters |
 | `/scm/` | Existing SCM and its independently installable PWA |
 
-Keep the website and SCM in separate deployments. The website forwards only `/scm/` and its descendants to the SCM deployment. Their databases, credentials and authentication remain separate.
+The public website Worker forwards `/scm/` and its descendants to the private SCM Worker through `SCM_SERVICE`. The two FastAPI webhook paths also use this binding. The apps keep separate databases, credentials and authentication.
 
-Both application builds import the shared `packages/deployment/origin.ts` file from the repository. Keep that directory in the build context. For Vercel projects with an application subdirectory as Root Directory, keep **Include source files outside of the Root Directory in the Build Step** enabled, as described in [Vercel's monorepo guidance](https://vercel.com/docs/monorepos/monorepo-faq).
+Keep `packages/deployment` in the build checkout. See the [Cloudflare deployment settings](deployment.md#cloudflare-workers) for both Worker roots and commands.
 
 ## Environment settings
 
@@ -23,9 +23,8 @@ Origins contain the scheme, hostname and optional port, without an application p
 | --- | --- | --- |
 | `WEBSITE_URL` | Website deployment | The purchased domain's canonical public HTTPS origin |
 | `NEXT_PUBLIC_APP_URL` | SCM deployment | The **same public origin** as `WEBSITE_URL`, without `/scm` |
-| `SCM_ORIGIN` | Website deployment | The independent SCM backend's HTTPS origin, without `/scm`; never the public website origin |
+| `SCM_ORIGIN` | Standalone Next.js local development | The loopback SCM server origin, without `/scm` |
 | `NEON_AUTH_BASE_URL` | Website deployment | The existing managed Neon Auth service URL, including its Auth path |
-| `NEON_AUTH_JWKS_URL` | Website deployment | Existing managed Neon Auth JWKS URL |
 | `NEON_AUTH_COOKIE_SECRET` | Website deployment | Existing website-only secret; preserve it |
 | `EMAIL_FROM` | SCM and applicable backend email configuration | A sender address verified with the configured email provider |
 
@@ -44,12 +43,10 @@ SCM_ORIGIN=http://127.0.0.1:3000
 NEXT_PUBLIC_APP_URL=http://127.0.0.1:3001
 ```
 
-Only those three local origin settings were updated during this change. Existing active credentials were preserved. Example configuration files contain no database or authentication credentials.
-
 ## Domain connection sequence
 
 1. Attach the purchased domain to the **website deployment**. Configure the DNS records requested by the hosting provider, wait for a valid TLS certificate, and enable HTTP-to-HTTPS redirection. Choose one canonical origin; redirect aliases such as the apex/`www` variant to it at the hosting layer.
-2. Set `WEBSITE_URL` on the website deployment and `NEXT_PUBLIC_APP_URL` on SCM to that canonical HTTPS origin. Set `SCM_ORIGIN` to the separate SCM deployment origin. If only the public domain changes, the backend origin can stay the same.
+2. Set `WEBSITE_URL` on the website Worker and `NEXT_PUBLIC_APP_URL` on the SCM Worker to that canonical HTTPS origin in both build and runtime settings. The SCM binding stays on `study-case-manager-scm`.
 3. Register the new **exact origin** in the website production branch's Neon Auth trusted-domain list before using login, verification or provider redirects. The origin includes `https://` and has no trailing slash. Use Neon Console → Auth → Domains, or run the following from the already linked `apps/website` project after loading the deployment environment:
 
    ```powershell
@@ -60,15 +57,15 @@ Only those three local origin settings were updated during this change. Existing
    Confirm the linked project and branch before changing the allowlist. See [Neon's trusted-domain instructions](https://neon.com/docs/auth/guides/configure-domains).
 4. Keep the current managed email/password and email-OTP flows. If enabling an OAuth provider later, use its callback URL from the existing Neon Auth service (`NEON_AUTH_BASE_URL` plus `/callback/` and that provider's identifier). Register the provider callback with the provider, and use a trusted application origin for the later application landing URL. Do not replace or bypass the SDK proxy/middleware.
 5. Configure provider-specific sender verification/DNS if changing `EMAIL_FROM`. SCM recovery/invitation links are generated from the configured public origin and `/scm/auth/confirm`; no institution domain is stored in their generation logic.
-6. Rebuild and redeploy **both** applications after updating deployment variables. Next.js can embed public variables and rewrites at build time. No source edits or database changes are needed.
+6. Rebuild and deploy SCM first, then the website. Next.js can embed public variables at build time.
 7. Verify the checks below before directing users to the new domain. Remove an old Neon trusted origin only after completing the transition. Domain-scoped cookies and installed PWAs do not transfer to another origin: users sign in again and install SCM from the new domain. The underlying records remain in their existing databases.
 
 ## URL policy in the source
 
 - Navigation, API calls, file/media paths and static images use relative URLs. Next.js applies SCM's `/scm` base path to its own links and router navigation.
 - SCM's manifest ID, start URL, scope and icons remain `/scm/...`; service-worker registration and caches follow the current origin. No purchased domain appears in those assets.
-- The shared `packages/deployment/origin.ts` policy validates deployment origins without reflecting credentials in error messages. Missing required origin configuration fails explicitly instead of generating links to a default institution domain.
-- Website API/admin origin checks use `WEBSITE_URL`, without trusting arbitrary `Host` or forwarded-host headers. SCM also preserves its existing direct-backend same-origin access alongside the configured public origin.
+- Application origin validation rejects malformed settings without reflecting credentials in error messages.
+- Website API/admin origin checks use `WEBSITE_URL`. The website Worker supplies SCM with the public request host and protocol for Next.js origin checks.
 - Metadata uses the configured `metadataBase`, relative page canonicals and Open Graph URLs. `/sitemap.xml` lists only public website pages on the configured origin. `/robots.txt` excludes administration, account/auth/API and SCM paths; private pages also use `noindex` metadata.
 - Third-party API endpoints, standards namespaces and fictional test/demo email addresses are independent of the purchased website domain. They do not determine navigation, cookies, redirects or canonical URLs.
 

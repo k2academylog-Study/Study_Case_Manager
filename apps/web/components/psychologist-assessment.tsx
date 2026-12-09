@@ -44,7 +44,23 @@ function makeEmptySections(): Record<SectionKey, SectionDraftState> {
   ) as unknown as Record<SectionKey, SectionDraftState>;
 }
 
-export function PsychologyAssessmentForm({
+export function PsychologyAssessmentForm(props: {
+  data: Data;
+  base: string;
+  psychologistId?: string | null;
+  initialStudentId?: string;
+  initialAssessmentId?: string;
+  runPsych: PsychCommandRunner;
+}) {
+  return (
+    <PsychologyAssessmentEditor
+      key={`${props.initialAssessmentId ?? ""}:${props.initialStudentId ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function PsychologyAssessmentEditor({
   data,
   base,
   psychologistId,
@@ -131,10 +147,26 @@ export function PsychologyAssessmentForm({
     existingAssessment?.overall_monthly_rating != null ? Number(existingAssessment.overall_monthly_rating) : null
   );
 
-  const [followupDate, setFollowupDate] = useState(today);
-  const [followupTime, setFollowupTime] = useState("11:00");
-  const [followupPurpose, setFollowupPurpose] = useState("");
-  const [followupStatus, setFollowupStatus] = useState<"pending" | "completed" | "rescheduled" | "cancelled">("pending");
+  const existingFollowup = useMemo(
+    () =>
+      existingAssessment
+        ? list(data, "psychology_followups")
+            .filter(f => f.assessment_id === existingAssessment.id)
+            .sort((a, b) => String(b.scheduled_date ?? "").localeCompare(String(a.scheduled_date ?? "")))[0]
+        : undefined,
+    [data, existingAssessment]
+  );
+
+  const initialFollowupStatus =
+    existingFollowup?.status === "completed" ||
+    existingFollowup?.status === "rescheduled" ||
+    existingFollowup?.status === "cancelled"
+      ? existingFollowup.status
+      : "pending";
+  const [followupDate, setFollowupDate] = useState(String(existingFollowup?.scheduled_date ?? today));
+  const [followupTime, setFollowupTime] = useState(String(existingFollowup?.scheduled_time ?? "11:00"));
+  const [followupPurpose, setFollowupPurpose] = useState(String(existingFollowup?.purpose ?? ""));
+  const [followupStatus, setFollowupStatus] = useState<"pending" | "completed" | "rescheduled" | "cancelled">(initialFollowupStatus);
 
   const [searchBySection, setSearchBySection] = useState<Record<string, string>>({});
   const [collapsedBySection, setCollapsedBySection] = useState<Record<string, boolean>>({});
@@ -142,8 +174,8 @@ export function PsychologyAssessmentForm({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error?: string; success?: string }>({});
 
-  const assessmentIdRef = useRef<string>(existingAssessment?.id ?? crypto.randomUUID());
-  const requestIdRef = useRef<string>(String(existingAssessment?.request_id ?? crypto.randomUUID()));
+  const assessmentIdRef = useRef<string>(existingAssessment?.id ? String(existingAssessment.id) : "");
+  const requestIdRef = useRef<string>(existingAssessment?.request_id ? String(existingAssessment.request_id) : "");
 
   useEffect(() => {
     if (!dirty) return;
@@ -250,6 +282,14 @@ export function PsychologyAssessmentForm({
       setNotice({ error: "Select a student before saving." });
       return;
     }
+    if (!assessmentDate) {
+      setNotice({ error: "Select an assessment date before saving." });
+      return;
+    }
+    if (!/^\d{4}-\d{2}$/.test(assessmentMonth)) {
+      setNotice({ error: "Select a valid assessment month before saving." });
+      return;
+    }
 
     for (const sec of PSYCHOLOGY_SECTIONS) {
       const wc = countWords(sectionsState[sec.key].manual_notes);
@@ -277,6 +317,13 @@ export function PsychologyAssessmentForm({
       setNotice({ error: "Enter a follow-up purpose when Follow-up session required is selected." });
       return;
     }
+    if (followupChecked && (targetMode !== "draft" || followupPurpose.trim()) && !followupDate) {
+      setNotice({ error: "Enter a follow-up date when Follow-up session required is selected." });
+      return;
+    }
+
+    if (!assessmentIdRef.current) assessmentIdRef.current = crypto.randomUUID();
+    if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID();
 
     setBusy(true);
     try {
@@ -457,7 +504,7 @@ export function PsychologyAssessmentForm({
               {selectedBatch ? `${rowName(data, "classes", selectedBatch.class_id)} · ${String(selectedBatch.name)}` : "—"}
             </span>
             <span>
-              Combined notes capacity: <strong style={{ color: totalCombinedWords > 2000 ? "#dc2626" : "var(--cobalt-dark)" }}>{totalCombinedWords} / 2,000 words</strong> · Sections completed:{" "}
+              Combined notes capacity: <strong style={{ color: totalCombinedWords > 2000 ? "#dc2626" : "#5b21b6" }}>{totalCombinedWords} / 2,000 words</strong> · Sections completed:{" "}
               <strong>{PSYCHOLOGY_SECTIONS.filter(sec => sectionComplete(sec.key)).length} / 8</strong>
             </span>
           </div>
@@ -489,7 +536,7 @@ export function PsychologyAssessmentForm({
               key={sec.key}
               className="panel padded-panel"
               style={{
-                border: overLimit ? "2px solid #dc2626" : isComplete ? "1px solid var(--cobalt-line)" : "1px solid var(--line)",
+                border: overLimit ? "2px solid #dc2626" : isComplete ? "1px solid #ddd6fe" : "1px solid var(--line)",
                 display: "flex",
                 flexDirection: "column",
                 gap: 12,
@@ -504,7 +551,7 @@ export function PsychologyAssessmentForm({
                       fontWeight: 800,
                       letterSpacing: ".06em",
                       textTransform: "uppercase",
-                      color: "var(--cobalt-dark)",
+                      color: "#6d28d9",
                       marginBottom: 4,
                     }}
                   >
@@ -611,8 +658,8 @@ export function PsychologyAssessmentForm({
                               gap: 6,
                               padding: "7px 10px",
                               borderRadius: 8,
-                              background: checked ? "var(--cobalt-soft)" : "#fff",
-                              border: `1px solid ${checked ? "#93c5fd" : "var(--line)"}`,
+                              background: checked ? "#f5f3ff" : "#fff",
+                              border: `1px solid ${checked ? "#c4b5fd" : "var(--line)"}`,
                             }}
                           >
                             <label
@@ -678,63 +725,63 @@ export function PsychologyAssessmentForm({
                         style={{
                           padding: 12,
                           borderRadius: 10,
-                          background: "var(--surface)",
-                          border: "1px solid var(--cobalt-tint)",
+                          background: "#faf5ff",
+                          border: "1px solid #e9d5ff",
                           display: "grid",
                           gap: 10,
                         }}
                       >
-                      <strong style={{ fontSize: ".85rem", color: "var(--cobalt-dark)" }}>Follow-up Session Details</strong>
-                      <div className="form-grid">
-                        <label>
-                          <span>Follow-up Date *</span>
-                          <input
-                            type="date"
-                            value={followupDate}
-                            onChange={e => {
-                              setFollowupDate(e.target.value);
-                              setDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label>
-                          <span>Follow-up Time</span>
-                          <input
-                            type="time"
-                            value={followupTime}
-                            onChange={e => {
-                              setFollowupTime(e.target.value);
-                              setDirty(true);
-                            }}
-                          />
-                        </label>
-                        <label style={{ gridColumn: "1 / -1" }}>
-                          <span>Follow-up Purpose *</span>
-                          <input
-                            value={followupPurpose}
-                            onChange={e => {
-                              setFollowupPurpose(e.target.value);
-                              setDirty(true);
-                            }}
-                            placeholder="e.g. Review anxiety-management technique progress before exams"
-                          />
-                        </label>
-                        <label>
-                          <span>Follow-up Status</span>
-                          <select
-                            value={followupStatus}
-                            onChange={e => {
-                              setFollowupStatus(e.target.value as typeof followupStatus);
-                              setDirty(true);
-                            }}
-                          >
-                            <option value="pending">Pending</option>
-                            <option value="completed">Completed</option>
-                            <option value="rescheduled">Rescheduled</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
-                        </label>
-                      </div>
+                        <strong style={{ fontSize: ".85rem", color: "#5b21b6" }}>Follow-up Session Details</strong>
+                        <div className="form-grid">
+                          <label>
+                            <span>Follow-up Date *</span>
+                            <input
+                              type="date"
+                              value={followupDate}
+                              onChange={e => {
+                                setFollowupDate(e.target.value);
+                                setDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label>
+                            <span>Follow-up Time</span>
+                            <input
+                              type="time"
+                              value={followupTime}
+                              onChange={e => {
+                                setFollowupTime(e.target.value);
+                                setDirty(true);
+                              }}
+                            />
+                          </label>
+                          <label style={{ gridColumn: "1 / -1" }}>
+                            <span>Follow-up Purpose *</span>
+                            <input
+                              value={followupPurpose}
+                              onChange={e => {
+                                setFollowupPurpose(e.target.value);
+                                setDirty(true);
+                              }}
+                              placeholder="e.g. Review anxiety-management technique progress before exams"
+                            />
+                          </label>
+                          <label>
+                            <span>Follow-up Status</span>
+                            <select
+                              value={followupStatus}
+                              onChange={e => {
+                                setFollowupStatus(e.target.value as typeof followupStatus);
+                                setDirty(true);
+                              }}
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="completed">Completed</option>
+                              <option value="rescheduled">Rescheduled</option>
+                              <option value="cancelled">Cancelled</option>
+                            </select>
+                          </label>
+                        </div>
                       </div>
                     </AnimatedAccordion>
                   )}
@@ -820,7 +867,7 @@ export function PsychologyAssessmentForm({
 
                       {sec.disclaimer && (
                         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: ".78rem", color: "#475569" }}>
-                          <ShieldAlert size={15} style={{ flexShrink: 0, color: "var(--cobalt-dark)" }} />
+                          <ShieldAlert size={15} style={{ flexShrink: 0, color: "#6d28d9" }} />
                           <span>{sec.disclaimer}</span>
                         </div>
                       )}
@@ -913,7 +960,7 @@ export function PsychologyAssessmentForm({
           <button
             type="button"
             className="button button-primary"
-            style={{ background: "var(--cobalt-dark)" }}
+            style={{ background: "#4338ca" }}
             disabled={busy}
             onClick={() => submitAssessment("guidance")}
           >

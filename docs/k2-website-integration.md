@@ -40,7 +40,7 @@ Do not activate production routing or run migrations until the applicable backup
 | AI | `apps/ai-service`, FastAPI, LangGraph/OpenAI workflows | Preserve model, prompts, providers and contracts |
 | Jobs | Celery with Redis broker/result configuration | Keep on worker-capable hosting |
 | Messaging | In-app messages, Resend/email and WhatsApp webhook integrations | Preserve delivery and callback routes |
-| Deployment | Root `vercel.json` routes web and FastAPI services | Keep original deployment operational |
+| Deployment | Two Cloudflare Workers and a separate FastAPI service | See the [Cloudflare runbook](deployment.md#cloudflare-workers) |
 
 The first prompt's Supabase requirement applies to the new website. The second prompt's preservation requirement means SCM stays on Neon and its current authentication.
 
@@ -88,7 +88,7 @@ Website Supabase project
   Supabase Storage          website public/private media
 ```
 
-Add `apps/website`; do not rename `apps/web`. Use a separate Vercel project with its root directory set to `apps/website`. Do not replace the current root Vercel configuration. Keep existing root npm scripts targeting SCM and add explicit `website:*` scripts.
+Deploy `apps/website` and `apps/web` as separate Cloudflare Workers. Root npm scripts target SCM. Use the `website:*` scripts for the promotional website.
 
 Both website public pages and its administration belong to one new Next.js application. Each app owns its dependencies, environment, CSS, fonts, logs, migrations, test configuration and rollback.
 
