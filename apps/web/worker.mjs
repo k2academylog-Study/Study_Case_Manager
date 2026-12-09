@@ -1,6 +1,7 @@
 import openNext from "./.open-next/worker.js";
 import { isAiWebhookPath } from "../../packages/deployment/ai-webhooks.mjs";
 import { configuredOrigin } from "./lib/deployment-origin.ts";
+import { closeRequestPgStore, runWithRequestPgScope } from "./lib/pg-request-scope.ts";
 import { serviceWorkerHeaders } from "./lib/pwa-headers.ts";
 
 export default {
@@ -38,6 +39,45 @@ export default {
       return response;
     }
 
-    return openNext.fetch(request, env, ctx);
+    const { store, promise } = runWithRequestPgScope(() => openNext.fetch(request, env, ctx));
+    let response;
+    try {
+      response = await promise;
+    } catch (err) {
+      console.error("[scm-worker] Request failed:", {
+        method: request.method,
+        path: url.pathname,
+        error: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      });
+      ctx.waitUntil(closeRequestPgStore(store));
+      throw err;
+    }
+
+    if (!store.pools.size) return response;
+    if (!response.body) {
+      ctx.waitUntil(closeRequestPgStore(store));
+      return response;
+    }
+
+    // Wait for the streaming RSC/SSR response body to finish before closing this request's DB pools.
+    const { readable, writable } = new TransformStream();
+    ctx.waitUntil(
+      response.body
+        .pipeTo(writable)
+        .catch(err => {
+          console.warn("[scm-worker] Streaming response interrupted:", {
+            method: request.method,
+            path: url.pathname,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        })
+        .finally(() => closeRequestPgStore(store))
+    );
+    return new Response(readable, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
   },
 };

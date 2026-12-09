@@ -1,5 +1,6 @@
 import "server-only";
 import { Pool, types } from "pg";
+import { getRequestPgStore, isCloudflareWorkersRuntime } from "./pg-request-scope";
 
 // Match PostgREST JSON serialization conventions so date strings, ISO timestamps, and numerics stay consistent.
 types.setTypeParser(1082, value => value); // DATE -> YYYY-MM-DD
@@ -39,20 +40,48 @@ type RpcMeta = {
   paramTypes: string[];
 };
 
-export function getPool(): Pool {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not configured.");
-  if (globalForPg.__scmPgPool && globalForPg.__scmPgPoolUrl === url) {
-    return globalForPg.__scmPgPool;
-  }
+function sanitizeDbLog(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.replace(/postgres(?:ql)?:\/\/\S+/gi, "[REDACTED_DATABASE_URL]").slice(0, 500);
+}
+
+function createPool(url: string, max: number, idleTimeoutMillis: number): Pool {
   const isLocal = /localhost|127\.0\.0\.1|::1/i.test(url);
   const pool = new Pool({
     connectionString: url,
     ssl: isLocal ? false : { rejectUnauthorized: true },
-    max: 10,
-    idleTimeoutMillis: 20_000,
+    max,
+    idleTimeoutMillis,
     connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: true,
   });
+  pool.on?.("error", err => {
+    console.error("[scm-db] Idle client error:", sanitizeDbLog(err));
+  });
+  return pool;
+}
+
+export function getPool(): Pool {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not configured.");
+
+  if (isCloudflareWorkersRuntime()) {
+    // Cloudflare Workers isolate TCP sockets per request I/O context; never reuse a global pg.Pool across requests.
+    const requestStore = getRequestPgStore();
+    if (requestStore) {
+      const existing = requestStore.pools.get(url);
+      if (existing) return existing as Pool;
+      const requestPool = createPool(url, 4, 10_000);
+      requestStore.pools.set(url, requestPool);
+      return requestPool;
+    }
+    return createPool(url, 2, 100);
+  }
+
+  if (globalForPg.__scmPgPool && globalForPg.__scmPgPoolUrl === url) {
+    return globalForPg.__scmPgPool;
+  }
+  const pool = createPool(url, 10, 20_000);
   globalForPg.__scmPgPool = pool;
   globalForPg.__scmPgPoolUrl = url;
   return pool;
