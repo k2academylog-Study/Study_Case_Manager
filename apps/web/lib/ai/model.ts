@@ -317,12 +317,19 @@ function stripCodeFence(text: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
-function tryParseStructured<T>(rawText: string | null | undefined, schema: z.ZodType<T>): T | null {
+function tryParseStructured<T>(rawText: string | null | undefined, schema: z.ZodType<T>, schemaName?: string): T | null {
   if (typeof rawText !== "string" || !rawText.trim()) return null;
   const candidate = stripCodeFence(rawText);
   try {
     const parsedJson = JSON.parse(candidate);
     const validated = schema.safeParse(parsedJson);
+    if (!validated.success && schemaName) {
+      console.warn(
+        "[ai-model] Structured output schema mismatch:",
+        schemaName,
+        validated.error.issues.map(i => `${i.path.join(".") || "<root>"}:${i.code}`).join(", ")
+      );
+    }
     return validated.success ? validated.data : null;
   } catch {
     return null;
@@ -343,7 +350,7 @@ export async function modelCall<T>(
     { role: "user", content: JSON.stringify(payload) },
   ];
 
-  let toolResp: ChatCompletionResponse;
+  let toolResp: ChatCompletionResponse | null = null;
   try {
     toolResp = await postChatCompletion(cfg, {
       model: cfg.configuredModel,
@@ -355,6 +362,7 @@ export async function modelCall<T>(
           function: {
             name: schemaName,
             description: `Return structured ${schemaName} output.`,
+            strict: true,
             parameters: jsonSchema,
           },
         },
@@ -362,18 +370,26 @@ export async function modelCall<T>(
       tool_choice: { type: "function", function: { name: schemaName } },
     });
   } catch (err) {
-    const { message } = classifyProviderError(err, "tool_calling");
-    throw new ProviderRequestError(message);
+    const classified = classifyProviderError(err, "tool_calling");
+    if (err instanceof HttpProviderError && err.status === 400 && classified.code !== "unsupported_structured_output") {
+      // Allow json_schema fallback if provider rejects strict tool definitions with HTTP 400.
+    } else if (err instanceof HttpProviderError && err.status === 400) {
+      // Retry via json_schema response_format below before failing.
+    } else {
+      throw new ProviderRequestError(classified.message);
+    }
   }
 
-  accumulateUsage(toolResp, usage);
-  const firstMsg = toolResp.choices?.[0]?.message;
-  const toolArgs = firstMsg?.tool_calls?.[0]?.function?.arguments;
-  const fromTool = tryParseStructured(toolArgs, zodSchema);
-  if (fromTool !== null) return fromTool;
+  if (toolResp) {
+    accumulateUsage(toolResp, usage);
+    const firstMsg = toolResp.choices?.[0]?.message;
+    const toolArgs = firstMsg?.tool_calls?.[0]?.function?.arguments;
+    const fromTool = tryParseStructured(toolArgs, zodSchema, schemaName);
+    if (fromTool !== null) return fromTool;
 
-  const fromContent = tryParseStructured(firstMsg?.content, zodSchema);
-  if (fromContent !== null) return fromContent;
+    const fromContent = tryParseStructured(firstMsg?.content, zodSchema, schemaName);
+    if (fromContent !== null) return fromContent;
+  }
 
   // Retry once with json_schema response_format if the provider didn't return valid tool arguments.
   try {
@@ -392,12 +408,14 @@ export async function modelCall<T>(
     });
     accumulateUsage(fallbackResp, usage);
     const fallbackMsg = fallbackResp.choices?.[0]?.message;
-    const fromFallback = tryParseStructured(fallbackMsg?.content, zodSchema);
+    const fromFallback = tryParseStructured(fallbackMsg?.content, zodSchema, schemaName);
     if (fromFallback !== null) return fromFallback;
-  } catch {
-    // Fall through to descriptive validation failure below.
+  } catch (err) {
+    const { message } = classifyProviderError(err, "tool_calling");
+    if (!toolResp) throw new ProviderRequestError(message);
   }
 
+  const firstMsg = toolResp?.choices?.[0]?.message;
   throw new ProviderRequestError(
     firstMsg?.tool_calls?.length
       ? `The AI provider returned output that failed ${schemaName} validation.`

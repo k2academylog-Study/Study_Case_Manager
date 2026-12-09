@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getPool } from "../../lib/neon-client";
+import { getPool, NeonDataClient } from "../../lib/neon-client";
 import { closeRequestPgStore, runWithRequestPgScope } from "../../lib/pg-request-scope";
 import { scmJson } from "../../lib/scm-browser";
 
@@ -176,5 +176,52 @@ describe("SCM Cloudflare Workers PostgreSQL request scoping", () => {
       headers: { "Content-Type": "application/json" },
     });
     await expect(scmJson<{ items: number[] }>(validJson)).resolves.toEqual({ items: [1, 2] });
+  });
+
+  it("batches NeonDataClient.batchSelect into a single Neon HTTP /sql request in Workers runtime", async () => {
+    vi.stubGlobal("WebSocketPair", function MockWebSocketPair() {});
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(String(input)).toBe("https://ep-demo.us-east-2.aws.neon.tech/sql");
+      const parsed = JSON.parse(String(init?.body));
+      expect(parsed.queries).toHaveLength(3);
+      expect(parsed.queries[0].query).toContain("set_config");
+      expect(parsed.queries[1].query).toContain("public.\"students\"");
+      expect(parsed.queries[2].query).toContain("public.\"classes\"");
+      return new Response(
+        JSON.stringify({
+          results: [
+            { fields: [], rows: [], rowCount: 1 },
+            {
+              fields: [
+                { name: "id", dataTypeID: 25 },
+                { name: "score", dataTypeID: 1700 },
+              ],
+              rows: [{ id: "s1", score: "95.5" }],
+              rowCount: 1,
+            },
+            {
+              fields: [{ name: "total", dataTypeID: 20 }],
+              rows: [{ total: "12" }],
+              rowCount: 1,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new NeonDataClient({ userId: "00000000-0000-4000-8000-000000000001" });
+    const [students, classes] = await client.batchSelect([
+      client.from("students").select("id,score").limit(10),
+      client.from("classes").select("total").limit(5),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(createdPools).toHaveLength(0);
+    expect(students.error).toBeNull();
+    expect(students.data).toEqual([{ id: "s1", score: 95.5 }]);
+    expect(classes.error).toBeNull();
+    expect(classes.data).toEqual([{ total: 12 }]);
   });
 });

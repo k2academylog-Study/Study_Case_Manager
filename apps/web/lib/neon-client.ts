@@ -176,11 +176,179 @@ export type ExecutionContext = {
   asService?: boolean;
 };
 
+export type SqlStatement = {
+  sql: string;
+  params?: unknown[];
+};
+
+type NeonHttpField = { name: string; dataTypeID: number };
+type NeonHttpResult = {
+  fields?: NeonHttpField[];
+  rows?: Record<string, unknown>[];
+  rowCount?: number;
+};
+
+function parseNeonField(dataTypeID: number, value: unknown): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value !== "string") return value;
+  if (dataTypeID === 1700 || dataTypeID === 20) return Number(value);
+  if (dataTypeID === 1114) return value.replace(" ", "T");
+  if (dataTypeID === 1184) {
+    const parsed = new Date(value.replace(" ", "T"));
+    return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
+  }
+  return value;
+}
+
+function normalizeNeonResult<T>(res: NeonHttpResult): { rows: T[]; rowCount: number } {
+  const fields = res.fields ?? [];
+  const rawRows = res.rows ?? [];
+  if (fields.length === 0 || rawRows.length === 0) {
+    return { rows: rawRows as T[], rowCount: res.rowCount ?? rawRows.length };
+  }
+  const typedFields = fields.filter(f => f.dataTypeID === 1700 || f.dataTypeID === 20 || f.dataTypeID === 1114 || f.dataTypeID === 1184);
+  if (typedFields.length === 0) {
+    return { rows: rawRows as T[], rowCount: res.rowCount ?? rawRows.length };
+  }
+  const rows = rawRows.map(row => {
+    const out: Record<string, unknown> = { ...row };
+    for (const f of typedFields) {
+      if (Object.prototype.hasOwnProperty.call(out, f.name)) {
+        out[f.name] = parseNeonField(f.dataTypeID, out[f.name]);
+      }
+    }
+    return out as T;
+  });
+  return { rows, rowCount: res.rowCount ?? rows.length };
+}
+
+function neonHttpEndpoint(url: string, statements: SqlStatement[]): string | null {
+  if (!isCloudflareWorkersRuntime()) return null;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname.endsWith(".neon.tech")) return null;
+    for (const s of statements) {
+      if (s.sql.includes("storage.objects")) return null;
+      if ((s.params ?? []).some(p => Buffer.isBuffer(p) || p instanceof Uint8Array)) return null;
+    }
+    return `https://${parsed.hostname}/sql`;
+  } catch {
+    return null;
+  }
+}
+
+function throwNeonHttpError(payload: Record<string, unknown>, status: number): never {
+  const err = new Error(typeof payload.message === "string" ? payload.message : `Database HTTP error (${status}).`) as Error & {
+    code?: string;
+    detail?: string;
+    hint?: string;
+  };
+  if (typeof payload.code === "string") err.code = payload.code;
+  if (typeof payload.detail === "string") err.detail = payload.detail;
+  if (typeof payload.hint === "string") err.hint = payload.hint;
+  throw err;
+}
+
+async function runNeonHttpBatch<T = Record<string, unknown>>(
+  endpoint: string,
+  connectionString: string,
+  ctx: ExecutionContext,
+  statements: SqlStatement[]
+): Promise<Array<{ rows: T[]; rowCount: number }>> {
+  const sendSingle = ctx.asService && statements.length === 1;
+  const txPrefix: SqlStatement[] = ctx.asService
+    ? []
+    : [
+        {
+          sql: "SELECT set_config('role', $1, true), set_config('request.jwt.claims', $2, true)",
+          params: [
+            ctx.userId ? "authenticated" : "anon",
+            ctx.userId ? JSON.stringify({ sub: ctx.userId, role: "authenticated" }) : "{}",
+          ],
+        },
+      ];
+  const body = sendSingle
+    ? { query: statements[0].sql, params: statements[0].params ?? [] }
+    : { queries: [...txPrefix, ...statements].map(s => ({ query: s.sql, params: s.params ?? [] })) };
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Neon-Connection-String": connectionString,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok || !payload) {
+    throwNeonHttpError(payload ?? {}, response.status);
+  }
+  if (sendSingle) {
+    return [normalizeNeonResult<T>(payload as unknown as NeonHttpResult)];
+  }
+  const results = Array.isArray(payload.results) ? (payload.results as NeonHttpResult[]) : [];
+  const sliceStart = txPrefix.length;
+  return results.slice(sliceStart).map(r => normalizeNeonResult<T>(r));
+}
+
+export async function execBatchWithContext<T = Record<string, unknown>>(
+  ctx: ExecutionContext,
+  statements: SqlStatement[]
+): Promise<Array<{ rows: T[]; rowCount: number }>> {
+  if (statements.length === 0) return [];
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const endpoint = neonHttpEndpoint(url, statements);
+    if (endpoint) {
+      return runNeonHttpBatch<T>(endpoint, url, ctx, statements);
+    }
+  }
+
+  const pool = getPool();
+  if (ctx.asService) {
+    return Promise.all(
+      statements.map(async s => {
+        const res = await pool.query(s.sql, s.params ?? []);
+        return { rows: res.rows as T[], rowCount: res.rowCount ?? res.rows.length };
+      })
+    );
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('role', $1, true), set_config('request.jwt.claims', $2, true)", [
+      ctx.userId ? "authenticated" : "anon",
+      ctx.userId ? JSON.stringify({ sub: ctx.userId, role: "authenticated" }) : "{}",
+    ]);
+    const out: Array<{ rows: T[]; rowCount: number }> = [];
+    for (const s of statements) {
+      const res = await client.query(s.sql, s.params ?? []);
+      out.push({ rows: res.rows as T[], rowCount: res.rowCount ?? res.rows.length });
+    }
+    await client.query("COMMIT");
+    return out;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function execWithContext<T = Record<string, unknown>>(
   ctx: ExecutionContext,
   sql: string,
   params: unknown[] = []
 ): Promise<{ rows: T[]; rowCount: number }> {
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const endpoint = neonHttpEndpoint(url, [{ sql, params }]);
+    if (endpoint) {
+      const [first] = await runNeonHttpBatch<T>(endpoint, url, ctx, [{ sql, params }]);
+      return first;
+    }
+  }
+
   const pool = getPool();
   if (ctx.asService) {
     const res = await pool.query(sql, params);
@@ -467,29 +635,39 @@ class NeonTableBuilder<T = any[]> implements PromiseLike<QueryResult<T>> {
     return v;
   }
 
+  toSelectStatement(): SqlStatement {
+    const params: unknown[] = [];
+    const tableSql = `public.${assertIdent(this.table)}`;
+    const { selectSql, innerJoinsSql, joinedAliases } = this.buildSelectProjection(this.selectClause || "*");
+    const whereSql = this.buildWhere(params, joinedAliases, "_base");
+    const orderSql = this.orders.length
+      ? ` ORDER BY ${this.orders.map(o => `_base.${assertIdent(o.col)} ${o.ascending ? "ASC" : "DESC"}`).join(", ")}`
+      : "";
+    let limitSql = "";
+    if (this.limitCount !== null) {
+      params.push(this.limitCount);
+      limitSql += ` LIMIT $${params.length}`;
+    }
+    if (this.offsetCount !== null) {
+      params.push(this.offsetCount);
+      limitSql += ` OFFSET $${params.length}`;
+    }
+    const sql = `SELECT ${selectSql} FROM ${tableSql} AS _base${innerJoinsSql}${whereSql}${orderSql}${limitSql}`;
+    return { sql, params };
+  }
+
+  applyRows(rows: Record<string, unknown>[]): QueryResult<T> {
+    return this.formatResult(rows);
+  }
+
   private async execute(): Promise<QueryResult<T>> {
     try {
       const params: unknown[] = [];
       const tableSql = `public.${assertIdent(this.table)}`;
 
       if (this.action === "select") {
-        const { selectSql, innerJoinsSql, joinedAliases } = this.buildSelectProjection(this.selectClause || "*");
-        const whereSql = this.buildWhere(params, joinedAliases, "_base");
-        const orderSql = this.orders.length
-          ? ` ORDER BY ${this.orders.map(o => `_base.${assertIdent(o.col)} ${o.ascending ? "ASC" : "DESC"}`).join(", ")}`
-          : "";
-        let limitSql = "";
-        if (this.limitCount !== null) {
-          params.push(this.limitCount);
-          limitSql += ` LIMIT $${params.length}`;
-        }
-        if (this.offsetCount !== null) {
-          params.push(this.offsetCount);
-          limitSql += ` OFFSET $${params.length}`;
-        }
-
-        const sql = `SELECT ${selectSql} FROM ${tableSql} AS _base${innerJoinsSql}${whereSql}${orderSql}${limitSql}`;
-        const { rows } = await execWithContext(this.ctx, sql, params);
+        const stmt = this.toSelectStatement();
+        const { rows } = await execWithContext(this.ctx, stmt.sql, stmt.params ?? []);
         return this.formatResult(rows);
       }
 
@@ -605,13 +783,13 @@ async function getRpcMeta(fnName: string): Promise<RpcMeta | null> {
   const cached = cache.get(fnName);
   if (cached) return cached;
 
-  const pool = getPool();
-  const { rows } = await pool.query<{
+  const { rows } = await execWithContext<{
     proretset: boolean;
     rettype: string;
     arg_names: string[] | null;
     arg_types: string[] | null;
   }>(
+    { asService: true },
     `SELECT
        p.proretset,
        rt.typname AS rettype,
@@ -830,6 +1008,17 @@ export class NeonDataClient {
 
   from<T = any[]>(table: string): NeonTableBuilder<T> {
     return new NeonTableBuilder<T>(table, this.ctx);
+  }
+
+  async batchSelect<T = any[]>(builders: NeonTableBuilder<T>[]): Promise<Array<QueryResult<T>>> {
+    if (builders.length === 0) return [];
+    try {
+      const statements = builders.map(b => b.toSelectStatement());
+      const results = await execBatchWithContext(this.ctx, statements);
+      return builders.map((b, idx) => b.applyRows(results[idx]?.rows ?? []));
+    } catch {
+      return Promise.all(builders.map(b => b));
+    }
   }
 
   rpc<T = any>(fnName: string, args: Record<string, unknown> = {}): NeonRpcBuilder<T> {

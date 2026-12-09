@@ -67,18 +67,34 @@ export const TOOL_NAMES = [
   "subject_performance",
 ] as const;
 
-export const QueryToolSchema = z
-  .object({
-    tool: z.enum(TOOL_NAMES),
-    student_name: z.string().max(100).nullable().optional().default(null),
-    class_name: z.string().max(100).nullable().optional().default(null),
-    batch_name: z.string().max(100).nullable().optional().default(null),
-    subject_name: z.string().max(100).nullable().optional().default(null),
-    from_date: dateOrNull.default(null),
-    to_date: dateOrNull.default(null),
-    threshold: z.number().min(0).max(100).nullable().optional().default(null),
-  })
-  .strict();
+const llmDateOrNull = z.preprocess(
+  v => (typeof v === "string" && !v.trim() ? null : v),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null)
+);
+const llmTextOrNull = (maxLen: number) =>
+  z.preprocess(
+    v => (typeof v === "string" && !v.trim() ? null : v),
+    z.string().max(maxLen).nullable().optional().default(null)
+  );
+const llmThresholdOrNull = z.preprocess(
+  v => {
+    if (v === "" || v === undefined || v === null) return null;
+    if (typeof v === "string" && !Number.isNaN(Number(v))) return Number(v);
+    return v;
+  },
+  z.number().min(0).max(100).nullable().optional().default(null)
+);
+
+export const QueryToolSchema = z.object({
+  tool: z.enum(TOOL_NAMES),
+  student_name: llmTextOrNull(100),
+  class_name: llmTextOrNull(100),
+  batch_name: llmTextOrNull(100),
+  subject_name: llmTextOrNull(100),
+  from_date: llmDateOrNull,
+  to_date: llmDateOrNull,
+  threshold: llmThresholdOrNull,
+});
 
 export type QueryToolInput = z.infer<typeof QueryToolSchema>;
 
@@ -91,12 +107,10 @@ export const HANDOFF_TYPES = [
   "class_report",
 ] as const;
 
-export const AssistantPlanSchema = z
-  .object({
-    tools: z.array(QueryToolSchema).max(5).default([]),
-    handoff: z.enum(HANDOFF_TYPES).default("none"),
-  })
-  .strict();
+export const AssistantPlanSchema = z.object({
+  tools: z.array(QueryToolSchema).max(5).default([]),
+  handoff: z.enum(HANDOFF_TYPES).nullable().optional().transform(v => v ?? "none"),
+});
 
 export type AssistantPlan = z.infer<typeof AssistantPlanSchema>;
 
@@ -107,20 +121,19 @@ export const ASSISTANT_PLAN_JSON_SCHEMA: Record<string, unknown> = {
   properties: {
     tools: {
       type: "array",
-      maxItems: 5,
       items: {
         type: "object",
         additionalProperties: false,
         required: ["tool", "student_name", "class_name", "batch_name", "subject_name", "from_date", "to_date", "threshold"],
         properties: {
           tool: { type: "string", enum: [...TOOL_NAMES] },
-          student_name: { type: ["string", "null"], maxLength: 100 },
-          class_name: { type: ["string", "null"], maxLength: 100 },
-          batch_name: { type: ["string", "null"], maxLength: 100 },
-          subject_name: { type: ["string", "null"], maxLength: 100 },
+          student_name: { type: ["string", "null"] },
+          class_name: { type: ["string", "null"] },
+          batch_name: { type: ["string", "null"] },
+          subject_name: { type: ["string", "null"] },
           from_date: { type: ["string", "null"] },
           to_date: { type: ["string", "null"] },
-          threshold: { type: ["number", "null"], minimum: 0, maximum: 100 },
+          threshold: { type: ["number", "null"] },
         },
       },
     },
@@ -128,13 +141,11 @@ export const ASSISTANT_PLAN_JSON_SCHEMA: Record<string, unknown> = {
   },
 };
 
-export const AssistantAnswerSchema = z
-  .object({
-    body: z.string().max(7000),
-    source_tools: z.array(z.string()).max(5).default([]),
-    follow_up: z.array(z.string()).max(3).default([]),
-  })
-  .strict();
+export const AssistantAnswerSchema = z.object({
+  body: z.string().max(7000),
+  source_tools: z.array(z.string()).max(5).default([]),
+  follow_up: z.array(z.string()).max(3).default([]),
+});
 
 export type AssistantAnswer = z.infer<typeof AssistantAnswerSchema>;
 
@@ -143,26 +154,22 @@ export const ASSISTANT_ANSWER_JSON_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
   required: ["body", "source_tools", "follow_up"],
   properties: {
-    body: { type: "string", maxLength: 7000 },
-    source_tools: { type: "array", maxItems: 5, items: { type: "string" } },
-    follow_up: { type: "array", maxItems: 3, items: { type: "string" } },
+    body: { type: "string" },
+    source_tools: { type: "array", items: { type: "string" } },
+    follow_up: { type: "array", items: { type: "string" } },
   },
 };
 
-export const FindingSchema = z
-  .object({
-    student_id: z.uuid(),
-    summary: z.string().max(1250),
-    recommendations: z.array(z.string()).max(6),
-    evidence_keys: z.array(z.string()).min(1).max(12),
-  })
-  .strict();
+export const FindingSchema = z.object({
+  student_id: z.uuid(),
+  summary: z.string().max(1250),
+  recommendations: z.array(z.string()).max(6),
+  evidence_keys: z.array(z.string()).min(1).max(12),
+});
 
-export const AnalysisAnswerSchema = z
-  .object({
-    findings: z.array(FindingSchema).max(30),
-  })
-  .strict();
+export const AnalysisAnswerSchema = z.object({
+  findings: z.array(FindingSchema).max(30),
+});
 
 export type AnalysisAnswer = z.infer<typeof AnalysisAnswerSchema>;
 
@@ -173,16 +180,15 @@ export const ANALYSIS_ANSWER_JSON_SCHEMA: Record<string, unknown> = {
   properties: {
     findings: {
       type: "array",
-      maxItems: 30,
       items: {
         type: "object",
         additionalProperties: false,
         required: ["student_id", "summary", "recommendations", "evidence_keys"],
         properties: {
           student_id: { type: "string" },
-          summary: { type: "string", maxLength: 1250 },
-          recommendations: { type: "array", maxItems: 6, items: { type: "string" } },
-          evidence_keys: { type: "array", minItems: 1, maxItems: 12, items: { type: "string" } },
+          summary: { type: "string" },
+          recommendations: { type: "array", items: { type: "string" } },
+          evidence_keys: { type: "array", items: { type: "string" } },
         },
       },
     },

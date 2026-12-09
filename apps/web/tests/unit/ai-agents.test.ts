@@ -151,6 +151,71 @@ describe("Native Cloudflare AI backend", () => {
     expect(plan).toEqual({ tools: [], handoff: "none" });
     expect(usage).toEqual([30, 13]);
 
+    // Regression: gpt-4o-mini / gateways occasionally emit schema hint keys like maxItems: 5 or empty date strings.
+    const quirkFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.tools[0].function.strict).toBe(true);
+      expect(JSON.stringify(body.tools[0].function.parameters)).not.toContain("maxItems");
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                tool_calls: [
+                  {
+                    function: {
+                      name: "AssistantPlan",
+                      arguments: JSON.stringify({
+                        maxItems: 5,
+                        tools: [
+                          {
+                            tool: "attendance",
+                            student_name: "",
+                            class_name: null,
+                            batch_name: null,
+                            subject_name: null,
+                            from_date: "",
+                            to_date: "2026-12-09",
+                            threshold: "75",
+                          },
+                        ],
+                        handoff: "none",
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", quirkFetch);
+    const strippedPlan = await modelCall(
+      "AssistantPlan",
+      AssistantPlanSchema,
+      ASSISTANT_PLAN_JSON_SCHEMA,
+      "Plan tools",
+      { question: "attendance" },
+      [0, 0]
+    );
+    expect(strippedPlan).toEqual({
+      tools: [
+        {
+          tool: "attendance",
+          student_name: null,
+          class_name: null,
+          batch_name: null,
+          subject_name: null,
+          from_date: null,
+          to_date: "2026-12-09",
+          threshold: 75,
+        },
+      ],
+      handoff: "none",
+    });
+
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "invalid" } }] }), { status: 200 }))

@@ -183,29 +183,29 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
 
   // Strict isolated data loading for Psychologist portal (zero academic session/teaching clutter)
   if (user.role === "psychologist") {
-    const result = await Promise.all(
-      psychologyTables.map(async table => {
-        const columns =
-          table === "students"
-            ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
-            : "*";
-        let q = user.client.from(table).select(columns);
-        if (["psychology_assessments", "psychology_assessment_sections", "psychology_monthly_ratings", "student_stress_assessments", "psychology_guidance_reports", "psychology_report_shares", "psychology_followups", "psychologist_profiles"].includes(table)) {
-          q = q.order("created_at", { ascending: false });
-        } else if (table === "psychology_audit_logs") {
-          q = q.order("event_timestamp", { ascending: false });
-        } else if (!["psychologist_scope_assignments", "psychologist_student_assignments"].includes(table)) {
-          q = q.order("created_at", { ascending: false });
-        }
-        const { data, error } = await q.limit(limit);
-        if (error) {
-          console.error("psychologist loadData error on table:", table, error);
-          throw new Error("Psychologist records could not be loaded.");
-        }
-        return [table, (data ?? []) as unknown as Item[]] as const;
-      })
-    );
-    const data = Object.fromEntries(result);
+    const builders = psychologyTables.map(table => {
+      const columns =
+        table === "students"
+          ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
+          : "*";
+      let q = user.client.from(table).select(columns);
+      if (table === "psychology_audit_logs") {
+        q = q.order("event_timestamp", { ascending: false });
+      } else if (!["psychologist_scope_assignments", "psychologist_student_assignments"].includes(table)) {
+        q = q.order("created_at", { ascending: false });
+      }
+      return q.limit(limit);
+    });
+    const results = await user.client.batchSelect(builders);
+    const entries = psychologyTables.map((table, idx) => {
+      const { data, error } = results[idx];
+      if (error) {
+        console.error("psychologist loadData error on table:", table, error);
+        throw new Error("Psychologist records could not be loaded.");
+      }
+      return [table, (data ?? []) as unknown as Item[]] as const;
+    });
+    const data = Object.fromEntries(entries);
     data.dataset_limits = [];
     return data;
   }
@@ -257,54 +257,101 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   if (exact) tables.add(exact.table);
 
   const limited: string[] = [];
-  const result = await Promise.all(
-    [...tables].map(async table => {
-      const rows: Item[] = [];
-      const privateProfile = user.role === "admin" && table === "students" && root === "students";
-      const columns =
-        table === "students"
-          ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
-          : table === "profiles"
-          ? "id,institution_id,staff_id,display_name,active,created_at"
-          : "*";
-      const recent = table === "ai_analysis_results" && root === "dashboard" ? 1 : null;
-      const cap = recent ?? limit;
+  const tableList = [...tables];
+
+  const capFor = (table: string) => (table === "ai_analysis_results" && root === "dashboard" ? 1 : limit);
+  const buildTableQuery = (table: string, start: number, requested: number) => {
+    const columns =
+      table === "students"
+        ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
+        : table === "profiles"
+        ? "id,institution_id,staff_id,display_name,active,created_at"
+        : "*";
+    const range = periodKeys[table];
+    const join =
+      studentId && table === "assessment_question_scores"
+        ? ",assessment_scores!inner(student_id)"
+        : range?.parent && (options.from || options.to)
+        ? "," + range.parent + "!inner(" + range.field + ")"
+        : "";
+    let query = user.client.from(table).select(columns + join);
+    query = noCreatedAtTables.has(table)
+      ? query.order("id")
+      : query.order("created_at", { ascending: false }).order("id");
+    if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
+    if (studentId && table === "students") query = query.eq("id", studentId);
+    if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
+    if (range) {
+      const key = (range.parent ? range.parent + "." : "") + range.field;
+      if (options.from) query = query.gte(key, options.from + (range.timestamp ? "T00:00:00+00:00" : ""));
+      if (options.to) query = query.lte(key, options.to + (range.timestamp ? "T23:59:59.999+00:00" : ""));
+    }
+    return query.range(start, start + requested - 1);
+  };
+
+  const batchTargets: Array<{ table: string; cap: number; batchSize: number; requested: number }> = [];
+  const nonBatchTargets: string[] = [];
+  for (const table of tableList) {
+    const privateProfile = user.role === "admin" && table === "students" && root === "students";
+    if (optionalTables.has(table) || privateProfile) {
+      nonBatchTargets.push(table);
+    } else {
+      const cap = capFor(table);
       const batchSize = Math.min(cap, 500);
-      for (let start = 0; start <= cap; start += batchSize) {
-        if (recent && start >= cap) break;
-        const requested = Math.min(batchSize, cap + 1 - start);
-        const range = periodKeys[table];
-        const join =
-          studentId && table === "assessment_question_scores"
-            ? ",assessment_scores!inner(student_id)"
-            : range?.parent && (options.from || options.to)
-            ? "," + range.parent + "!inner(" + range.field + ")"
-            : "";
-        let query = user.client.from(table).select(columns + join);
-        query = noCreatedAtTables.has(table)
-          ? query.order("id")
-          : query.order("created_at", { ascending: false }).order("id");
-        if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
-        if (studentId && table === "students") query = query.eq("id", studentId);
-        if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
-        if (range) {
-          const key = (range.parent ? range.parent + "." : "") + range.field;
-          if (options.from) query = query.gte(key, options.from + (range.timestamp ? "T00:00:00+00:00" : ""));
-          if (options.to) query = query.lte(key, options.to + (range.timestamp ? "T23:59:59.999+00:00" : ""));
-        }
-        const { data, error } = privateProfile
-          ? await user.client.rpc("read_student_profiles", { p_offset: start, p_limit: requested, p_id: studentId ?? null })
-          : await query.range(start, start + requested - 1);
-        if (error) {
-          if (optionalTables.has(table)) {
-            console.warn("Optional table query skipped:", table, error.message);
-            break;
+      batchTargets.push({ table, cap, batchSize, requested: Math.min(batchSize, cap + 1) });
+    }
+  }
+
+  const [batchResults, nonBatchEntries] = await Promise.all([
+    user.client.batchSelect(batchTargets.map(t => buildTableQuery(t.table, 0, t.requested))),
+    Promise.all(
+      nonBatchTargets.map(async table => {
+        const rows: Item[] = [];
+        const privateProfile = user.role === "admin" && table === "students" && root === "students";
+        const cap = capFor(table);
+        const batchSize = Math.min(cap, 500);
+        for (let start = 0; start <= cap; start += batchSize) {
+          const requested = Math.min(batchSize, cap + 1 - start);
+          const { data, error } = privateProfile
+            ? await user.client.rpc("read_student_profiles", { p_offset: start, p_limit: requested, p_id: studentId ?? null })
+            : await buildTableQuery(table, start, requested);
+          if (error) {
+            if (optionalTables.has(table)) {
+              console.warn("Optional table query skipped:", table, error.message);
+              break;
+            }
+            console.error("loadData error on table:", table, "error:", error);
+            throw new Error("Academic records could not be loaded: " + error.message);
           }
-          console.error("loadData error on table:", table, "error:", error);
-          throw new Error("Academic records could not be loaded: " + error.message);
+          rows.push(...((data ?? []) as unknown as Item[]));
+          if (!Array.isArray(data) || data.length < requested) break;
         }
-        rows.push(...((data ?? []) as unknown as Item[]));
-        if (!Array.isArray(data) || data.length < requested) break;
+        if (rows.length > cap) limited.push(table);
+        if (rows.length > cap) rows.length = cap;
+        return [table, rows] as const;
+      })
+    ),
+  ]);
+
+  const batchEntries = await Promise.all(
+    batchTargets.map(async ({ table, cap, batchSize, requested }, idx) => {
+      const first = batchResults[idx];
+      if (first.error) {
+        console.error("loadData error on table:", table, "error:", first.error);
+        throw new Error("Academic records could not be loaded: " + first.error.message);
+      }
+      const rows: Item[] = [...((first.data ?? []) as unknown as Item[])];
+      if (rows.length >= requested && cap + 1 > batchSize) {
+        for (let start = batchSize; start <= cap; start += batchSize) {
+          const nextRequested = Math.min(batchSize, cap + 1 - start);
+          const { data, error } = await buildTableQuery(table, start, nextRequested);
+          if (error) {
+            console.error("loadData error on table:", table, "error:", error);
+            throw new Error("Academic records could not be loaded: " + error.message);
+          }
+          rows.push(...((data ?? []) as unknown as Item[]));
+          if (!Array.isArray(data) || data.length < nextRequested) break;
+        }
       }
       if (rows.length > cap) limited.push(table);
       if (rows.length > cap) rows.length = cap;
@@ -312,7 +359,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     })
   );
 
-  const data = Object.fromEntries(result);
+  const data = Object.fromEntries([...batchEntries, ...nonBatchEntries]);
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (user.role === "staff") {
     data.staff = list(data, "staff").filter(row => row.id === user.staff_id);
