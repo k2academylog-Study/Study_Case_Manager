@@ -4,7 +4,7 @@ import { loadData } from "@/lib/data";
 import { list } from "@/lib/catalog";
 import { actor } from "@/lib/db";
 import { validRoute } from "@/lib/routing";
-import { aiServiceBaseUrl } from "@/lib/ai-service";
+import { aiBackendConfigured } from "@/lib/ai-service";
 
 export default async function Page({
   params,
@@ -62,7 +62,7 @@ export default async function Page({
       staffId={user.staff_id}
       psychologistId={user.psychologistId}
       institution={institution}
-      online={Boolean(aiServiceBaseUrl() && process.env.INTERNAL_API_SECRET)}
+      online={aiBackendConfigured()}
       query={await searchParams}
     />
   );
