@@ -3,9 +3,8 @@ import { configuredOrigin, requiredOrigin } from "./lib/deployment-origin";
 const scmOrigin = configuredOrigin(process.env.SCM_ORIGIN, "SCM_ORIGIN");
 const publicOrigin = configuredOrigin(process.env.WEBSITE_URL, "WEBSITE_URL");
 if (scmOrigin && publicOrigin === scmOrigin) throw new Error("SCM_ORIGIN must point to the separate SCM deployment, not the website itself.");
-if (process.env.VERCEL) {
+if (process.env.WORKERS_CI) {
   requiredOrigin(process.env.WEBSITE_URL, "WEBSITE_URL");
-  requiredOrigin(process.env.SCM_ORIGIN, "SCM_ORIGIN");
 }
 
 const config: NextConfig = {

@@ -1,4 +1,4 @@
-import { requiredOrigin, sameConfiguredOrigin } from "../../../packages/deployment/origin";
+import { requiredOrigin, sameConfiguredOrigin } from "./deployment-origin";
 
 export function appOrigin() {
   return requiredOrigin(process.env.NEXT_PUBLIC_APP_URL, "NEXT_PUBLIC_APP_URL");

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
-import { configuredOrigin, requiredOrigin } from "../../packages/deployment/origin";
+import { configuredOrigin, requiredOrigin } from "./lib/deployment-origin";
 const appOrigin = configuredOrigin(process.env.NEXT_PUBLIC_APP_URL, "NEXT_PUBLIC_APP_URL");
-if (process.env.VERCEL) requiredOrigin(process.env.NEXT_PUBLIC_APP_URL, "NEXT_PUBLIC_APP_URL");
+if (process.env.WORKERS_CI) requiredOrigin(process.env.NEXT_PUBLIC_APP_URL, "NEXT_PUBLIC_APP_URL");
 const allowedOrigins = appOrigin ? [new URL(appOrigin).host] : undefined;
 const config: NextConfig = {
   ...(allowedOrigins ? { experimental: { serverActions: { allowedOrigins } } } : {}),

@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "study-case-manager",
+  "name": "study-case-manager-scm",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -8,8 +8,14 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  "build": {
-    "command": "npm run build:cloudflare"
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "study-case-manager-scm"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
   },
   "observability": {
     "enabled": true

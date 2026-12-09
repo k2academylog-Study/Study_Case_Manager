@@ -12,6 +12,10 @@
     {
       "binding": "WORKER_SELF_REFERENCE",
       "service": "study-case-manager"
+    },
+    {
+      "binding": "SCM_SERVICE",
+      "service": "study-case-manager-scm"
     }
   ],
   "images": {
