@@ -1,6 +1,8 @@
 import "server-only";
 import { actor, type Portal } from "./db";
 import { modules, list, type Data, type Item } from "./catalog";
+import { computeAttendanceStreaks, resolveAbsenceStreakRules, type AbsenceEventRecord } from "./attendance-streaks";
+import { execWithContext } from "./neon-client";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
 
 type DataOptions = { limit?: number; from?: string; to?: string; studentId?: string; portal?: Portal };
@@ -302,7 +304,33 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     }
   }
 
-  const [batchResults, nonBatchEntries] = await Promise.all([
+  const streakRoutes = new Set(["dashboard", "attendance", "class-sessions", "students", "student-performance", "analytics", "reports", "reporting"]);
+  const needsStreaks = streakRoutes.has(root);
+  const streakEventsPromise = needsStreaks
+    ? execWithContext<AbsenceEventRecord>(
+        { asService: true },
+        `SELECT
+           ar.student_id::text AS "studentId",
+           ar.session_id::text AS "sessionId",
+           cs.date::text AS date,
+           COALESCE(cs.actual_start::text, cs.created_at::text, '') AS "sortTs",
+           COALESCE(sa.subject_id::text, '') AS "subjectId",
+           COALESCE(sub.name, 'Class') AS "subjectName",
+           ar.status
+         FROM public.attendance_records ar
+         JOIN public.class_sessions cs ON cs.id = ar.session_id
+         LEFT JOIN public.staff_assignments sa ON sa.id = cs.staff_assignment_id
+         LEFT JOIN public.subjects sub ON sub.id = sa.subject_id
+         WHERE cs.institution_id = $1
+           AND cs.status = 'completed'
+         ORDER BY cs.date ASC, COALESCE(cs.actual_start, cs.created_at) ASC, cs.id ASC`,
+        [user.institution_id]
+      )
+        .then(res => res.rows)
+        .catch(() => null)
+    : Promise.resolve(null);
+
+  const [batchResults, nonBatchEntries, streakEvents] = await Promise.all([
     user.client.batchSelect(batchTargets.map(t => buildTableQuery(t.table, 0, t.requested))),
     Promise.all(
       nonBatchTargets.map(async table => {
@@ -331,6 +359,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
         return [table, rows] as const;
       })
     ),
+    streakEventsPromise,
   ]);
 
   const batchEntries = await Promise.all(
@@ -361,6 +390,14 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
 
   const data = Object.fromEntries([...batchEntries, ...nonBatchEntries]);
   data.dataset_limits = limited.sort().map(id => ({ id }));
+  if (Array.isArray(streakEvents)) {
+    const visibleStudentIds = new Set(list(data, "students").map(s => String(s.id)));
+    const rules = resolveAbsenceStreakRules(list(data, "institution_settings")[0]);
+    const alerts = computeAttendanceStreaks(streakEvents, rules);
+    data.attendance_streaks = visibleStudentIds.size > 0
+      ? alerts.filter(alert => visibleStudentIds.has(alert.studentId))
+      : alerts;
+  }
   if (user.role === "staff") {
     data.staff = list(data, "staff").filter(row => row.id === user.staff_id);
     if ("timetable_entries" in data) {

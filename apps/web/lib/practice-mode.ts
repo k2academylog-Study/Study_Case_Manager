@@ -1,0 +1,104 @@
+export const SENIOR_PRACTICE_ACTIVITIES = [
+  "Problem Solving",
+  "Activity",
+  "Self Study",
+  "Revision",
+] as const;
+
+export const MIDDLE_EXTRA_PRACTICE_ACTIVITIES = [
+  "Library",
+  "Handwriting",
+] as const;
+
+export const MIDDLE_PRACTICE_ACTIVITIES = [
+  ...SENIOR_PRACTICE_ACTIVITIES,
+  ...MIDDLE_EXTRA_PRACTICE_ACTIVITIES,
+] as const;
+
+export type PracticeActivity = (typeof MIDDLE_PRACTICE_ACTIVITIES)[number];
+
+const PRACTICE_TAG_PREFIX = "Practice Mode:";
+
+/** Resolve numeric school standard (6-12) from a class name such as "Class 7", "8th Std", or "Grade XII". */
+export function parseStandardNumber(className: unknown): number | null {
+  const text = String(className ?? "").trim();
+  if (!text) return null;
+
+  const digitMatch = text.match(/(?:^|\D)(1[0-2]|[6-9])(?:\D|$)/);
+  if (digitMatch) return Number(digitMatch[1]);
+
+  const lower = text.toLowerCase();
+  const romanMap: Array<[RegExp, number]> = [
+    [/\bxii\b/, 12],
+    [/\bxi\b/, 11],
+    [/\bviii\b/, 8],
+    [/\bvii\b/, 7],
+    [/\bvi\b/, 6],
+    [/\bix\b/, 9],
+    [/\bx\b/, 10],
+  ];
+  for (const [pattern, num] of romanMap) {
+    if (pattern.test(lower)) return num;
+  }
+  return null;
+}
+
+/**
+ * Class 6-8 receive all 6 practice activities (Problem Solving, Activity, Self Study, Revision, Library, Handwriting).
+ * Class 9-12 receive strictly the 4 core activities (Problem Solving, Activity, Self Study, Revision).
+ */
+export function practiceActivitiesForClass(className: unknown): {
+  grade: number | null;
+  tierLabel: string;
+  activities: readonly PracticeActivity[];
+} {
+  const grade = parseStandardNumber(className);
+  if (grade !== null && grade >= 6 && grade <= 8) {
+    return {
+      grade,
+      tierLabel: `Class ${grade} (6–8)`,
+      activities: MIDDLE_PRACTICE_ACTIVITIES,
+    };
+  }
+  if (grade !== null && grade >= 9 && grade <= 12) {
+    return {
+      grade,
+      tierLabel: `Class ${grade} (9–12)`,
+      activities: SENIOR_PRACTICE_ACTIVITIES,
+    };
+  }
+  return {
+    grade: null,
+    tierLabel: grade ? `Class ${grade}` : "General",
+    activities: SENIOR_PRACTICE_ACTIVITIES,
+  };
+}
+
+export function formatPracticeModeSummary(selected: readonly PracticeActivity[]): string {
+  if (selected.length === 0) return "";
+  return `${PRACTICE_TAG_PREFIX} ${selected.join(", ")}`;
+}
+
+export function extractPracticeActivitiesFromNotes(rawNotes: unknown): {
+  activities: PracticeActivity[];
+  cleanNotes: string;
+} {
+  const text = String(rawNotes ?? "").trim();
+  if (!text) return { activities: [], cleanNotes: "" };
+
+  const match = text.match(/(?:^|\s—\s)Practice Mode:\s*([^—]+)(?=$|\s—\s)/i);
+  if (!match) return { activities: [], cleanNotes: text };
+
+  const rawList = match[1]
+    .split(",")
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const activities = MIDDLE_PRACTICE_ACTIVITIES.filter(opt => rawList.includes(opt.toLowerCase()));
+  const cleanNotes = text
+    .replace(match[0], "")
+    .replace(/^\s*—\s*|\s*—\s*$/g, "")
+    .trim();
+
+  return { activities, cleanNotes };
+}

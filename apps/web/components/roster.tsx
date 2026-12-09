@@ -12,6 +12,13 @@ import {
   type AssignmentType,
 } from "@/lib/attendance-assignments";
 import { dateKey, relativeDate } from "@/lib/metrics";
+import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
+import {
+  extractPracticeActivitiesFromNotes,
+  formatPracticeModeSummary,
+  practiceActivitiesForClass,
+  type PracticeActivity,
+} from "@/lib/practice-mode";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { readSpreadsheet } from "@/lib/spreadsheet";
@@ -302,7 +309,10 @@ export function AttendanceEditor({
     setEndTime(nowTime);
     setStartTime(addMinutesToTime(nowTime, -duration));
   };
-  const [notes, setNotes] = useState(String(entry?.notes ?? ""));
+  const initialParsedNotes = extractPracticeActivitiesFromNotes(entry?.notes);
+  const [notes, setNotes] = useState(initialParsedNotes.cleanNotes);
+  const [practiceModes, setPracticeModes] = useState<PracticeActivity[]>(initialParsedNotes.activities);
+  const [showPracticeMode, setShowPracticeMode] = useState(() => initialParsedNotes.activities.length > 0);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -359,6 +369,32 @@ export function AttendanceEditor({
   const selectedClassObj = useMemo(() => {
     return list(data, "classes").find(c => c.id === selectedClass);
   }, [data, selectedClass]);
+
+  const practiceConfig = useMemo(
+    () => practiceActivitiesForClass(selectedClassObj?.name),
+    [selectedClassObj?.name]
+  );
+  const allowedPracticeSet = useMemo(
+    () => new Set<PracticeActivity>(practiceConfig.activities),
+    [practiceConfig.activities]
+  );
+  const activePracticeModes = useMemo(
+    () => practiceModes.filter(item => allowedPracticeSet.has(item)),
+    [practiceModes, allowedPracticeSet]
+  );
+
+  useEffect(() => {
+    setPracticeModes(prev => {
+      const next = prev.filter(item => allowedPracticeSet.has(item));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [allowedPracticeSet]);
+
+  const togglePracticeMode = (activity: PracticeActivity) => {
+    setPracticeModes(prev =>
+      prev.includes(activity) ? prev.filter(item => item !== activity) : [...prev, activity]
+    );
+  };
 
   // Strictly match syllabi for the chosen subject and class
   const currentSyllabi = useMemo(() => {
@@ -807,6 +843,7 @@ export function AttendanceEditor({
       .filter(submission => submission.assignment_id === selectedAssignmentId)
       .map(submission => [String(submission.student_id), submission])
   ), [data, selectedAssignmentId]);
+  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
   const [submissionEdits, setSubmissionEdits] = useState<Record<string, Record<string, SubmissionStatus>>>({});
   const editedSubmissions = submissionEdits[selectedAssignmentId];
   const submissionStatus = (studentId: string) => editedSubmissions?.[studentId] ?? savedSubmissions.get(studentId)?.status;
@@ -844,13 +881,17 @@ export function AttendanceEditor({
       if (existingSessionForBatchDay) {
         const recordedDuration = Number(existingSessionForBatchDay.duration_minutes ?? duration);
         const recordedEnd = existingSessionForBatchDay.actual_end ? extractTime(existingSessionForBatchDay.actual_end) : getNowInTimezone();
+        const parsedSessionNotes = extractPracticeActivitiesFromNotes(existingSessionForBatchDay.notes);
         setDuration(recordedDuration);
-        setNotes(String(existingSessionForBatchDay.notes ?? ""));
+        setNotes(parsedSessionNotes.cleanNotes);
+        setPracticeModes(parsedSessionNotes.activities);
+        if (parsedSessionNotes.activities.length > 0) setShowPracticeMode(true);
         setEndTime(recordedEnd);
         setStartTime(existingSessionForBatchDay.actual_start ? extractTime(existingSessionForBatchDay.actual_start) : addMinutesToTime(recordedEnd, -recordedDuration));
       } else {
         const nowTime = getNowInTimezone();
         setCurrentLocalTime(nowTime);
+        setPracticeModes([]);
         setEndTime(nowTime);
         setStartTime(addMinutesToTime(nowTime, -duration));
       }
@@ -1012,9 +1053,9 @@ export function AttendanceEditor({
       const actual_start = localTime(`${startDay}T${effectiveStart}`, timezone) || new Date(Date.now() - duration * 60000).toISOString();
       const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date().toISOString();
 
-      const finalNotes = notes.trim()
-        ? (taughtSummary ? `${taughtSummary} — ${notes.trim()}` : notes.trim())
-        : (taughtSummary || null);
+      const practiceSummary = formatPracticeModeSummary(activePracticeModes);
+      const noteParts = [taughtSummary, practiceSummary, notes.trim()].filter(Boolean);
+      const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
 
       await run({
         operation: "session",
@@ -1089,6 +1130,7 @@ export function AttendanceEditor({
   const filteredStudents = query.trim()
     ? students.filter(s => String(s.name).toLowerCase().includes(query.toLowerCase()) || String(s.admission_number ?? "").toLowerCase().includes(query.toLowerCase()))
     : students;
+  const flaggedRosterCount = filteredStudents.filter(student => absenceAlerts.has(String(student.id))).length;
 
   const durationOptions = [30, 45, 60, 90, 120];
 
@@ -1773,6 +1815,106 @@ export function AttendanceEditor({
         )}
       </div>
 
+      {/* Practice Mode Section (Non-lecture activities tiered by Class 6-8 vs Class 9-12) */}
+      <div className="practice-mode-card">
+        <div
+          className="practice-mode-head"
+          style={{ borderBottom: showPracticeMode ? "1px solid #e2e8f0" : "none" }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="practice-mode-icon">
+              <Zap size={15} />
+            </span>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontWeight: 700, fontSize: ".9rem", color: "#0f172a" }}>
+                  Practice Mode
+                </span>
+                <span className="practice-tier-pill">
+                  {practiceConfig.tierLabel}
+                </span>
+              </div>
+              <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
+                If no lecture was taught, tick the class activities conducted in this session
+              </small>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {activePracticeModes.length > 0 && (
+              <span className="practice-count-pill">
+                {activePracticeModes.length} Selected
+              </span>
+            )}
+            <button
+              type="button"
+              aria-expanded={showPracticeMode}
+              onClick={() => setShowPracticeMode(open => !open)}
+              className="attendance-topic-picker-toggle"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "4px 8px",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                background: "#fff",
+                fontSize: ".78rem",
+                color: "#475569",
+                cursor: "pointer"
+              }}
+            >
+              {showPracticeMode ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {showPracticeMode ? "Collapse" : "Select Practice"}
+            </button>
+          </div>
+        </div>
+
+        {showPracticeMode && (
+          <div className="practice-mode-body">
+            <div className="practice-mode-grid" role="group" aria-label="Practice mode activities">
+              {practiceConfig.activities.map(activity => {
+                const isSelected = activePracticeModes.includes(activity);
+                const Icon =
+                  activity === "Problem Solving"
+                    ? Zap
+                    : activity === "Activity"
+                    ? Layers
+                    : activity === "Self Study"
+                    ? BookOpen
+                    : activity === "Revision"
+                    ? RotateCcw
+                    : activity === "Library"
+                    ? BookMarked
+                    : Edit3;
+
+                return (
+                  <button
+                    key={activity}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => togglePracticeMode(activity)}
+                    className={"practice-mode-chip" + (isSelected ? " active" : "")}
+                  >
+                    <span className="practice-chip-check">
+                      {isSelected ? <Check size={13} strokeWidth={3} /> : <Icon size={14} />}
+                    </span>
+                    <span className="practice-chip-label">{activity}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activePracticeModes.length > 0 && (
+              <div className="practice-selected-summary">
+                <Check size={13} style={{ marginTop: 2, flexShrink: 0 }} />
+                <span><strong>Practice Mode to record:</strong> {activePracticeModes.join(", ")}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {selectedBatch ? (
         students.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -2075,6 +2217,16 @@ export function AttendanceEditor({
               </div>
             </div>
 
+            {flaggedRosterCount > 0 && (
+              <div className="absence-alert-banner" role="status">
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  <strong>{flaggedRosterCount}</strong>{" "}
+                  {flaggedRosterCount === 1 ? "student has" : "students have"} 3+ continuous absences across classes or in a subject (highlighted in red below).
+                </span>
+              </div>
+            )}
+
             {/* Attendance Table (EXACT Match to Image 2) */}
             <div className="attendance-roster-box" style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
               {/* Table Header */}
@@ -2151,28 +2303,42 @@ export function AttendanceEditor({
                   const rollCode = student.admission_number || `ST${1001 + idx}`;
                   const visibleAssignmentCount = batchAssignments.length;
                   const studentSubmittedCount = studentSubmittedCounts.get(String(student.id)) ?? 0;
+                  const studentAlert = absenceAlerts.get(String(student.id));
+                  const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, selectedSubject) : null;
 
                   return (
                     <div
                       key={student.id}
-                      className="attendance-roster-row"
+                      className={"attendance-roster-row" + (alertMeta ? " absence-alert-row" : "")}
                       style={{
                         borderBottom: "1px solid #f1f5f9",
-                        background: idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
+                        background: alertMeta ? "#fef2f2" : idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
+                        boxShadow: alertMeta ? "inset 4px 0 0 #dc2626" : undefined,
                         transition: "background 0.15s ease"
                       }}
                     >
                       {/* Student info */}
                       <div className="attendance-student-cell">
-                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "var(--cobalt)" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "var(--cobalt)" : alertMeta ? "#fca5a5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
                           {currentStatus ? <Check size={14} strokeWidth={3} /> : null}
                         </div>
-                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#64748b", minWidth: 64 }}>
+                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: alertMeta ? "#b91c1c" : "#64748b", minWidth: 64 }}>
                           {String(rollCode)}
                         </span>
-                        <strong style={{ fontSize: ".92rem", color: "#0f172a", overflowWrap: "anywhere", flex: "1 1 auto", minWidth: 0 }}>
-                          {String(student.name)}
-                        </strong>
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, flex: "1 1 auto", minWidth: 0 }}>
+                          <strong
+                            className={alertMeta ? "absence-alert-name" : undefined}
+                            style={{ fontSize: ".92rem", color: alertMeta ? "#b91c1c" : "#0f172a", overflowWrap: "anywhere" }}
+                            title={alertMeta?.title}
+                          >
+                            {String(student.name)}
+                          </strong>
+                          {alertMeta && (
+                            <span className="absence-alert-badge" title={alertMeta.title}>
+                              {alertMeta.badge}
+                            </span>
+                          )}
+                        </div>
                         <span
                             title={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} recent assignments`}
                             aria-label={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} assignments`}
@@ -3767,6 +3933,7 @@ export function SessionsPage({
   };
 
   // Inspect student records filtered by search
+  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
   const inspectedStudents = useMemo(() => {
     if (!inspectSession) return [];
     const allStudents = list(data, "students");
@@ -5120,12 +5287,19 @@ export function SessionsPage({
                       const isPresent = s.status === "present";
                       const isAbsent = s.status === "absent";
                       const isLate = s.status === "late";
+                      const studentAlert = absenceAlerts.get(s.studentId);
+                      const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, inspectSession?.subjectId) : null;
 
                       return (
-                        <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9", background: alertMeta ? "#fef2f2" : undefined }}>
                           <td style={{ padding: "8px 12px", fontSize: ".8rem", color: "#94a3b8" }}>{s.index}</td>
-                          <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: "#64748b" }}>{s.admissionNumber}</td>
-                          <td style={{ padding: "8px 12px", fontSize: ".86rem", fontWeight: 600, color: "#0f172a" }}>{s.name}</td>
+                          <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: alertMeta ? "#b91c1c" : "#64748b" }}>{s.admissionNumber}</td>
+                          <td style={{ padding: "8px 12px", fontSize: ".86rem", fontWeight: 600, color: "#0f172a" }}>
+                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                              <span className={alertMeta ? "absence-alert-name" : undefined} title={alertMeta?.title}>{s.name}</span>
+                              {alertMeta && <span className="absence-alert-badge" title={alertMeta.title}>{alertMeta.badge}</span>}
+                            </div>
+                          </td>
 
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>
                             {isPresent ? (

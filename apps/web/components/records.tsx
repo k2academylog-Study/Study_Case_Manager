@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
@@ -7,6 +7,7 @@ import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Tr
 import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudentSubjects, referenceColumns, rowName, teacherSubjectOptions, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
+import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
@@ -698,6 +699,13 @@ export function RecordTable({data,items,columns,renderAction,person,filter=true,
   const [query,setQuery]=useState("");
   const [page,setPage]=useState(0);
   const [sort,setSort]=useState<{column:string;dir:"asc"|"desc"}|null>(null);
+  const absenceAlerts=useMemo(()=>(person?getStudentAbsenceAlerts(data):new Map()),[data,person]);
+  function renderPerson(row:Item){
+    const isStudentRow="admission_number" in row || "batch_id" in row;
+    const alert=isStudentRow?absenceAlerts.get(String(row.id)):undefined;
+    const meta=alert?formatAbsenceAlert(alert):null;
+    return <span className="person-cell"><Initials name={String(row.name)}/><span className={meta?"absence-alert-name":undefined} title={meta?.title}>{String(row.name)}</span>{meta&&<span className="absence-alert-badge" title={meta.title}>{meta.badge}</span>}</span>;
+  }
   function cellText(row:Item,column:string){
     const rawVal=column==="class_id"?(row[column]??list(data,"batches").find(b=>b.id===row.batch_id)?.class_id):column==="stream"?(row.stream??(row.batch_id&&!/\b(11|12)\b/.test(String(list(data,"classes").find(c=>c.id===list(data,"batches").find(b=>b.id===row.batch_id)?.class_id)?.name??""))?"Common":"")):column==="handled_subjects"?(row.handled_subjects??""):row[column];
     return referenceColumns[column]?rowName(data,referenceColumns[column],rawVal):label(rawVal);
@@ -722,9 +730,9 @@ export function RecordTable({data,items,columns,renderAction,person,filter=true,
     {sorted.length?<><div className="table-scroll"><table><thead><tr>{selection&&<th style={{width:42}}><input type="checkbox" aria-label="Select all visible records" checked={allVisibleSelected} onChange={()=>selection.onToggleAll(visibleIds)}/></th>}{columns.map(key=>{
       const active=sort?.column===key;
       return <th key={key} aria-sort={active?(sort.dir==="asc"?"ascending":"descending"):"none"}><button type="button" className="th-sort" onClick={()=>toggleSort(key)}><span>{heading(key)}</span>{active?<ArrowUp size={13} style={{transform:sort.dir==="desc"?"rotate(180deg)":"rotate(0deg)"}}/>:<ArrowUpDown size={13} style={{opacity:0.45}}/>}</button></th>;
-    })}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{visibleRows.map(row=>{const rowId=String(row.id);return <tr key={row.id}>{selection&&<td><input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/></td>}{columns.map(key=><td key={key}>{person&&key==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>;})}</tbody></table></div>
-    <div className="record-cards">{visibleRows.map(row=>{const rowId=String(row.id);return <article className="record-card" key={row.id}>
-      <div className="record-card-top">{person&&primaryCol==="name"?<span className="person-cell"><Initials name={String(row.name)}/>{String(row.name)}</span>:<strong>{recordValue(data,row,primaryCol)}</strong>}{selection&&<input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/>}</div>
+    })}{renderAction&&<th>Actions</th>}</tr></thead><tbody>{visibleRows.map(row=>{const rowId=String(row.id);const isStudentRow=person&&("admission_number" in row||"batch_id" in row);const rowAlert=isStudentRow?absenceAlerts.get(rowId):undefined;return <tr key={row.id} className={rowAlert?"absence-alert-row":undefined}>{selection&&<td><input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/></td>}{columns.map(key=><td key={key}>{person&&key==="name"?renderPerson(row):recordValue(data,row,key)}</td>)}{renderAction&&<td><div className="row-field">{renderAction(row)}</div></td>}</tr>;})}</tbody></table></div>
+    <div className="record-cards">{visibleRows.map(row=>{const rowId=String(row.id);const isStudentRow=person&&("admission_number" in row||"batch_id" in row);const rowAlert=isStudentRow?absenceAlerts.get(rowId):undefined;return <article className={"record-card"+(rowAlert?" absence-alert-row":"")} key={row.id}>
+      <div className="record-card-top">{person&&primaryCol==="name"?renderPerson(row):<strong>{recordValue(data,row,primaryCol)}</strong>}{selection&&<input type="checkbox" aria-label={`Select record ${rowId}`} checked={selection.selectedIds.includes(rowId)} onChange={()=>selection.onToggle(rowId)}/>}</div>
       {detailCols.length>0&&<dl className="record-card-grid">{detailCols.map(key=><div key={key}><dt>{heading(key)}</dt><dd>{recordValue(data,row,key)}</dd></div>)}</dl>}
       {renderAction&&<div className="record-card-actions">{renderAction(row)}</div>}
     </article>;})}</div>
