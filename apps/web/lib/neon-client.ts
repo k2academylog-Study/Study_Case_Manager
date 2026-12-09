@@ -52,11 +52,13 @@ function createPool(url: string, max: number, idleTimeoutMillis: number): Pool {
     ssl: isLocal ? false : { rejectUnauthorized: true },
     max,
     idleTimeoutMillis,
-    connectionTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 25_000,
     allowExitOnIdle: true,
   });
   pool.on?.("error", err => {
-    console.error("[scm-db] Idle client error:", sanitizeDbLog(err));
+    const safeMsg = sanitizeDbLog(err);
+    if ((pool as Pool & { __closing?: boolean }).__closing && safeMsg.includes("socket has been closed")) return;
+    console.error("[scm-db] Idle client error:", safeMsg);
   });
   return pool;
 }
@@ -71,7 +73,7 @@ export function getPool(): Pool {
     if (requestStore) {
       const existing = requestStore.pools.get(url);
       if (existing) return existing as Pool;
-      const requestPool = createPool(url, 4, 10_000);
+      const requestPool = createPool(url, 5, 10_000);
       requestStore.pools.set(url, requestPool);
       return requestPool;
     }
@@ -187,15 +189,10 @@ export async function execWithContext<T = Record<string, unknown>>(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    if (ctx.userId) {
-      await client.query("SET LOCAL ROLE authenticated");
-      await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: ctx.userId, role: "authenticated" }),
-      ]);
-    } else {
-      await client.query("SET LOCAL ROLE anon");
-      await client.query("SELECT set_config('request.jwt.claims', '{}', true)");
-    }
+    await client.query("SELECT set_config('role', $1, true), set_config('request.jwt.claims', $2, true)", [
+      ctx.userId ? "authenticated" : "anon",
+      ctx.userId ? JSON.stringify({ sub: ctx.userId, role: "authenticated" }) : "{}",
+    ]);
     const res = await client.query(sql, params);
     await client.query("COMMIT");
     return { rows: res.rows as T[], rowCount: res.rowCount ?? res.rows.length };

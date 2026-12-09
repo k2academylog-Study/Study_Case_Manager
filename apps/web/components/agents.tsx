@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -14,7 +14,7 @@ import { InAppStaffMessages } from "./staff-messages";
 
 async function call<T>(path:string,body?:unknown):Promise<T>{
   const response=await scmFetch("/api/ai/"+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
-  const result=await response.json();
+  const result=await scmJson<{error?:string}>(response,"The AI service returned an unexpected response.");
   if(!response.ok)throw new Error(result.error??"The AI request failed.");
   return result as T;
 }

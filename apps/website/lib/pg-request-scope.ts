@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export type CloseablePool = {
   end: () => Promise<void>;
+  __closing?: boolean;
 };
 
 export type RequestPgStore = {
@@ -43,11 +44,20 @@ export async function closeRequestPgStore(store: RequestPgStore): Promise<void> 
   store.pools.clear();
   await Promise.allSettled(
     pools.map(async pool => {
+      pool.__closing = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await pool.end();
+        await Promise.race([
+          pool.end(),
+          new Promise<void>(resolve => {
+            timer = setTimeout(resolve, 1500);
+          }),
+        ]);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.warn("[website-db] Request pool cleanup warning:", message.replace(/postgres(?:ql)?:\/\/\S+/gi, "[REDACTED_URL]"));
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     })
   );

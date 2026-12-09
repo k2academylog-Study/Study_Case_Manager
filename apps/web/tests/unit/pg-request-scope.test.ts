@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPool } from "../../lib/neon-client";
 import { closeRequestPgStore, runWithRequestPgScope } from "../../lib/pg-request-scope";
+import { scmJson } from "../../lib/scm-browser";
 
 const createdPools: Array<{
   options: Record<string, unknown>;
@@ -79,7 +80,7 @@ describe("SCM Cloudflare Workers PostgreSQL request scoping", () => {
 
     expect(createdPools).toHaveLength(2);
     expect(firstPool).not.toBe(secondPool);
-    expect(createdPools[0].options.max).toBe(4);
+    expect(createdPools[0].options.max).toBe(5);
     expect(createdPools[0].ended).toBe(true);
     expect(createdPools[1].ended).toBe(true);
 
@@ -161,5 +162,19 @@ describe("SCM Cloudflare Workers PostgreSQL request scoping", () => {
 
     expect(createdPools[createdPools.length - 1].ended).toBe(true);
     expect(errSpy).toHaveBeenCalledWith("[scm-db] Idle client error:", "connection failure [REDACTED_DATABASE_URL]");
+  });
+
+  it("rejects HTML error pages cleanly in scmJson without leaking raw <!DOCTYPE syntax errors", async () => {
+    const html500 = new Response("<!DOCTYPE html><html><body>500 Error</body></html>", {
+      status: 500,
+      headers: { "Content-Type": "text/html" },
+    });
+    await expect(scmJson(html500, "AI service failed")).rejects.toThrow("AI service failed (HTTP 500). Please refresh and try again.");
+
+    const validJson = new Response(JSON.stringify({ items: [1, 2] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+    await expect(scmJson<{ items: number[] }>(validJson)).resolves.toEqual({ items: [1, 2] });
   });
 });

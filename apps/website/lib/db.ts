@@ -19,7 +19,9 @@ function createWebsitePool(connectionString: string, max: number, idleTimeoutMil
     allowExitOnIdle: true,
   });
   pool.on?.("error", err => {
-    console.error("[website-db] Idle client error:", sanitizeDbLog(err));
+    const safeMsg = sanitizeDbLog(err);
+    if ((pool as Pool & { __closing?: boolean }).__closing && safeMsg.includes("socket has been closed")) return;
+    console.error("[website-db] Idle client error:", safeMsg);
   });
   return pool;
 }

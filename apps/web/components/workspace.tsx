@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 
 import dynamic from "next/dynamic";
@@ -423,7 +423,7 @@ export function Workspace({
       return;
     }
     const response = await scmFetch("/api/academic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
-    const result = await response.json();
+    const result = await scmJson<{ error?: string; id?: string; count?: number; saved?: boolean }>(response, "Academic request failed.");
     if (!response.ok) throw new Error(result.error);
     router.refresh();
     return result;
@@ -445,7 +445,7 @@ export function Workspace({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const result = await response.json();
+    const result = await scmJson<{ error?: string; id?: string; saved?: boolean; status?: string }>(response, "Psychology request failed.");
     if (!response.ok) throw new Error(result.error);
     router.refresh();
     return result;

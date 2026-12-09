@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 
 import { useState } from "react";
@@ -24,7 +24,7 @@ export function RecordFile({type,id,exists,editable=true,version}:{type:"student
       const data=new FormData();
       data.set("type",type);data.set("id",id);data.set("file",file);
       const response=await scmFetch("/api/files",{method:"POST",body:data});
-      const result=await response.json();
+      const result=await scmJson<{error?:string}>(response,"File upload failed.");
       if(!response.ok)throw new Error(result.error);
       setRev(value=>value+1);
       setStatus({success:name.charAt(0).toUpperCase()+name.slice(1)+" saved."});router.refresh();

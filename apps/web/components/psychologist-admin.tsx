@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 
 
 import { useMemo, useState } from "react";
@@ -213,13 +213,13 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const json = await res.json();
+      const json = await scmJson<{ error?: string; name?: string; email?: string; temporaryPassword?: string }>(res, "Could not save psychologist account.");
       if (!res.ok) throw new Error(json.error || "Could not save psychologist account.");
       setModalMode(null);
       if (json.temporaryPassword) {
         setCredentials({
-          name: json.name,
-          email: json.email,
+          name: json.name ?? "",
+          email: json.email ?? "",
           temporaryPassword: json.temporaryPassword,
         });
       }
@@ -247,7 +247,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "toggle-status", psychologist_id: psych.id, account_status: nextStatus }),
       });
-      const json = await res.json();
+      const json = await scmJson<{ error?: string }>(res, "Could not update psychologist status.");
       if (!res.ok) throw new Error(json.error);
       setNotice({ success: `Psychologist account ${nextStatus === "active" ? "activated" : "deactivated"}.` });
       router.refresh();
@@ -276,12 +276,12 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "generate-credentials", psychologist_id: psych.id }),
       });
-      const json = await res.json();
+      const json = await scmJson<{ error?: string; name?: string; email?: string; temporaryPassword?: string }>(res, "Could not issue temporary password.");
       if (!res.ok) throw new Error(json.error);
       setCredentials({
-        name: json.name,
-        email: json.email,
-        temporaryPassword: json.temporaryPassword,
+        name: json.name ?? "",
+        email: json.email ?? "",
+        temporaryPassword: json.temporaryPassword ?? "",
       });
       router.refresh();
     } catch (err) {
@@ -305,7 +305,7 @@ export function PsychologistManagement({ data, base, demo }: { data: Data; base:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation: "send-recovery", psychologist_id: psych.id }),
       });
-      const json = await res.json();
+      const json = await scmJson<{ error?: string; email?: string }>(res, "Could not send password recovery email.");
       if (!res.ok) throw new Error(json.error);
       setNotice({ success: `Password reset email triggered for ${json.email}.` });
     } catch (err) {

@@ -10,6 +10,22 @@ export async function scmFetch(input: string, init?: RequestInit) {
   finally { if (write && typeof window !== "undefined") { pendingWrites--; window.dispatchEvent(new Event("scm:pending-writes")); } }
 }
 
+export async function scmJson<T = Record<string, unknown>>(
+  response: Response,
+  fallback = "The server returned an unexpected response."
+): Promise<T> {
+  const text = await response.text();
+  const trimmed = text.trimStart();
+  if (!trimmed || trimmed.startsWith("<")) {
+    throw new Error(`${fallback} (HTTP ${response.status}). Please refresh and try again.`);
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    throw new Error(`${fallback} (HTTP ${response.status}).`);
+  }
+}
+
 export function clearScmUserStorage() {
   for (const name of ["localStorage", "sessionStorage"] as const) {
     try {

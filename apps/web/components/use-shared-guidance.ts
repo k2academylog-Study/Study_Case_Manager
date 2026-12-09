@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 
 
 import { useCallback, useEffect, useState } from "react";
@@ -52,7 +52,7 @@ export function useSharedGuidance(portal: Portal, enabled: boolean, studentId?: 
       try {
         const response = await scmFetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Shared guidance is unavailable.");
-        const { reports, stress, studentGuidance, errors } = await response.json() as GuidanceResponse;
+        const { reports, stress, studentGuidance, errors } = await scmJson<GuidanceResponse>(response, "Shared guidance is unavailable.");
         if (controller.signal.aborted) return;
         setResult({
           url,

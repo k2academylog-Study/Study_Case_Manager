@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -284,7 +284,7 @@ export function ReportPage({
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } else {
         const res = await scmFetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parameters) });
-        const result = await res.json();
+        const result = await scmJson<{ error?: string; url?: string }>(res, "Report generation failed.");
         if (!res.ok) throw new Error(result.error);
         const link = document.createElement("a");
         link.href = scmPath(String(result.url ?? ""));

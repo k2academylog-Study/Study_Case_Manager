@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch } from "@/lib/scm-browser";
+import { scmFetch, scmJson } from "@/lib/scm-browser";
 
 
 import { useMemo, useState } from "react";
@@ -119,7 +119,7 @@ async function fetchScopedPdf(
     body: JSON.stringify({ type: pdfType, personId: studentId, templateId: targetId }),
   });
   if (!res.ok) {
-    const json = await res.json().catch(() => ({ error: "PDF download failed." }));
+    const json = await scmJson<{ error?: string }>(res, "PDF download failed.").catch(() => ({ error: "PDF download failed." }));
     throw new Error(json.error || "PDF download failed.");
   }
   const contentType = res.headers.get("content-type") ?? "";
@@ -133,7 +133,7 @@ async function fetchScopedPdf(
     setTimeout(() => URL.revokeObjectURL(url), 2500);
     return;
   }
-  const json = await res.json();
+  const json = await scmJson<{ url?: string }>(res, "PDF download failed.");
   if (json?.url) window.open(json.url, "_blank", "noopener");
 }
 
