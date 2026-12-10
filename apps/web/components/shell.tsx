@@ -71,6 +71,7 @@ const staffMain: Nav[] = [
   ["class-sessions", "Class sessions", ListChecks],
   ["syllabus", "Syllabus progress", BookOpen],
   ["upload-marks", "Upload marks", FileCheck2],
+  ["school-marks", "School Marks", ClipboardList],
   ["student-observations", "Student observations", UsersRound],
   ["student-performance", "Student performance", Activity],
   ["guidance-reports", "Guidance reports", FileCheck2],

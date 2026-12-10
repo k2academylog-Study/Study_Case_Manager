@@ -44,6 +44,10 @@ export function demoData(today = dateKey()): Data {
     name: cohortNames[i % 14] + (i >= 14 ? " " + ["", "S.", "R.", "M.", "A.", "P.", "K.", "V."][Math.floor(i / 14)] : ""),
     admission_number: "SCM-" + String(1001 + i),
     batch_id: batches[i % 14].id,
+    school_name: Math.floor(i / 14) % 2 ? "Silver Oak School" : "Greenfield School",
+    stream: i % 14 >= 10
+      ? (Math.floor(i / 14) % 2 ? "Tamil, English, Physics, Chemistry, Mathematics, Computer Science" : "Tamil, English, Physics, Chemistry, Mathematics, Biology")
+      : "Common (All Subjects)",
     active: true,
     academic_status: "enrolled",
   }));
@@ -693,6 +697,7 @@ export function staffDemo(data: Data): Data {
   const sessionRecords = (key: string) => matched(list(data, key), "session_id", class_sessions.map(r => r.id));
   const allowedStudents = matched(list(data, "students"), "batch_id", batchIds);
   const allowedStudentIds = new Set(allowedStudents.map(s => s.id));
+  const schoolExams = matched(list(data, "school_exams"), "batch_id", batchIds);
   const teacherTimetable = filterTimetableEntriesForStaff(data, staff[0]?.id ? String(staff[0].id) : null);
   const visibleClassIds = new Set([
     ...batches.map(r => r.class_id),
@@ -709,6 +714,9 @@ export function staffDemo(data: Data): Data {
     classes: list(data, "classes").filter(c => visibleClassIds.has(c.id)),
     subjects,
     students: allowedStudents,
+    school_exams: schoolExams,
+    school_marks: matched(list(data, "school_marks"), "exam_id", schoolExams.map(exam => exam.id))
+      .filter(mark => allowedStudentIds.has(String(mark.student_id))),
     student_enrollments: matched(list(data, "student_enrollments"), "batch_id", batchIds),
     class_sessions,
     timetable_entries: teacherTimetable,

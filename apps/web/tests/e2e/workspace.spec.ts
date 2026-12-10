@@ -1,6 +1,54 @@
 import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 
+test("staff imports school marks and sees only eligible subjects per student", async ({ page }) => {
+  const demo = demoData();
+  const teacherId = demo.staff[0].id;
+  const middleBatch = "00000000-0000-4000-8000-000000000200";
+  const seniorBatch = "00000000-0000-4000-8000-000000000210";
+  demo.staff_assignments = demo.staff_assignments.map(assignment =>
+    assignment.batch_id === seniorBatch ? { ...assignment, staff_id: teacherId } : assignment
+  );
+  await page.addInitScript(value => {
+    if (!localStorage.getItem("study-case-manager-demo-v1")) {
+      localStorage.setItem("study-case-manager-demo-v1", value);
+    }
+  }, JSON.stringify(demo));
+
+  await page.goto("/scm/demo/staff/dashboard");
+  await page.getByRole("link", { name: "School Marks", exact: true }).click();
+  await page.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Class 6" });
+  await page.getByRole("combobox", { name: "Batch", exact: true }).selectOption(middleBatch);
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "Student", "School", "Tamil", "English", "Mathematics", "Science", "Social Science",
+  ]);
+  await page.getByRole("combobox", { name: "School", exact: true }).selectOption({ label: "Greenfield School" });
+  await expect(page.getByRole("cell", { name: "Silver Oak School" })).toHaveCount(0);
+  await page.getByLabel("Exam name").fill("Quarterly exam");
+  await page.getByLabel("Exam date").fill("2026-12-10");
+  await page.getByLabel("Import school marks").setInputFiles({
+    name: "school-marks.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Admission number,Tam,Mathematics\nSCM-1001,0,78.5\n"),
+  });
+  await expect(page.getByText("2 marks imported for review", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Save marks" }).click();
+  await expect(page.getByText("School marks saved.")).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Class 6" });
+  await page.getByRole("combobox", { name: "Batch", exact: true }).selectOption(middleBatch);
+  await page.getByRole("combobox", { name: "School exam", exact: true }).selectOption({ label: "Quarterly exam · 2026-12-10" });
+  await expect(page.getByLabel("Aarav Mehta, Tamil, SCM-1001")).toHaveValue("0");
+  await expect(page.getByLabel("Aarav Mehta, Mathematics, SCM-1001")).toHaveValue("78.5");
+
+  await page.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Class 11" });
+  await page.getByRole("combobox", { name: "Batch", exact: true }).selectOption(seniorBatch);
+  await expect(page.getByLabel("Aditya Ravi, Biology, SCM-1011")).toBeVisible();
+  await expect(page.getByLabel("Aditya Ravi, Computer Science, SCM-1011")).toHaveCount(0);
+  await expect(page.getByLabel("Aditya Ravi S., Computer Science, SCM-1025")).toBeVisible();
+});
+
 for (const portal of ["admin", "staff"] as const) {
   test(`${portal} views guidance within the page without downloading`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

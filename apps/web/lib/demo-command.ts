@@ -6,6 +6,7 @@ import { modules } from "./catalog";
 import { demoStaffMessageRecipients } from "./demo";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "./staff-subjects";
 import { deriveTopicStatus } from "./syllabus-attendance";
+import { schoolMarkKey } from "./school-marks";
 
 export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
   const next=structuredClone(current);
@@ -15,6 +16,26 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(index<0)rows(key).unshift(value);else rows(key)[index]={...rows(key)[index],...value};
   };
   const stamp=()=>({created_at:new Date().toISOString()});
+  if (command.operation === "school-marks") {
+    const { exam, rows: changes } = command;
+    const existing = rows("school_exams").find(row => row.batch_id === exam.batch_id &&
+      row.exam_on === exam.exam_on && String(row.title).toLowerCase() === exam.title.toLowerCase());
+    if (existing && existing.max_marks !== exam.max_marks) {
+      throw new Error("This exam already exists with a different maximum. Select it from the saved exams.");
+    }
+    const examId = existing?.id ?? crypto.randomUUID();
+    if (!existing) upsert("school_exams", { ...exam, id: examId });
+    const touched = new Set(changes.map(mark => schoolMarkKey(mark.student_id, mark.subject)));
+    next.school_marks = rows("school_marks").filter(mark =>
+      mark.exam_id !== examId || !touched.has(schoolMarkKey(String(mark.student_id), String(mark.subject)))
+    );
+    for (const mark of changes) {
+      if (mark.marks !== null) rows("school_marks").push({
+        ...mark, id: examId + "/" + schoolMarkKey(mark.student_id, mark.subject), exam_id: examId,
+      });
+    }
+    return next;
+  }
   if (command.operation === "send-staff-message") {
     const { requestId, audience, staffIds, title, body } = command.message;
     const existing = rows("notifications").find(row => row.id === requestId);

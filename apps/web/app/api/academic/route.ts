@@ -346,6 +346,18 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Check the submitted fields.");
   const cmd = parsed.data, client = user.client, admin = user.role === "admin", institution_id = user.institution_id;
   try {
+    if (cmd.operation === "school-marks") {
+      if (user.role !== "staff") return fail("Staff access is required.", 403);
+      const { data: id, error } = await client.rpc("save_school_marks", {
+        p_batch_id: cmd.exam.batch_id,
+        p_title: cmd.exam.title,
+        p_exam_on: cmd.exam.exam_on,
+        p_max_marks: cmd.exam.max_marks,
+        p_rows: cmd.rows,
+      });
+      if (error?.code === "PGRST202") return fail("School Marks is unavailable until the database update is applied.", 503);
+      return error ? databaseError(error) : NextResponse.json({ id });
+    }
     if (cmd.operation === "send-staff-message") {
       if (!admin) return fail("Administrator access is required.", 403);
       const message = cmd.message;

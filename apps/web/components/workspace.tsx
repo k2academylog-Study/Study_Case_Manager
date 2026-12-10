@@ -25,6 +25,7 @@ import { SubjectsSyllabus } from "./subjects-syllabus";
 import { SyllabusTracker } from "./syllabus-tracker";
 import { StudentObservationsPage } from "./student-observations";
 import { UploadMarksPage } from "./upload-marks";
+import { SchoolMarksPage } from "./school-marks";
 import { IntegrationCheck } from "./integration-check";
 import { WorkTopics } from "./work-topics";
 import { Shell, type ShellNotification } from "./shell";
@@ -450,6 +451,12 @@ export function Workspace({
         const sent = list(result, "notifications").find(row => row.id === command.message.requestId);
         return { id: sent?.id, count: sent?.staff_message_recipient_count };
       }
+      if (command.operation === "school-marks") {
+        const { exam } = command;
+        const saved = list(result, "school_exams").find(row => row.batch_id === exam.batch_id &&
+          row.exam_on === exam.exam_on && String(row.title).toLowerCase() === exam.title.toLowerCase());
+        return { id: saved?.id };
+      }
       return;
     }
     const result = await saveScmAcademicCommand(command, role, accountId);
@@ -667,6 +674,10 @@ export function Workspace({
   else if (role === "admin" && first === "syllabus-tracker") page = <SyllabusTracker data={data} />;
   else if (role === "staff" && route === "student-observations") page = <StudentObservationsPage data={data} base={base} staffId={staffId} userName={name} run={run} create={create} />;
   else if (role === "staff" && route === "upload-marks") page = <UploadMarksPage data={data} demo={demo} staffId={staffId} userName={name} run={run} />;
+  else if (effectiveRole === "staff" && route === "school-marks") {
+    const schoolMarksStaffId = demo ? list(data, "staff").find(staff => staff.name === name)?.id : staffId;
+    page = <SchoolMarksPage data={data} demo={demo} staffId={schoolMarksStaffId} accountId={accountId} run={run} />;
+  }
   else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} staffId={staffId} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (role === "admin" && first === "assignments") page = <div className="panel"><Empty title="Page not found" /></div>;

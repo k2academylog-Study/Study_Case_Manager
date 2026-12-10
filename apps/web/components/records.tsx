@@ -11,6 +11,7 @@ import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-st
 import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
+import { parseStandardNumber } from "@/lib/practice-mode";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { StaffSubNav } from "./psychologist-admin";
 import { Button } from "./ui/button";
@@ -404,14 +405,14 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
   const selectedClassId=watch("class_id");
   const selectedClassObj=list(data,"classes").find(c=>c.id===selectedClassId);
   const selectedClassName=String(selectedClassObj?.name??"");
-  const isSenior=/\b(11|12)\b/.test(selectedClassName);
+  const isSenior=(parseStandardNumber(selectedClassName) ?? 0)>=11;
   async function submit(values:Record<string,unknown>){
     setError("");
     try{
       if(!id.current)id.current=crypto.randomUUID();
       if(module==="students"){
         const classObj=list(data,"classes").find(c=>c.id===values.class_id);
-        const senior=/\b(11|12)\b/.test(String(classObj?.name??""));
+        const senior=(parseStandardNumber(classObj?.name) ?? 0)>=11;
         if(!senior){
           values.stream="Common (All Subjects)";
         }else if(selectedStudentSubjects.length===0){
