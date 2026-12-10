@@ -335,7 +335,8 @@ export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) 
       </section>
 
       <SyllabusTrackerPlans key={`${period}/${tracker.range.from}/${allDates}`} data={data}
-        period={allDates || period === "day" ? null : period} range={tracker.range} assignments={tracker.summaries} run={run} />
+        period={allDates || period === "day" ? null : period} range={tracker.range}
+        classId={classId} batchId={batchId} subjectId={subjectId} run={run} />
 
       {/* Period Summary KPIs */}
       <div className="stats-grid" style={{ marginBottom: 0 }}>

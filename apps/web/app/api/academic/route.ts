@@ -348,8 +348,9 @@ export async function POST(request: Request) {
   try {
     if (cmd.operation === "syllabus-tracker-plan") {
       if (!admin) return fail("Administrator access is required.", 403);
-      const { error } = await client.rpc("save_syllabus_tracker_plan", {
-        p_assignment_id: cmd.assignmentId,
+      const { error } = await client.rpc("save_subject_syllabus_plan", {
+        p_batch_id: cmd.batchId,
+        p_subject_id: cmd.subjectId,
         p_period: cmd.period,
         p_period_start: cmd.periodStart,
         p_items: cmd.items,

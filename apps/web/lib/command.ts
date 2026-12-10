@@ -26,10 +26,11 @@ const schema=z.discriminatedUnion("operation",[
   z.object({ operation: z.literal("send-staff-message"), message: staffMessage }),
   z.object({
     operation: z.literal("syllabus-tracker-plan"),
-    assignmentId: id,
+    batchId: id,
+    subjectId: id,
     period: z.enum(["week", "month"]),
     periodStart: date,
-    items: z.array(z.object({ kind: z.enum(["topic", "subtopic"]), id })).max(500),
+    items: z.array(z.object({ kind: z.enum(["topic", "subtopic"]), id })),
   }),
   z.object({
     operation: z.literal("school-marks"),

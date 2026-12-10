@@ -17,14 +17,14 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
   };
   const stamp=()=>({created_at:new Date().toISOString()});
   if (command.operation === "syllabus-tracker-plan") {
-    const { assignmentId, period, periodStart, items } = command;
-    const existing = rows("syllabus_tracker_plans").find(plan => plan.staff_assignment_id === assignmentId
+    const { batchId, subjectId, period, periodStart, items } = command;
+    const existing = rows("syllabus_tracker_plans").find(plan => plan.batch_id === batchId && plan.subject_id === subjectId
       && plan.period === period && plan.period_start === periodStart);
     if (existing && !items.length) {
       next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan.id !== existing.id);
     } else if (items.length) {
       upsert("syllabus_tracker_plans", {
-        id: existing?.id ?? crypto.randomUUID(), staff_assignment_id: assignmentId,
+        id: existing?.id ?? crypto.randomUUID(), batch_id: batchId, subject_id: subjectId,
         period, period_start: periodStart, items,
       });
     }
@@ -207,7 +207,6 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if (!asgnIds.length) return;
     next["staff_assignments"] = rows("staff_assignments").filter(a => !asgnIds.includes(String(a.id)));
     next["syllabus_targets"] = rows("syllabus_targets").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
-    next["syllabus_tracker_plans"] = rows("syllabus_tracker_plans").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
 
     const progressIds = rows("topic_progress").filter(p => asgnIds.includes(String(p.staff_assignment_id))).map(p => String(p.id));
     next["topic_progress"] = rows("topic_progress").filter(p => !asgnIds.includes(String(p.staff_assignment_id)));
@@ -256,7 +255,10 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(table && next[table]){
       next[table]=rows(table).filter(row=>row.id!==command.id);
     }
-    if(command.module==="chapters"){
+    if (command.module === "batches" || command.module === "subjects") {
+      const key = command.module === "batches" ? "batch_id" : "subject_id";
+      next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan[key] !== command.id);
+    } else if(command.module==="chapters"){
       const topicIds=rows("topics").filter(t=>t.chapter_id===command.id).map(t=>t.id);
       next["topics"]=rows("topics").filter(t=>t.chapter_id!==command.id);
       next["subtopics"]=rows("subtopics").filter(s=>!topicIds.includes(String(s.topic_id)));

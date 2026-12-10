@@ -23,6 +23,7 @@ import { RecordFile } from "./record-file";
 import { SyllabusTree } from "./syllabus-tree";
 import { SubjectsSyllabus } from "./subjects-syllabus";
 import { SyllabusTracker } from "./syllabus-tracker";
+import { migrateDemoSyllabusPlans } from "@/lib/syllabus-tracker-plans";
 import { StudentObservationsPage } from "./student-observations";
 import { UploadMarksPage } from "./upload-marks";
 import { SchoolMarksPage } from "./school-marks";
@@ -270,7 +271,7 @@ export function Workspace({
     function loadDemo() {
       try {
         const saved = localStorage.getItem(storageKey);
-        if (saved) updateDemoData(JSON.parse(saved) as Data);
+        if (saved) updateDemoData(migrateDemoSyllabusPlans(JSON.parse(saved) as Data));
       } catch {
         /* Use the initial demonstration records if older browser storage is invalid. */
       }

@@ -13,7 +13,6 @@ declare
   staff_profile uuid := gen_random_uuid();
   subject_id uuid := gen_random_uuid();
   other_subject uuid := gen_random_uuid();
-  assignment_id uuid := gen_random_uuid();
   syllabus_id uuid := gen_random_uuid();
   other_syllabus uuid := gen_random_uuid();
   chapter_id uuid := gen_random_uuid();
@@ -40,8 +39,6 @@ begin
   insert into public.user_roles (institution_id, profile_id, role) values
     (site, admin_profile, 'admin'), (site, staff_profile, 'staff');
   insert into public.subjects (id, institution_id, name) values (subject_id, site, 'Science'), (other_subject, site, 'Tamil');
-  insert into public.staff_assignments (id, institution_id, staff_id, batch_id, subject_id)
-    values (assignment_id, site, teacher, staff_batch, subject_id);
   insert into public.syllabi (id, institution_id, academic_year_id, class_id, subject_id, name) values
     (syllabus_id, site, yr, cl, subject_id, 'Science syllabus'),
     (other_syllabus, site, yr, cl, other_subject, 'Tamil syllabus');
@@ -53,9 +50,9 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', admin_account, 'role', 'authenticated')::text, true);
-  perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start, target_items);
-  perform public.save_syllabus_tracker_plan(assignment_id, 'month', period_start, target_items);
-  perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start, subtopic_items);
+  perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start, target_items);
+  perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'month', period_start, target_items);
+  perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start, subtopic_items);
   if (select count(*) from public.syllabus_tracker_plans) <> 2
     or (select items from public.syllabus_tracker_plans where period = 'week') is distinct from subtopic_items
     or (select items from public.syllabus_tracker_plans where period = 'month') is distinct from target_items
@@ -64,32 +61,34 @@ begin
   end if;
 
   begin
-    perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start,
+    perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start,
       jsonb_build_array(jsonb_build_object('kind','topic','id',other_topic)));
     raise exception 'The plan accepted a topic from another subject.' using errcode = 'XX000';
   exception when raise_exception then null;
   end;
   begin
-    perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start + 1, target_items);
+    perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start + 1, target_items);
     raise exception 'The plan accepted a weekly period starting outside Monday.' using errcode = 'XX000';
   exception when raise_exception then null;
   end;
   begin
-    perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start, target_items || subtopic_items);
+    perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start, target_items || subtopic_items);
     raise exception 'The plan counted both the whole topic and its subtopic.' using errcode = 'XX000';
   exception when raise_exception then null;
   end;
-  perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start, '[]'::jsonb);
-  if (select count(*) from public.syllabus_tracker_plans) <> 1
-    or (select period from public.syllabus_tracker_plans) is distinct from 'month'
+  perform public.save_subject_syllabus_plan(staff_batch, other_subject, 'week', period_start,
+    jsonb_build_array(jsonb_build_object('kind','topic','id',other_topic)));
+  perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start, '[]'::jsonb);
+  if (select count(*) from public.syllabus_tracker_plans) <> 2
+    or (select period from public.syllabus_tracker_plans plan where plan.subject_id = other_subject) is distinct from 'week'
   then
-    raise exception 'Removing the weekly plan changed the monthly plan.';
+    raise exception 'Removing the weekly plan changed the monthly plan or a different subject.';
   end if;
 
   perform set_config('request.jwt.claims', jsonb_build_object('sub', staff_account, 'role', 'authenticated')::text, true);
   if exists (select 1 from public.syllabus_tracker_plans) then raise exception 'Staff could read admin plans.'; end if;
   begin
-    perform public.save_syllabus_tracker_plan(assignment_id, 'week', period_start, target_items);
+    perform public.save_subject_syllabus_plan(staff_batch, subject_id, 'week', period_start, target_items);
     raise exception 'Staff could save an admin plan.';
   exception when insufficient_privilege then null;
   end;
