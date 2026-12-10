@@ -504,10 +504,7 @@ export function Shell({
                             key={item.id}
                             href={base + "/notifications"}
                             className={"notification-popover-item " + (item.unread ? "is-unread" : "")}
-                            onClick={() => {
-                              setBellOpen(false);
-                              onMarkNotificationsRead?.();
-                            }}
+                            onClick={() => setBellOpen(false)}
                           >
                             <div className="notification-popover-title">
                               {item.unread && <span className="notification-popover-dot" aria-hidden="true" />}
@@ -541,10 +538,7 @@ export function Shell({
                       <Link
                         className="text-link"
                         href={base + "/notifications"}
-                        onClick={() => {
-                          setBellOpen(false);
-                          onMarkNotificationsRead?.();
-                        }}
+                        onClick={() => setBellOpen(false)}
                       >
                         Open inbox
                       </Link>

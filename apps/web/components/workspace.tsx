@@ -52,6 +52,15 @@ const CalendarPage = dynamic(() => import("./calendar").then(mod => mod.Calendar
 
 type Query = { create?: string; student?: string; staff?: string; report?: string; recipient?: string; assessment?: string };
 
+function cachedNotificationReads(key: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function applyPsychDemo(local: Data, command: Record<string, unknown>, psychologistId: string): Data {
   const op = String(command.operation ?? "");
   const payload = (command.payload as Record<string, unknown> | undefined) ?? {};
@@ -226,6 +235,7 @@ export function Workspace({
   query,
   staffId,
   psychologistId,
+  notificationAccountId,
 }: {
   role: Role;
   actorRole?: ActorRole;
@@ -238,6 +248,7 @@ export function Workspace({
   query: Query;
   staffId?: string | null;
   psychologistId?: string | null;
+  notificationAccountId?: string;
 }) {
   const effectiveRole: ActorRole = actorRole ?? role;
   const base = (demo ? "/demo" : "") + "/" + role;
@@ -310,54 +321,73 @@ export function Workspace({
     !demo && settingsRow?.logo_path
       ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
       : undefined;
-  const seenKey = `scm_notifications_seen:${effectiveRole}:${String(list(data, "institutions")[0]?.id ?? (demo ? "demo" : "default"))}`;
-  const [seenAt, setSeenAt] = useState<string | null | undefined>(undefined);
+  const notificationReadKey = `scm:user:notification-reads:${effectiveRole}:${demo ? "demo" : notificationAccountId}`;
+  const [cachedReads, setCachedReads] = useState<{ key: string; ids: string[] } | null>(null);
+  const markingNotifications = useRef(false);
   const notifications = useMemo(
     () => list(data, "notifications").slice().sort((a, b) => String(b.published_at ?? "").localeCompare(String(a.published_at ?? ""))),
     [data]
   );
-  const notificationsVersion = useMemo(
-    () => notifications.map(item => `${item.id}:${String(item.published_at ?? "")}`).join("|"),
-    [notifications]
-  );
-
-  const markNotificationsSeen = useCallback(() => {
-    const latestMs = notifications.reduce((max, item) => {
-      const ms = Date.parse(String(item.published_at ?? ""));
-      return Number.isFinite(ms) && ms > max ? ms : max;
-    }, 0);
-    const latest = new Date(latestMs > 0 ? Math.max(latestMs, Date.now()) : Date.now()).toISOString();
-    try {
-      localStorage.setItem(seenKey, latest);
-    } catch { }
-    setSeenAt(latest);
-  }, [notifications, seenKey]);
 
   useEffect(() => {
-    if (route === "notifications") {
-      markNotificationsSeen();
-      return;
-    }
+    const load = () => setCachedReads({ key: notificationReadKey, ids: cachedNotificationReads(notificationReadKey) });
+    load();
+    const sync = (event: StorageEvent) => {
+      if (event.key === notificationReadKey) load();
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [notificationReadKey]);
+
+  const readNotificationIds = useMemo(() => new Set([
+    ...list(data, "notification_read_receipts").map(receipt => receipt.id),
+    ...(cachedReads?.key === notificationReadKey ? cachedReads.ids : []),
+  ]), [cachedReads, data, notificationReadKey]);
+
+  const markNotificationsSeen = useCallback(async () => {
+    if (effectiveRole === "admin" || cachedReads?.key !== notificationReadKey || markingNotifications.current) return;
+    const unreadIds = notifications.filter(item => !readNotificationIds.has(item.id)).map(item => item.id);
+    if (!unreadIds.length) return;
+
+    markingNotifications.current = true;
     try {
-      setSeenAt(localStorage.getItem(seenKey));
-    } catch {
-      setSeenAt(null);
+      let confirmedIds = unreadIds;
+      if (!demo) {
+        const response = await scmFetch("/api/academic/notifications?portal=staff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(unreadIds),
+        });
+        const result = await scmJson<{ readIds?: string[]; error?: string }>(response);
+        if (!response.ok || !Array.isArray(result.readIds)) {
+          throw new Error(result.error ?? "Could not mark notifications as read. Try again.");
+        }
+        confirmedIds = result.readIds;
+      }
+
+      if (confirmedIds.length === 0) return;
+      const ids = [...new Set([...cachedReads.ids, ...cachedNotificationReads(notificationReadKey), ...confirmedIds])];
+      try {
+        localStorage.setItem(notificationReadKey, JSON.stringify(ids));
+      } catch {
+        // Live receipts are already saved on the server.
+      }
+      setCachedReads({ key: notificationReadKey, ids });
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not mark notifications as read. Try again.");
+    } finally {
+      markingNotifications.current = false;
     }
-  }, [markNotificationsSeen, notificationsVersion, route, seenKey]);
+  }, [cachedReads, demo, effectiveRole, notificationReadKey, notifications, readNotificationIds]);
+
+  useEffect(() => {
+    if (route === "notifications") void markNotificationsSeen();
+  }, [markNotificationsSeen, route]);
 
   const isUnreadItem = useCallback(
-    (item: Item) => {
-      if (effectiveRole === "admin" || route === "notifications" || seenAt === undefined) return false;
-      if (seenAt !== null) {
-        const seenMs = Date.parse(seenAt);
-        if (Number.isFinite(seenMs)) {
-          const publishedMs = Date.parse(String(item.published_at ?? ""));
-          return Number.isFinite(publishedMs) && publishedMs > seenMs;
-        }
-      }
-      return true;
-    },
-    [effectiveRole, route, seenAt]
+    (item: Item) => effectiveRole !== "admin" && route !== "notifications"
+      && cachedReads?.key === notificationReadKey && !readNotificationIds.has(item.id),
+    [cachedReads?.key, effectiveRole, notificationReadKey, readNotificationIds, route]
   );
 
   const unreadNotifications = useMemo(

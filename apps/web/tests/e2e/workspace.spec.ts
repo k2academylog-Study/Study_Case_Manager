@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { demoData } from "../../lib/demo";
 
 for (const portal of ["admin", "staff"] as const) {
   test(`${portal} views guidance within the page without downloading`, async ({ page }) => {
@@ -363,6 +364,45 @@ test("admin deletes single and multiple teaching assignment records", async ({ p
   await batchModal.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.getByText("2 teaching assignments deleted successfully.")).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(initialCount - 3);
+});
+
+test("read staff notifications stay read through refreshes and changes to their timestamp", async ({ page }) => {
+  await page.addInitScript(data => {
+    const key = "study-case-manager-demo-v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+  }, demoData());
+  const dashboard = "/scm/demo/staff/dashboard";
+  await page.goto(dashboard);
+  await page.getByRole("button", { name: "Notifications (1 message is available)" }).click();
+  await page.getByRole("button", { name: "Mark as read" }).click();
+
+  const caughtUp = page.getByRole("button", { name: "Notifications (no new messages)" });
+  await expect(caughtUp).toBeVisible();
+  await page.reload();
+  await expect(caughtUp).toBeVisible();
+
+  await page.evaluate(() => {
+    const key = "study-case-manager-demo-v1";
+    const data = JSON.parse(localStorage.getItem(key)!);
+    data.notifications[0].published_at = "2099-01-01T00:00:00Z";
+    data.notifications.push({
+      id: crypto.randomUUID(),
+      title: "A different notification",
+      body: "The older publication time does not mark this message as read.",
+      published_at: "2000-01-01T00:00:00Z",
+    });
+    localStorage.setItem(key, JSON.stringify(data));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+
+  await page.getByRole("button", { name: "Notifications (1 message is available)" }).click();
+  const preview = page.getByRole("dialog", { name: "Notifications preview" });
+  await expect(preview.getByRole("link", { name: /Faculty planning meeting/ })).not.toHaveClass(/is-unread/);
+  await expect(preview.getByRole("link", { name: /A different notification/ })).toHaveClass(/is-unread/);
+  await preview.getByRole("link", { name: "Open inbox" }).click();
+  await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
+  await page.goto(dashboard);
+  await expect(caughtUp).toBeVisible();
 });
 
 test("staff and psychologist topbar bell displays unread messages and quick preview popover", async ({ page }) => {

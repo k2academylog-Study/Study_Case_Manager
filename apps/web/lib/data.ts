@@ -169,6 +169,23 @@ const psychologyTables = [
   "psychology_audit_logs",
 ];
 
+async function loadNotificationReadReceipts(data: Data, user: NonNullable<Awaited<ReturnType<typeof actor>>>) {
+  const ids = list(data, "notifications").map(notification => notification.id);
+  if (user.role === "admin" || !ids.length) return;
+  const { data: receipts, error } = await user.client
+    .from("notification_read_receipts")
+    .select("notification_id")
+    .eq("institution_id", user.institution_id)
+    .eq("user_id", user.userId)
+    .in("notification_id", ids);
+  if (error) {
+    // Keep the workspace available while the receipt migration is being deployed.
+    console.warn("Notification read receipts could not be loaded:", error.code);
+    return;
+  }
+  data.notification_read_receipts = (receipts ?? []).map((row: { notification_id: string }) => ({ id: row.notification_id }));
+}
+
 export async function loadData(route: string, options: DataOptions = {}): Promise<Data> {
   const user = await actor(options.portal);
   if (!user) return {};
@@ -209,6 +226,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     });
     const data = Object.fromEntries(entries);
     data.dataset_limits = [];
+    await loadNotificationReadReceipts(data, user);
     return data;
   }
 
@@ -432,5 +450,6 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     data.sent_staff_messages = (messages ?? []) as unknown as Item[];
   }
 
+  await loadNotificationReadReceipts(data, user);
   return data;
 }
