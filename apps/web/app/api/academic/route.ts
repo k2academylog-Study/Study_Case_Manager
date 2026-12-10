@@ -580,19 +580,22 @@ export async function POST(request: Request) {
       });
 
       if (!assignmentId) return fail("Could not determine teaching assignment for this batch.", 400);
+      const { practice_entries, ...session } = cmd.session;
       const sessionPayload = {
-        ...cmd.session,
+        ...session,
         staff_assignment_id: assignmentId,
         subject_id: resolvedSubjectId || cmd.session.subject_id || null,
         duration_minutes: cmd.session.duration_minutes || 45
       };
-      const { data, error } = await client.rpc("record_class_session", {
+      const { data, error } = await client.rpc(practice_entries ? "record_class_session_with_practice" : "record_class_session", {
         p_session: sessionPayload,
         p_topics: cmd.topics || [],
         p_subtopics: cmd.subtopics || [],
         p_roster: cmd.roster,
         p_in_progress_subtopics: cmd.in_progress_subtopics || [],
+        ...(practice_entries ? { p_practice_entries: practice_entries } : {}),
       });
+      if (practice_entries && error?.code === "PGRST202") return fail("Chapter Practice Mode requires the latest database migration.", 503);
       return error ? databaseError(error) : NextResponse.json({ id: data });
     }
     if (cmd.operation === "work-topics") {

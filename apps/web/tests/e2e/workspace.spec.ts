@@ -1,6 +1,31 @@
 import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 
+test("class attendance practice activities update chapter gaps in admin staff analytics", async ({ page }) => {
+  const { classes, batches } = demoData();
+  const classId = classes.find(item => item.name === "Class 6")!.id;
+  const batchId = batches.find(item => item.class_id === classId && item.name === "Batch A")!.id;
+  await page.goto("/scm/demo/staff/attendance");
+  await page.getByRole("button", { name: "Mark attendance", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Attendance class" }).selectOption(classId);
+  await dialog.getByRole("combobox", { name: "Attendance batch" }).selectOption(batchId);
+  await dialog.getByRole("button", { name: "Select Practice" }).click();
+  await dialog.getByRole("combobox", { name: "Practice chapter" }).selectOption({ label: "Core concepts" });
+  const activities = dialog.getByRole("group", { name: "Practice mode activities" });
+  for (const activity of ["Problem Solving", "Activity", "Self Study", "Library", "Handwriting"]) {
+    await activities.getByRole("button", { name: activity, exact: true }).click();
+  }
+  await dialog.getByText("Mark all present", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save Attendance" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/scm/demo/admin/analytics/staff");
+  const coverage = page.getByRole("region", { name: "Practice Mode gaps", exact: true });
+  const row = coverage.getByRole("row").filter({ hasText: /Priya Sharma.*Class 6.*Batch A.*Mathematics.*Core concepts/ });
+  await expect(row.getByRole("cell", { name: "Revision", exact: true })).toBeVisible();
+});
+
 test("admin saves weekly and monthly syllabus targets by subject without a teaching assignment", async ({ page }) => {
   const demo = demoData();
   const assignment = demo.staff_assignments[0];

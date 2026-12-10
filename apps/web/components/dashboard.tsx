@@ -12,6 +12,7 @@ import { AcademicCharts } from "./academic-charts";
 import { AnimatedAccordion, AnimatedCard, AnimatedChart, AnimatedCounter, AnimatedProgressBar } from "./motion";
 import { Empty, Initials, PageHeading, Status } from "./ui";
 import { StaffDashboard } from "./staff-dashboard";
+import { StaffPracticeCoverage } from "./staff-practice-coverage";
 
 const pct = (value: number | null) => value === null ? "—" : value + "%";
 function subjectTone(value: number | null) {
@@ -220,6 +221,9 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
           )}
         </div>
       </section>
+    )}
+    {role === "admin" && analytics === "staff" && (
+      <StaffPracticeCoverage data={data} filters={filters} selectedStaffId={selectedStaffId} through={filters.to || today} />
     )}
     {analytics === "students" && (
       <section className="panel dashboard-panel no-print" style={{ marginBottom: 16 }}>

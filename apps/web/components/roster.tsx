@@ -18,8 +18,10 @@ import {
   extractPracticeActivitiesFromNotes,
   formatPracticeModeSummary,
   practiceActivitiesForClass,
+  type ChapterPractice,
   type PracticeActivity,
 } from "@/lib/practice-mode";
+import { chaptersForPractice, indexPracticeSessionChapters, recordedChapterPractice } from "@/lib/practice-coverage";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { deriveChapterStatus, deriveTopicStatus, findAttendanceSession, matchesSyllabusSubject, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { readSpreadsheet } from "@/lib/spreadsheet";
@@ -303,8 +305,14 @@ export function AttendanceEditor({
   };
   const initialParsedNotes = extractPracticeActivitiesFromNotes(entry?.notes);
   const [notes, setNotes] = useState(initialParsedNotes.cleanNotes);
-  const [practiceModes, setPracticeModes] = useState<PracticeActivity[]>(initialParsedNotes.activities);
-  const [showPracticeMode, setShowPracticeMode] = useState(() => initialParsedNotes.activities.length > 0);
+  const practiceSessionChapters = useMemo(() => indexPracticeSessionChapters(data), [data]);
+  const initialPractice = useMemo(() => recordedChapterPractice(entry, entry ? practiceSessionChapters.get(entry.id) : undefined),
+    [entry, practiceSessionChapters]);
+  const [practiceEntries, setPracticeEntries] = useState<ChapterPractice[]>(initialPractice.entries);
+  const [unlinkedPractice, setUnlinkedPractice] = useState<PracticeActivity[]>(initialPractice.unlinked);
+  const [practiceChapterId, setPracticeChapterId] = useState(initialPractice.entries[0]?.chapter_id ?? "");
+  const [showPracticeMode, setShowPracticeMode] = useState(() => initialPractice.entries.length > 0 || initialPractice.unlinked.length > 0);
+  const practiceEdited = useRef(false);
   const [notice, setNotice] = useState<ReactNode>("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -367,23 +375,42 @@ export function AttendanceEditor({
     () => new Set<PracticeActivity>(practiceConfig.activities),
     [practiceConfig.activities]
   );
+  const practiceChapters = useMemo(() => chaptersForPractice(data, selectedBatch, selectedSubject),
+    [data, selectedBatch, selectedSubject]);
+  const validPracticeEntries = useMemo(() => {
+    const chapterIds = new Set(practiceChapters.map(chapter => chapter.id));
+    return practiceEntries.flatMap(entry => {
+      const activities = entry.activities.filter(activity => allowedPracticeSet.has(activity));
+      return chapterIds.has(entry.chapter_id) && activities.length ? [{ chapter_id: entry.chapter_id, activities }] : [];
+    });
+  }, [practiceChapters, practiceEntries, allowedPracticeSet]);
   const activePracticeModes = useMemo(
-    () => practiceModes.filter(item => allowedPracticeSet.has(item)),
-    [practiceModes, allowedPracticeSet]
+    () => validPracticeEntries.find(entry => entry.chapter_id === practiceChapterId)?.activities ?? [],
+    [validPracticeEntries, practiceChapterId]
   );
 
-  useEffect(() => {
-    setPracticeModes(prev => {
-      const next = prev.filter(item => allowedPracticeSet.has(item));
-      return next.length === prev.length ? prev : next;
+  function selectPracticeChapter(chapterId: string) {
+    setPracticeChapterId(chapterId);
+    if (!chapterId || !unlinkedPractice.length) return;
+    practiceEdited.current = true;
+    setPracticeEntries(previous => {
+      const existing = previous.find(entry => entry.chapter_id === chapterId)?.activities ?? [];
+      const activities = [...new Set([...existing, ...unlinkedPractice])];
+      return [...previous.filter(entry => entry.chapter_id !== chapterId), { chapter_id: chapterId, activities }];
     });
-  }, [allowedPracticeSet]);
+    setUnlinkedPractice([]);
+  }
 
-  const togglePracticeMode = (activity: PracticeActivity) => {
-    setPracticeModes(prev =>
-      prev.includes(activity) ? prev.filter(item => item !== activity) : [...prev, activity]
-    );
-  };
+  function togglePracticeMode(activity: PracticeActivity) {
+    if (!practiceChapterId) return;
+    practiceEdited.current = true;
+    setPracticeEntries(previous => {
+      const existing = previous.find(entry => entry.chapter_id === practiceChapterId)?.activities ?? [];
+      const activities = existing.includes(activity) ? existing.filter(item => item !== activity) : [...existing, activity];
+      const otherChapters = previous.filter(entry => entry.chapter_id !== practiceChapterId);
+      return activities.length ? [...otherChapters, { chapter_id: practiceChapterId, activities }] : otherChapters;
+    });
+  }
 
   // Strictly match syllabi for the chosen subject and class
   const currentSyllabi = useMemo(() => {
@@ -852,26 +879,32 @@ export function AttendanceEditor({
     }])));
     if (scopeChanged) {
       timeManuallyEdited.current = false;
+      practiceEdited.current = false;
       if (existingSessionForBatchDay) {
         const recordedDuration = Number(existingSessionForBatchDay.duration_minutes ?? duration);
         const recordedEnd = existingSessionForBatchDay.actual_end ? extractTime(existingSessionForBatchDay.actual_end) : getNowInTimezone();
         const parsedSessionNotes = extractPracticeActivitiesFromNotes(existingSessionForBatchDay.notes);
         setDuration(recordedDuration);
         setNotes(parsedSessionNotes.cleanNotes);
-        setPracticeModes(parsedSessionNotes.activities);
-        if (parsedSessionNotes.activities.length > 0) setShowPracticeMode(true);
+        const practice = recordedChapterPractice(existingSessionForBatchDay, practiceSessionChapters.get(existingSessionForBatchDay.id));
+        setPracticeEntries(practice.entries);
+        setUnlinkedPractice(practice.unlinked);
+        setPracticeChapterId(practice.entries[0]?.chapter_id ?? "");
+        if (practice.entries.length || practice.unlinked.length) setShowPracticeMode(true);
         setEndTime(recordedEnd);
         setStartTime(existingSessionForBatchDay.actual_start ? extractTime(existingSessionForBatchDay.actual_start) : addMinutesToTime(recordedEnd, -recordedDuration));
       } else {
         const nowTime = getNowInTimezone();
         setCurrentLocalTime(nowTime);
         setNotes("");
-        setPracticeModes([]);
+        setPracticeEntries([]);
+        setUnlinkedPractice([]);
+        setPracticeChapterId("");
         setEndTime(nowTime);
         setStartTime(addMinutesToTime(nowTime, -duration));
       }
     }
-  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone]);
+  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone, practiceSessionChapters]);
 
   useEffect(() => {
     const refreshTime = () => {
@@ -1030,7 +1063,10 @@ export function AttendanceEditor({
       const actual_start = localTime(`${startDay}T${effectiveStart}`, timezone) || new Date(Date.now() - duration * 60000).toISOString();
       const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date().toISOString();
 
-      const practiceSummary = formatPracticeModeSummary(activePracticeModes);
+      const activities = [...new Set([...practiceEntries.flatMap(entry => entry.activities), ...unlinkedPractice])];
+      const practiceSummary = formatPracticeModeSummary(activities);
+      const savePractice = practiceEdited.current ||
+        (!Array.isArray(existingSessionForBatchDay?.practice_entries) && validPracticeEntries.length > 0);
       const noteParts = [taughtSummary, practiceSummary, notes.trim()].filter(Boolean);
       const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
       let requestId = existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : attendanceRequestIds.current.get(attendanceScope);
@@ -1056,7 +1092,8 @@ export function AttendanceEditor({
           actual_end,
           status: "completed",
           revision: existingSessionForBatchDay?.revision === true,
-          notes: finalNotes
+          notes: finalNotes,
+          ...(savePractice ? { practice_entries: validPracticeEntries } : {}),
         },
         topics: topicsToRecord,
         subtopics: visibleSubtopics.filter(subtopic => selectedSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
@@ -1208,6 +1245,7 @@ export function AttendanceEditor({
         {/* Respective Class selector */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <select
+            aria-label="Attendance class"
             value={selectedClass}
             onChange={e => setSelectedClass(e.target.value)}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
@@ -1227,6 +1265,7 @@ export function AttendanceEditor({
         {/* Respective Batch selector */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <select
+            aria-label="Attendance batch"
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
             disabled={!selectedClass}
@@ -1831,15 +1870,15 @@ export function AttendanceEditor({
                 </span>
               </div>
               <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
-                If no lecture was taught, tick the class activities conducted in this session
+                Record the activities conducted for each chapter in this session.
               </small>
             </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {activePracticeModes.length > 0 && (
+            {validPracticeEntries.length > 0 && (
               <span className="practice-count-pill">
-                {activePracticeModes.length} Selected
+                {validPracticeEntries.length} {validPracticeEntries.length === 1 ? "chapter" : "chapters"} recorded
               </span>
             )}
             <button
@@ -1868,6 +1907,21 @@ export function AttendanceEditor({
 
         {showPracticeMode && (
           <div className="practice-mode-body">
+            <label className="stack-field">
+              Practice chapter
+              <select value={practiceChapters.some(chapter => chapter.id === practiceChapterId) ? practiceChapterId : ""}
+                onChange={event => selectPracticeChapter(event.target.value)} disabled={!practiceChapters.length}>
+                <option value="">Select a chapter</option>
+                {practiceChapters.map(chapter => {
+                  const count = validPracticeEntries.find(entry => entry.chapter_id === chapter.id)?.activities.length;
+                  return <option key={chapter.id} value={chapter.id}>
+                    {String(chapter.name)}{count ? ` · ${count} recorded` : ""}
+                  </option>;
+                })}
+              </select>
+            </label>
+            {unlinkedPractice.length > 0 && <small>Choose a chapter for the existing activities ({unlinkedPractice.join(", ")}).</small>}
+            {!practiceChapters.length && <small>No curriculum chapters are available for the selected batch and subject.</small>}
             <div className="practice-mode-grid" role="group" aria-label="Practice mode activities">
               {practiceConfig.activities.map(activity => {
                 const isSelected = activePracticeModes.includes(activity);
@@ -1889,6 +1943,7 @@ export function AttendanceEditor({
                     key={activity}
                     type="button"
                     aria-pressed={isSelected}
+                    disabled={!practiceChapters.some(chapter => chapter.id === practiceChapterId)}
                     onClick={() => togglePracticeMode(activity)}
                     className={"practice-mode-chip" + (isSelected ? " active" : "")}
                   >

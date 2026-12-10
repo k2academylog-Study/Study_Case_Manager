@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fieldsFor, modules } from "./catalog";
+import { MIDDLE_PRACTICE_ACTIVITIES } from "./practice-mode";
 
 const id=z.uuid();
 const date=z.iso.date();
@@ -63,7 +64,11 @@ const schema=z.discriminatedUnion("operation",[
       notes:note,
       revision:z.boolean().optional(),
       actual_start:dateTime.nullish(),
-      actual_end:dateTime.nullish()
+      actual_end:dateTime.nullish(),
+      practice_entries:z.array(z.object({
+        chapter_id:id,
+        activities:z.array(z.enum(MIDDLE_PRACTICE_ACTIVITIES)).min(1).max(MIDDLE_PRACTICE_ACTIVITIES.length),
+      })).max(500).optional(),
     }),
     topics:z.array(id).max(500).optional(),
     subtopics:z.array(id).max(500).optional(),

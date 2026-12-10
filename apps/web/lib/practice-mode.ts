@@ -16,6 +16,7 @@ export const MIDDLE_PRACTICE_ACTIVITIES = [
 ] as const;
 
 export type PracticeActivity = (typeof MIDDLE_PRACTICE_ACTIVITIES)[number];
+export type ChapterPractice = { chapter_id: string; activities: PracticeActivity[] };
 
 const PRACTICE_TAG_PREFIX = "Practice Mode:";
 
