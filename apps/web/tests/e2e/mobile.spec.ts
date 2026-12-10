@@ -225,6 +225,49 @@ test.describe("Mobile attendance editor", () => {
     await expect(topic).toHaveCount(0);
   });
 
+  test("saved completed topics disappear and in-progress subtopics carry over", async ({ page }) => {
+    const today = dateKey();
+    const yesterday = relativeDate(today, -1);
+    const data = demoData(today);
+    const teacher = list(data, "staff")[0];
+    const physics = list(data, "subjects").find(subject => subject.name === "Physics")!;
+    const classEleven = list(data, "classes").find(row => row.name === "Class 11")!;
+    const batch = list(data, "batches").find(row => row.class_id === classEleven.id)!;
+    const assignment = list(data, "staff_assignments").find(row => row.staff_id === teacher.id)!;
+    const topic = list(data, "topics").find(row => row.name === "Errors and Significant Figures")!;
+    const [completed, unfinished] = list(data, "subtopics").filter(row => row.topic_id === topic.id);
+    await page.addInitScript(demo => {
+      const key = "study-case-manager-demo-v1";
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(demo));
+    }, {
+      ...data,
+      class_sessions: [],
+      session_topics: [],
+      session_subtopics: [],
+      topic_progress: [],
+      staff_assignments: [{ ...assignment, batch_id: batch.id, subject_id: physics.id }],
+    });
+
+    const url = "/scm/demo/staff/attendance?create=1";
+    await page.goto(url);
+    const dialog = page.getByRole("dialog", { name: "Mark Attendance" });
+    await dialog.locator('input[type="date"]').fill(yesterday);
+    await dialog.getByRole("button", { name: "Expand All" }).click();
+    await dialog.getByRole("checkbox", { name: String(completed.name), exact: true }).click();
+    await dialog.getByRole("button", { name: `In Progress: ${unfinished.name}`, exact: true }).click();
+    await dialog.getByText("Mark all present", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Save Attendance", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.goto(url);
+    await expect(dialog.locator('input[type="date"]')).toHaveValue(today);
+    await dialog.getByRole("button", { name: "Expand All" }).click();
+    await expect(dialog.getByRole("checkbox", { name: String(completed.name), exact: true })).toHaveCount(0);
+    const carriedOver = dialog.getByRole("checkbox", { name: String(unfinished.name) });
+    await expect(carriedOver).toContainText("In progress earlier");
+    await expect(carriedOver).not.toBeChecked();
+  });
+
   test("assignment dropdown fits the form with empty and long selections", async ({ page }) => {
     const data = demoData();
     const title = "Review " + "UninterruptedAssignmentReference".repeat(5);

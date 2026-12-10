@@ -20,7 +20,7 @@ import {
   type PracticeActivity,
 } from "@/lib/practice-mode";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
-import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
+import { deriveChapterStatus, deriveTopicStatus, findAttendanceSession, matchesSyllabusSubject, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { readSpreadsheet } from "@/lib/spreadsheet";
 import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
@@ -80,9 +80,10 @@ export function AttendanceEditor({
   const initialAssignment = useMemo(() => list(data, "staff_assignments").find(a => a.id === initialAssignmentId), [data, initialAssignmentId]);
   const initialTeacherId = useMemo(() => {
     if (initialAssignment?.staff_id) return String(initialAssignment.staff_id);
+    if (entry?.staff_id) return String(entry.staff_id);
     if (staffId) return staffId;
     return allStaff[0]?.id ?? "";
-  }, [initialAssignment, staffId, allStaff]);
+  }, [initialAssignment, entry?.staff_id, staffId, allStaff]);
 
   const [selectedStaffId, setSelectedStaffId] = useState<string>(initialTeacherId);
   const currentStaff = useMemo(() => {
@@ -115,8 +116,8 @@ export function AttendanceEditor({
   }, [subjectScope]);
 
   const initialSubjectId = useMemo(() => {
-    if (entry?.subject_id) return String(entry.subject_id);
     if (initialAssignment?.subject_id) return String(initialAssignment.subject_id);
+    if (entry?.subject_id) return String(entry.subject_id);
     const nonGeneral = handledSubjects.find(s => s.name.toLowerCase() !== "general");
     return nonGeneral?.id ?? handledSubjects[0]?.id ?? list(data, "subjects")[0]?.id ?? "";
   }, [entry, initialAssignment, handledSubjects, data]);
@@ -139,14 +140,11 @@ export function AttendanceEditor({
 
   const teacherAssignmentsForSubject = useMemo(() => {
     if (!currentStaff) return [];
-    return list(data, "staff_assignments").filter(a => {
-      if (a.staff_id !== currentStaff.id || a.active === false) return false;
-      if (!selectedSubject) return true;
-      if (a.subject_id === selectedSubject) return true;
-      const subName = list(data, "subjects").find(s => s.id === a.subject_id)?.name;
-      return subName && selectedSubjectObj?.name && String(subName).toLowerCase() === String(selectedSubjectObj.name).toLowerCase();
-    });
-  }, [currentStaff, selectedSubject, selectedSubjectObj, data]);
+    return list(data, "staff_assignments").filter(a =>
+      a.staff_id === currentStaff.id && a.active !== false
+      && (!selectedSubject || matchesSyllabusSubject(data, selectedSubject, a.subject_id))
+    );
+  }, [currentStaff, selectedSubject, data]);
 
   const assignedBatchIds = useMemo(() => {
     return new Set(teacherAssignmentsForSubject.map(a => a.batch_id).filter(Boolean));
@@ -159,7 +157,7 @@ export function AttendanceEditor({
     );
   }, [assignedBatchIds, data]);
 
-  const initialBatchId = String(entry?.batch_id ?? initialAssignment?.batch_id ?? "");
+  const initialBatchId = String(initialAssignment?.batch_id ?? entry?.batch_id ?? "");
   const initialBatch = list(data, "batches").find(b => b.id === initialBatchId);
   const initialClassId = String(initialBatch?.class_id ?? list(data, "classes")[0]?.id ?? "");
 
@@ -173,21 +171,13 @@ export function AttendanceEditor({
   const [duration, setDuration] = useState<number>(Number(entry?.duration_minutes ?? 45));
 
   // Handler when subject is switched -> auto-select respective class and batch
-  const handleSubjectChange = (newSubjectId: string) => {
+  const handleSubjectChange = (newSubjectId: string, teacherId = currentStaff?.id) => {
     setSelectedSubject(newSubjectId);
-    topicDraftEdited.current = true;
-    setSelectedTopicIds(new Set());
-    setSelectedSubtopicIds(new Set());
-    setInProgressSubtopicIds(new Set());
 
-    const newSubObj = handledSubjects.find(s => s.id === newSubjectId) || list(data, "subjects").find(s => s.id === newSubjectId);
-    const subAsgns = currentStaff ? list(data, "staff_assignments").filter(a => {
-      if (a.staff_id !== currentStaff.id || a.active === false) return false;
-      if (!newSubjectId) return true;
-      if (a.subject_id === newSubjectId) return true;
-      const subName = list(data, "subjects").find(s => s.id === a.subject_id)?.name;
-      return subName && newSubObj?.name && String(subName).toLowerCase() === String(newSubObj.name).toLowerCase();
-    }) : [];
+    const subAsgns = list(data, "staff_assignments").filter(a =>
+      Boolean(teacherId && a.staff_id === teacherId && a.active !== false
+        && (!newSubjectId || matchesSyllabusSubject(data, newSubjectId, a.subject_id)))
+    );
 
     const newAssignedBatchIds = new Set(subAsgns.map(a => a.batch_id).filter(Boolean));
     const newAssignedClassIds = new Set(list(data, "batches").filter(b => newAssignedBatchIds.has(b.id)).map(b => b.class_id).filter(Boolean));
@@ -222,9 +212,9 @@ export function AttendanceEditor({
     const catalogSubjects = list(data, "subjects");
     const matched = catalogSubjects.find(s => newStaffHandled.some(h => h.toLowerCase() === String(s.name).toLowerCase()));
     if (matched) {
-      handleSubjectChange(matched.id);
+      handleSubjectChange(matched.id, newStaffId);
     } else if (newStaffHandled.length > 0) {
-      handleSubjectChange("name:" + newStaffHandled[0]);
+      handleSubjectChange("name:" + newStaffHandled[0], newStaffId);
     }
   };
 
@@ -316,7 +306,7 @@ export function AttendanceEditor({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
-  const [request] = useState(String(entry?.request_id ?? crypto.randomUUID()));
+  const attendanceRequestIds = useRef(new Map<string, string>());
 
   useEffect(() => {
     if (selectedClass) {
@@ -345,19 +335,16 @@ export function AttendanceEditor({
     if (newEnd) setStartTime(addMinutesToTime(newEnd, -duration));
   };
 
-  // Detect existing session for this batch and day if entry was not specifically passed
-  const existingSessionForBatchDay = useMemo(() => {
-    if (entry) return entry;
-    if (!selectedBatch || !day) return null;
-    return list(data, "class_sessions").find(s => {
-      if (s.date !== day) return false;
-      if (s.batch_id === selectedBatch) return true;
-      const asgn = list(data, "staff_assignments").find(a => a.id === s.staff_assignment_id);
-      return asgn?.batch_id === selectedBatch;
-    }) ?? null;
-  }, [entry, selectedBatch, day, data]);
+  const attendanceStaffId = currentStaff?.id ?? staffId ?? undefined;
+  const existingSessionForBatchDay = useMemo(() => findAttendanceSession(data, {
+    batchId: selectedBatch,
+    subjectId: selectedSubject,
+    day,
+    staffId: attendanceStaffId,
+    preferredSessionId: entry?.id,
+  }), [data, selectedBatch, selectedSubject, day, attendanceStaffId, entry?.id]);
 
-  const activeSessionId = existingSessionForBatchDay?.id ?? entry?.id;
+  const activeSessionId = existingSessionForBatchDay?.id;
 
   const selectedSubjectName = useMemo(() => {
     if (!selectedSubject) return "";
@@ -398,28 +385,11 @@ export function AttendanceEditor({
 
   // Strictly match syllabi for the chosen subject and class
   const currentSyllabi = useMemo(() => {
-    const allSyllabi = list(data, "syllabi");
-    if (!selectedSubject && !selectedSubjectName) return [];
-
-    const isSyllabusForSubject = (s: Item) => {
-      if (selectedSubject && s.subject_id === selectedSubject) return true;
-      const subObj = list(data, "subjects").find(sub => sub.id === s.subject_id);
-      const subName = String(subObj?.name ?? "").trim().toLowerCase();
-      const targetName = selectedSubjectName.toLowerCase();
-      if (targetName && subName === targetName) return true;
-      if (targetName && String(s.name ?? "").toLowerCase().includes(targetName)) return true;
-      return false;
-    };
-
-    // 1. Match both class AND subject
-    if (selectedClass) {
-      const classAndSubject = allSyllabi.filter(s => s.class_id === selectedClass && isSyllabusForSubject(s));
-      if (classAndSubject.length > 0) return classAndSubject;
-    }
-
-    // 2. If no class-specific curriculum exists, match subject syllabi
-    return allSyllabi.filter(s => isSyllabusForSubject(s));
-  }, [data, selectedClass, selectedSubject, selectedSubjectName]);
+    if (!selectedClass || !selectedSubject) return [];
+    return list(data, "syllabi").filter(s =>
+      s.class_id === selectedClass && matchesSyllabusSubject(data, selectedSubject, s.subject_id)
+    );
+  }, [data, selectedClass, selectedSubject]);
 
   const matchingChapters = useMemo(() => {
     if (currentSyllabi.length === 0) return [];
@@ -450,8 +420,8 @@ export function AttendanceEditor({
   }, [data]);
 
   const priorProgress = useMemo(
-    () => resolveBatchSubjectPriorProgress(data, selectedBatch, selectedSubject, activeSessionId || null),
-    [data, selectedBatch, selectedSubject, activeSessionId]
+    () => resolveBatchSubjectPriorProgress(data, selectedBatch, selectedSubject, activeSessionId, day),
+    [data, selectedBatch, selectedSubject, activeSessionId, day]
   );
 
   const sessionOwnSubtopicIds = useMemo(() => {
@@ -523,11 +493,13 @@ export function AttendanceEditor({
       t => !priorProgress.completedTopicIds.has(String(t.id)) || sessionOwnTopicIds.has(String(t.id))
     );
 
-  const loadedTopicSession = useRef(activeSessionId);
+  const attendanceScope = JSON.stringify([selectedBatch, selectedSubject, day, attendanceStaffId]);
+  const topicScope = JSON.stringify([attendanceScope, selectedClass, activeSessionId]);
+  const loadedTopicScope = useRef(topicScope);
   const topicDraftEdited = useRef(false);
   useEffect(() => {
-    if (loadedTopicSession.current === activeSessionId && (!activeSessionId || topicDraftEdited.current)) return;
-    loadedTopicSession.current = activeSessionId;
+    if (loadedTopicScope.current === topicScope && (!activeSessionId || topicDraftEdited.current)) return;
+    loadedTopicScope.current = topicScope;
     topicDraftEdited.current = false;
     const topRows = activeSessionId
       ? list(data, "session_topics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress")
@@ -537,7 +509,7 @@ export function AttendanceEditor({
     setSelectedTopicIds(new Set(topRows.filter(r => !allSubtopics.some(st => st.topic_id === r.topic_id)).map(r => String(r.topic_id))));
     setSelectedSubtopicIds(new Set(subRows.filter(r => r.status !== "in_progress").map(r => String(r.subtopic_id))));
     setInProgressSubtopicIds(new Set(subRows.filter(r => r.status === "in_progress").map(r => String(r.subtopic_id))));
-  }, [activeSessionId, data]);
+  }, [activeSessionId, data, topicScope]);
 
   const effectiveCompletedSubtopicIds = useMemo(() => {
     const merged = new Set<string>(priorProgress.completedSubtopicIds);
@@ -857,7 +829,7 @@ export function AttendanceEditor({
       .map(record => [String(record.student_id), record])
   ), [data, activeSessionId]);
   const [roster, setRosterState] = useState<Record<string, StudentAttendanceState>>({});
-  const rosterScope = JSON.stringify([selectedBatch, selectedSubject, day, activeSessionId]);
+  const rosterScope = JSON.stringify([attendanceScope, activeSessionId]);
   const loadedRosterScope = useRef<string | null>(null);
   const rosterEdited = useRef(false);
 
@@ -891,6 +863,7 @@ export function AttendanceEditor({
       } else {
         const nowTime = getNowInTimezone();
         setCurrentLocalTime(nowTime);
+        setNotes("");
         setPracticeModes([]);
         setEndTime(nowTime);
         setStartTime(addMinutesToTime(nowTime, -duration));
@@ -1019,7 +992,7 @@ export function AttendanceEditor({
   async function submit() {
     if (busy) return;
     setNotice("");
-    if (!selectedBatch) {
+    if (!selectedBatch || !classBatches.some(batch => batch.id === selectedBatch)) {
       setNotice("Please select a class and batch.");
       return;
     }
@@ -1039,7 +1012,8 @@ export function AttendanceEditor({
     setBusy(true);
     try {
       const assignment = list(data, "staff_assignments").find(
-        a => (!currentStaff || a.staff_id === currentStaff.id) && a.batch_id === selectedBatch && (!selectedSubject || a.subject_id === selectedSubject)
+        a => a.active !== false && (!attendanceStaffId || a.staff_id === attendanceStaffId)
+          && a.batch_id === selectedBatch && matchesSyllabusSubject(data, selectedSubject, a.subject_id)
       );
 
       const targetAssignmentId = existingSessionForBatchDay?.staff_assignment_id
@@ -1056,11 +1030,19 @@ export function AttendanceEditor({
       const practiceSummary = formatPracticeModeSummary(activePracticeModes);
       const noteParts = [taughtSummary, practiceSummary, notes.trim()].filter(Boolean);
       const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
+      let requestId = existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : attendanceRequestIds.current.get(attendanceScope);
+      if (!requestId) {
+        requestId = crypto.randomUUID();
+        attendanceRequestIds.current.set(attendanceScope, requestId);
+      }
+      const visibleTopics = matchingChapters.flatMap(chapter => visibleTopicsForChapter(chapter.id));
+      const topicsToRecord = visibleTopics.filter(topic => selectedTopicIds.has(topic.id)).map(topic => topic.id);
+      const visibleSubtopics = visibleTopics.flatMap(topic => visibleSubtopicsForTopic(topic.id));
 
       await run({
         operation: "session",
         session: {
-          request_id: existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : request,
+          request_id: requestId,
           staff_assignment_id: targetAssignmentId,
           batch_id: selectedBatch,
           subject_id: selectedSubject || null,
@@ -1070,11 +1052,12 @@ export function AttendanceEditor({
           actual_start,
           actual_end,
           status: "completed",
+          revision: existingSessionForBatchDay?.revision === true,
           notes: finalNotes
         },
-        topics: Array.from(selectedTopicIds),
-        subtopics: Array.from(selectedSubtopicIds),
-        in_progress_subtopics: Array.from(inProgressSubtopicIds),
+        topics: topicsToRecord,
+        subtopics: visibleSubtopics.filter(subtopic => selectedSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
+        in_progress_subtopics: visibleSubtopics.filter(subtopic => inProgressSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
         roster: students.map(s => {
           const status = submissionStatus(s.id);
           const isSub = selectedAssignmentId

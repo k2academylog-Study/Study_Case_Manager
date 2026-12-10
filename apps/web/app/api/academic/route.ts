@@ -237,6 +237,8 @@ async function resolveOrProvisionStaffAssignment({
             .select("id")
             .eq("institution_id", institution_id)
             .eq("batch_id", batchId)
+            .eq("staff_id", finalStaffId)
+            .eq("subject_id", subId)
             .eq("active", true)
             .limit(1);
           if (fallback?.[0]?.id) assignmentId = fallback[0].id;

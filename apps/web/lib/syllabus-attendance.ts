@@ -9,6 +9,43 @@ export type PriorProgressSnapshot = {
   inProgressTopicIds: Set<string>;
 };
 
+export function matchesSyllabusSubject(data: Data, selectedSubjectId: string, recordSubjectId: unknown): boolean {
+  const recorded = String(recordSubjectId ?? "");
+  if (!selectedSubjectId || !recorded) return false;
+  if (selectedSubjectId === recorded) return true;
+  if (!selectedSubjectId.startsWith("name:") && !recorded.startsWith("name:")) return false;
+
+  const key = (id: string) => String(id.startsWith("name:")
+    ? id.slice(5)
+    : list(data, "subjects").find(subject => subject.id === id)?.name ?? ""
+  ).trim().toLowerCase();
+  const selectedName = key(selectedSubjectId);
+  return Boolean(selectedName && selectedName === key(recorded));
+}
+
+/** Find the saved attendance for this teacher, batch, subject, and date. */
+export function findAttendanceSession(
+  data: Data,
+  { batchId, subjectId, day, staffId, preferredSessionId }: {
+    batchId: string;
+    subjectId: string;
+    day: string;
+    staffId?: string;
+    preferredSessionId?: string;
+  }
+): Item | undefined {
+  if (!batchId || !subjectId || !day) return undefined;
+  const assignments = new Map(list(data, "staff_assignments").map(row => [row.id, row]));
+  const sessions = list(data, "class_sessions").filter(session => {
+    if (session.date !== day) return false;
+    const assignment = assignments.get(String(session.staff_assignment_id ?? ""));
+    return (assignment?.batch_id ?? session.batch_id) === batchId
+      && (!staffId || (assignment?.staff_id ?? session.staff_id) === staffId)
+      && matchesSyllabusSubject(data, subjectId, assignment?.subject_id ?? session.subject_id);
+  });
+  return sessions.find(session => session.id === preferredSessionId) ?? sessions[0];
+}
+
 /**
  * Derive subtopic, topic, and chapter statuses from explicit subtopic states,
  * enforcing:
@@ -84,54 +121,52 @@ export function deriveChapterStatus(
 }
 
 /**
- * Resolve completed and in-progress topics/subtopics from prior (non-current) sessions
- * and `topic_progress` for a given batch + subject scope.
- * When `excludeSessionId` is provided (Edit mode), items recorded in that session are
- * excluded from the "prior completed" lock so the teacher can freely edit them.
+ * Resolve progress for one batch and subject through the selected attendance day.
+ * The record being edited does not lock its own items.
  */
 export function resolveBatchSubjectPriorProgress(
   data: Data,
   batchId: string,
   subjectId: string,
-  excludeSessionId?: string | null
+  excludeSessionId?: string | null,
+  throughDay?: string
 ): PriorProgressSnapshot {
   const completedSubtopicIds = new Set<string>();
   const inProgressSubtopicIds = new Set<string>();
   const completedTopicIds = new Set<string>();
   const inProgressTopicIds = new Set<string>();
 
-  if (!batchId) {
+  if (!batchId || !subjectId) {
     return { completedSubtopicIds, inProgressSubtopicIds, completedTopicIds, inProgressTopicIds };
   }
 
-  const normalizedSubId = subjectId && !subjectId.startsWith("name:") ? subjectId : "";
-  const subjectName = subjectId.startsWith("name:")
-    ? subjectId.replace(/^name:/, "").trim().toLowerCase()
-    : String(list(data, "subjects").find(s => s.id === subjectId)?.name ?? "").trim().toLowerCase();
-
+  const assignments = new Map(list(data, "staff_assignments").map(row => [row.id, row]));
   const matchingAsgnIds = new Set(
-    list(data, "staff_assignments")
-      .filter(a => {
-        if (a.batch_id !== batchId) return false;
-        if (!subjectId) return true;
-        if (normalizedSubId && a.subject_id === normalizedSubId) return true;
-        const aSubName = String(list(data, "subjects").find(s => s.id === a.subject_id)?.name ?? "").trim().toLowerCase();
-        return Boolean(subjectName && aSubName === subjectName);
-      })
-      .map(a => String(a.id))
+    [...assignments.values()]
+      .filter(a => a.batch_id === batchId && matchesSyllabusSubject(data, subjectId, a.subject_id))
+      .map(a => a.id)
   );
 
-  // Include direct session_topics / session_subtopics from other completed sessions in this batch+subject
-  const otherSessions = list(data, "class_sessions").filter(s => {
-    if (s.status !== "completed") return false;
-    if (excludeSessionId && s.id === excludeSessionId) return false;
-    if (s.staff_assignment_id && matchingAsgnIds.has(String(s.staff_assignment_id))) return true;
-    return s.batch_id === batchId && (!normalizedSubId || s.subject_id === normalizedSubId);
-  });
-  const otherSessionIds = new Set(otherSessions.map(s => String(s.id)));
+  const sessions = new Map(list(data, "class_sessions").filter(session => {
+    if (session.status !== "completed" || session.revision === true) return false;
+    const assignmentId = String(session.staff_assignment_id ?? "");
+    if (assignments.has(assignmentId)) return matchingAsgnIds.has(assignmentId);
+    return session.batch_id === batchId && matchesSyllabusSubject(data, subjectId, session.subject_id);
+  }).map(session => [session.id, session]));
+  const excludedProjectionKeys = new Set<string>();
+  const projectionKey = (assignmentId: unknown, field: string, itemId: unknown) => `${assignmentId}:${field}:${itemId}`;
+  const includeSessionItem = (row: Item, field: "topic_id" | "subtopic_id") => {
+    const session = sessions.get(String(row.session_id));
+    if (!session || row.revision === true) return false;
+    if (session.id === excludeSessionId || (throughDay && session.date && String(session.date) > throughDay)) {
+      excludedProjectionKeys.add(projectionKey(session.staff_assignment_id, field, row[field]));
+      return false;
+    }
+    return true;
+  };
 
   for (const st of list(data, "session_subtopics")) {
-    if (!otherSessionIds.has(String(st.session_id)) || st.revision === true) continue;
+    if (!includeSessionItem(st, "subtopic_id")) continue;
     const subId = String(st.subtopic_id);
     if (st.status === "in_progress") {
       inProgressSubtopicIds.add(subId);
@@ -145,7 +180,7 @@ export function resolveBatchSubjectPriorProgress(
 
   const subtopicsByTopic = Map.groupBy(list(data, "subtopics"), row => String(row.topic_id));
   for (const tp of list(data, "session_topics")) {
-    if (!otherSessionIds.has(String(tp.session_id)) || tp.revision === true) continue;
+    if (!includeSessionItem(tp, "topic_id")) continue;
     const topicId = String(tp.topic_id);
     const children = subtopicsByTopic.get(topicId) ?? [];
     if (children.length === 0) {
@@ -157,30 +192,23 @@ export function resolveBatchSubjectPriorProgress(
     }
   }
 
-  // Also consult topic_progress when creating a brand-new session (or for legacy rows without session_subtopics)
-  if (!excludeSessionId) {
-    for (const prog of list(data, "topic_progress")) {
-      if (!matchingAsgnIds.has(String(prog.staff_assignment_id))) continue;
-      if (prog.subtopic_id) {
-        const sid = String(prog.subtopic_id);
-        if (prog.status === "completed") {
-          completedSubtopicIds.add(sid);
-          inProgressSubtopicIds.delete(sid);
-        } else if (prog.status === "in_progress" && !completedSubtopicIds.has(sid)) {
-          inProgressSubtopicIds.add(sid);
-        }
-      } else {
-        const tid = String(prog.topic_id);
-        const children = subtopicsByTopic.get(tid) ?? [];
-        if (children.length === 0) {
-          if (prog.status === "completed") {
-            completedTopicIds.add(tid);
-            inProgressTopicIds.delete(tid);
-          } else if (prog.status === "in_progress" && !completedTopicIds.has(tid)) {
-            inProgressTopicIds.add(tid);
-          }
-        }
-      }
+  // Preserve older progress when its session rows are absent from the attendance dataset.
+  for (const prog of list(data, "topic_progress")) {
+    if (!matchingAsgnIds.has(String(prog.staff_assignment_id))) continue;
+    const field = prog.subtopic_id ? "subtopic_id" : "topic_id";
+    const itemId = String(prog[field]);
+    if (excludedProjectionKeys.has(projectionKey(prog.staff_assignment_id, field, itemId))) continue;
+    const recordedOn = prog.status === "completed" ? prog.completed_on ?? prog.actual_starts_on : prog.actual_starts_on;
+    if (throughDay && recordedOn && String(recordedOn) > throughDay) continue;
+    if (field === "topic_id" && subtopicsByTopic.has(itemId)) continue;
+
+    const completed = field === "subtopic_id" ? completedSubtopicIds : completedTopicIds;
+    const inProgress = field === "subtopic_id" ? inProgressSubtopicIds : inProgressTopicIds;
+    if (prog.status === "completed") {
+      completed.add(itemId);
+      inProgress.delete(itemId);
+    } else if (prog.status === "in_progress" && !completed.has(itemId)) {
+      inProgress.add(itemId);
     }
   }
 
