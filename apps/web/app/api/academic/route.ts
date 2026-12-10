@@ -346,6 +346,17 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Check the submitted fields.");
   const cmd = parsed.data, client = user.client, admin = user.role === "admin", institution_id = user.institution_id;
   try {
+    if (cmd.operation === "syllabus-tracker-plan") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const { error } = await client.rpc("save_syllabus_tracker_plan", {
+        p_assignment_id: cmd.assignmentId,
+        p_period: cmd.period,
+        p_period_start: cmd.periodStart,
+        p_items: cmd.items,
+      });
+      if (error?.code === "PGRST202") return fail("Target Syllabus requires the latest database migration.", 503);
+      return error ? databaseError(error) : NextResponse.json({ saved: true });
+    }
     if (cmd.operation === "school-marks") {
       if (user.role !== "staff") return fail("Staff access is required.", 403);
       const { data: id, error } = await client.rpc("save_school_marks", {

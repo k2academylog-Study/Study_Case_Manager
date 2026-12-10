@@ -671,7 +671,7 @@ export function Workspace({
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
   } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
   else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={role === "admin" ? false : first === "class-sessions" ? true : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
-  else if (role === "admin" && first === "syllabus-tracker") page = <SyllabusTracker data={data} />;
+  else if (role === "admin" && first === "syllabus-tracker") page = <SyllabusTracker data={data} run={run} />;
   else if (role === "staff" && route === "student-observations") page = <StudentObservationsPage data={data} base={base} staffId={staffId} userName={name} run={run} create={create} />;
   else if (role === "staff" && route === "upload-marks") page = <UploadMarksPage data={data} demo={demo} staffId={staffId} userName={name} run={run} />;
   else if (effectiveRole === "staff" && route === "school-marks") {

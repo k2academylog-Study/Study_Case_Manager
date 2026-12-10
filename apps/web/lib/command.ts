@@ -25,6 +25,13 @@ export const staffMessage = z.object({
 const schema=z.discriminatedUnion("operation",[
   z.object({ operation: z.literal("send-staff-message"), message: staffMessage }),
   z.object({
+    operation: z.literal("syllabus-tracker-plan"),
+    assignmentId: id,
+    period: z.enum(["week", "month"]),
+    periodStart: date,
+    items: z.array(z.object({ kind: z.enum(["topic", "subtopic"]), id })).max(500),
+  }),
+  z.object({
     operation: z.literal("school-marks"),
     exam: z.object({
       batch_id: id,

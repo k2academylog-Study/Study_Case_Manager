@@ -16,6 +16,20 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(index<0)rows(key).unshift(value);else rows(key)[index]={...rows(key)[index],...value};
   };
   const stamp=()=>({created_at:new Date().toISOString()});
+  if (command.operation === "syllabus-tracker-plan") {
+    const { assignmentId, period, periodStart, items } = command;
+    const existing = rows("syllabus_tracker_plans").find(plan => plan.staff_assignment_id === assignmentId
+      && plan.period === period && plan.period_start === periodStart);
+    if (existing && !items.length) {
+      next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan.id !== existing.id);
+    } else if (items.length) {
+      upsert("syllabus_tracker_plans", {
+        id: existing?.id ?? crypto.randomUUID(), staff_assignment_id: assignmentId,
+        period, period_start: periodStart, items,
+      });
+    }
+    return next;
+  }
   if (command.operation === "school-marks") {
     const { exam, rows: changes } = command;
     const existing = rows("school_exams").find(row => row.batch_id === exam.batch_id &&
@@ -193,6 +207,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if (!asgnIds.length) return;
     next["staff_assignments"] = rows("staff_assignments").filter(a => !asgnIds.includes(String(a.id)));
     next["syllabus_targets"] = rows("syllabus_targets").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
+    next["syllabus_tracker_plans"] = rows("syllabus_tracker_plans").filter(t => !asgnIds.includes(String(t.staff_assignment_id)));
 
     const progressIds = rows("topic_progress").filter(p => asgnIds.includes(String(p.staff_assignment_id))).map(p => String(p.id));
     next["topic_progress"] = rows("topic_progress").filter(p => !asgnIds.includes(String(p.staff_assignment_id)));

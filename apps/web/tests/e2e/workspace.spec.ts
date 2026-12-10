@@ -1,6 +1,37 @@
 import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 
+test("admin saves separate weekly and monthly syllabus targets and sees them in actual coverage", async ({ page }) => {
+  const assignmentId = demoData().staff_assignments[0].id;
+  await page.goto("/scm/demo/admin/syllabus-tracker");
+  const target = page.getByRole("region", { name: "Target Syllabus", exact: true });
+  const actual = page.getByRole("region", { name: "Actual Syllabus", exact: true });
+  await page.getByRole("tab", { name: "Week wise" }).click();
+  await page.getByLabel("Select date", { exact: true }).fill("2026-06-01");
+  await target.getByRole("button", { name: "Set target" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Teaching assignment" }).selectOption(assignmentId);
+  await dialog.getByRole("checkbox", { name: /Linear equations/ }).check();
+  await dialog.getByRole("button", { name: "Save target" }).click();
+  await expect(target.getByText("Core concepts · Linear equations", { exact: true })).toBeVisible();
+  await expect(actual.getByText("Core concepts · Linear equations", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Month wise" }).click();
+  await expect(target.getByText("No targets for this period")).toBeVisible();
+  await target.getByRole("button", { name: "Set target" }).click();
+  await dialog.getByRole("combobox", { name: "Teaching assignment" }).selectOption(assignmentId);
+  await dialog.getByRole("checkbox", { name: "Foundations & concepts", exact: true }).check();
+  await dialog.getByRole("button", { name: "Save target" }).click();
+  await expect(actual.getByText("Core concepts · Linear equations → Foundations & concepts", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("tab", { name: "Week wise" }).click();
+  await page.getByLabel("Select date", { exact: true }).fill("2026-06-01");
+  await expect(target.getByText("Core concepts · Linear equations", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Month wise" }).click();
+  await expect(target.getByText("Core concepts · Linear equations → Foundations & concepts", { exact: true })).toBeVisible();
+});
+
 test("staff imports school marks and sees only eligible subjects per student", async ({ page }) => {
   const demo = demoData();
   const teacherId = demo.staff[0].id;

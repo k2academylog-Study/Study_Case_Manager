@@ -128,7 +128,7 @@ const usages: Record<string, string[]> = {
     "topics",
   ],
   syllabus: ["syllabi", "chapters", "topics", "subtopics", "topic_progress", "syllabus_targets"],
-  "syllabus-tracker": ["class_sessions", "session_topics", "session_subtopics", "syllabi", "chapters", "topics", "subtopics", "topic_progress", "syllabus_targets"],
+  "syllabus-tracker": ["class_sessions", "session_topics", "session_subtopics", "syllabi", "chapters", "topics", "subtopics", "topic_progress", "syllabus_targets", "syllabus_tracker_plans"],
   assignments: ["assignments", "assignment_submissions", "student_enrollments", "students", "assignment_topics", "syllabi", "chapters", "topics"],
   assessments: ["assessments", "assessment_scores", "assessment_topics", "assessment_questions", "assessment_question_scores", "student_enrollments", "students", "syllabi", "chapters", "topics"],
   marks: ["assessments", "assessment_scores", "assessment_questions", "assessment_question_scores", "student_enrollments", "students"],
@@ -263,6 +263,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   }
 
   const optionalTables = new Set([
+    "syllabus_tracker_plans",
     "psychologist_profiles",
     "psychologist_scope_assignments",
     "psychologist_student_assignments",

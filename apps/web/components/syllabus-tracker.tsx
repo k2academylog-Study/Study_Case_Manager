@@ -22,9 +22,11 @@ import {
   type TrackerPeriod,
 } from "@/lib/syllabus-tracker";
 import { AnimatedProgressBar } from "./motion";
+import type { RunCommand } from "./records";
+import { SyllabusTrackerPlans } from "./syllabus-tracker-plans";
 import { Empty, Initials, PageHeading } from "./ui";
 
-export function SyllabusTracker({ data }: { data: Data }) {
+export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) {
   const timezone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
   const today = dateKey(new Date(), timezone);
 
@@ -110,7 +112,7 @@ export function SyllabusTracker({ data }: { data: Data }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <PageHeading
         title="Syllabus tracker"
-        detail="Review day-wise, week-wise, and month-wise daily teaching logs, completed topics/subtopics, and in-progress coverage across staff, classes, batches, and subjects."
+        detail="Plan weekly and monthly syllabus coverage and compare targets with staff teaching records."
       >
         <button
           type="button"
@@ -331,6 +333,9 @@ export function SyllabusTracker({ data }: { data: Data }) {
           )}
         </div>
       </section>
+
+      <SyllabusTrackerPlans key={`${period}/${tracker.range.from}/${allDates}`} data={data}
+        period={allDates || period === "day" ? null : period} range={tracker.range} assignments={tracker.summaries} run={run} />
 
       {/* Period Summary KPIs */}
       <div className="stats-grid" style={{ marginBottom: 0 }}>

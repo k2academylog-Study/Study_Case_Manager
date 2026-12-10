@@ -129,7 +129,8 @@ export function resolveBatchSubjectPriorProgress(
   batchId: string,
   subjectId: string,
   excludeSessionId?: string | null,
-  throughDay?: string
+  throughDay?: string,
+  staffId?: string
 ): PriorProgressSnapshot {
   const completedSubtopicIds = new Set<string>();
   const inProgressSubtopicIds = new Set<string>();
@@ -143,7 +144,8 @@ export function resolveBatchSubjectPriorProgress(
   const assignments = new Map(list(data, "staff_assignments").map(row => [row.id, row]));
   const matchingAsgnIds = new Set(
     [...assignments.values()]
-      .filter(a => a.batch_id === batchId && matchesSyllabusSubject(data, subjectId, a.subject_id))
+      .filter(a => a.batch_id === batchId && (!staffId || a.staff_id === staffId)
+        && matchesSyllabusSubject(data, subjectId, a.subject_id))
       .map(a => a.id)
   );
 
@@ -151,7 +153,8 @@ export function resolveBatchSubjectPriorProgress(
     if (session.status !== "completed" || session.revision === true) return false;
     const assignmentId = String(session.staff_assignment_id ?? "");
     if (assignments.has(assignmentId)) return matchingAsgnIds.has(assignmentId);
-    return session.batch_id === batchId && matchesSyllabusSubject(data, subjectId, session.subject_id);
+    return session.batch_id === batchId && (!staffId || session.staff_id === staffId)
+      && matchesSyllabusSubject(data, subjectId, session.subject_id);
   }).map(session => [session.id, session]));
   const excludedProjectionKeys = new Set<string>();
   const projectionKey = (assignmentId: unknown, field: string, itemId: unknown) => `${assignmentId}:${field}:${itemId}`;
