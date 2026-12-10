@@ -255,7 +255,9 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(table && next[table]){
       next[table]=rows(table).filter(row=>row.id!==command.id);
     }
-    if (command.module === "batches" || command.module === "subjects") {
+    if (command.module === "classes") {
+      next.school_exam_schedule = rows("school_exam_schedule").filter(exam => exam.class_id !== command.id);
+    } else if (command.module === "batches" || command.module === "subjects") {
       const key = command.module === "batches" ? "batch_id" : "subject_id";
       next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan[key] !== command.id);
     } else if(command.module==="chapters"){

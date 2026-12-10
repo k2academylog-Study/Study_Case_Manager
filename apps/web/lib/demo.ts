@@ -3,6 +3,7 @@ import { dateKey, relativeDate } from "./metrics";
 import { guidanceNarrativeFields, matchesGuidanceAudience, PSYCHOLOGY_SECTIONS, sectionPermissionsSchema } from "./psychology";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
 import { parseHandledSubjects } from "./staff-subjects";
+import { demoSchoolExamSchedule } from "./exam-schedule";
 
 const id = (value: number) => "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
 
@@ -714,6 +715,7 @@ export function staffDemo(data: Data): Data {
     classes: list(data, "classes").filter(c => visibleClassIds.has(c.id)),
     subjects,
     students: allowedStudents,
+    school_exam_schedule: demoSchoolExamSchedule(data, batches, allowedStudents),
     school_exams: schoolExams,
     school_marks: matched(list(data, "school_marks"), "exam_id", schoolExams.map(exam => exam.id))
       .filter(mark => allowedStudentIds.has(String(mark.student_id))),

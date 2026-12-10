@@ -5,6 +5,7 @@ import { ArrowUpRight, BookOpen, CalendarDays, CalendarClock, ChartNoAxesCombine
 import { list, rowName, type Data } from "@/lib/catalog";
 import { academicDate, academicDateTime, attendance, average, dateKey, inRange, relativeDate, scope, subjectBreakdown, syllabusProgress, type Filters } from "@/lib/metrics";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
+import { upcomingSchoolExams } from "@/lib/exam-schedule";
 import { AnimatedProgressBar } from "./motion";
 import { Empty, Status } from "./ui";
 import "./staff-dashboard.css";
@@ -31,6 +32,7 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
   const scheduled = current.scheduled.filter(row => row.status !== "cancelled");
   const pending = scoped.scheduled.filter(row => row.status !== "cancelled" && String(row.starts_at).slice(0, 10) <= today && !scoped.sessions.some(session => session.timetable_id === row.id));
   const events = [...list(data, "calendar_events"), ...scoped.scheduled.filter(row => row.status !== "cancelled").map(row => ({ ...row, event_type: "class", title: row.title, starts_at: row.starts_at }))].filter(row => inRange(row.starts_at, today, relativeDate(today, 60))).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))).slice(0, 5);
+  const schoolExams = upcomingSchoolExams(data, today);
   const actions = [
     { title: "Attendance", detail: "Mark your class", href: "attendance", Icon: ClipboardCheck },
     { title: "Class session", detail: "Record the lesson", href: "class-sessions", Icon: ClipboardList },
@@ -55,7 +57,27 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
         { label: "Completed today", value: current.sessions.length, note: "Sessions recorded for today", Icon: BookOpen, href: "class-sessions" },
       ].map(({ label, value, note, Icon, href }) => <Link className="sd-stat" href={`${base}/${href}`} key={label}><div><span>{label}</span><Icon size={20} /></div><strong>{value}</strong><small>{note}</small></Link>)}</div>
       <div className="sd-grid"><section className="panel sd-panel"><div className="sd-panel-heading"><span className="sd-panel-icon"><ChartNoAxesCombined size={20} /></span><div><h3>Subject performance</h3><p>Average finalized score and weighted syllabus progress</p></div></div>{handled.length > 0 && <div className="sd-subject-tags">{handled.map(subject => <span key={subject.id}>{subject.name}</span>)}</div>}{subjects.length ? <div className="subject-rows">{subjects.slice(0, 8).map(row => <div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"] ?? 0} label={`${row.name} average score`} /><strong>{percent(row["Average score"])}</strong><small>{percent(row.Syllabus)} syllabus</small></div>)}</div> : <Empty title="Your subject insights will appear here" text="Record sessions or assessments to see progress." />}</section>
-      <section className="panel sd-panel sd-panel-red"><div className="sd-panel-heading"><span className="sd-panel-icon"><CalendarDays size={20} /></span><div><h3>Upcoming events</h3><p>Classes, deadlines and institutional dates</p></div><Link className="text-link" href={`${base}/calendar`}>Calendar<ArrowUpRight size={14} /></Link></div>{events.length ? <div className="event-rows">{events.map(row => <div key={row.id}><span className="small-icon cobalt"><CalendarDays size={17} /></span><div><strong>{String(row.title)}</strong><small>{academicDateTime(row.starts_at, timezone)}</small></div><Status value={row.event_type} /></div>)}</div> : <Empty title="No upcoming events" text="New classes and academy dates will appear here." />}</section></div>
+      <section className="panel sd-panel sd-panel-red" aria-labelledby="staff-upcoming-events">
+        <div className="sd-panel-heading"><span className="sd-panel-icon"><CalendarDays size={20} /></span>
+          <div><h3 id="staff-upcoming-events">Upcoming events</h3><p>School exams, classes, and deadlines</p></div>
+          <Link className="text-link" href={`${base}/calendar`}>Calendar<ArrowUpRight size={14} /></Link>
+        </div>
+        {schoolExams.length || events.length ? <div className="event-rows">
+          {schoolExams.map(exam => <div key={`school-exam/${exam.id}`}>
+            <span className="small-icon crimson"><CalendarClock size={17} /></span>
+            <div>
+              <strong>{exam.when} · {exam.subject} exam</strong>
+              <small>{exam.school} · {rowName(data, "classes", exam.classId)} · {academicDate(new Date(exam.examOn + "T12:00:00Z"), "UTC")}{exam.time && ` · ${exam.time}`}</small>
+            </div>
+            <Status value="school_exam" />
+          </div>)}
+          {events.map(row => <div key={row.id}>
+            <span className="small-icon cobalt"><CalendarDays size={17} /></span>
+            <div><strong>{String(row.title)}</strong><small>{academicDateTime(row.starts_at, timezone)}</small></div>
+            <Status value={row.event_type} />
+          </div>)}
+        </div> : <Empty title="No upcoming events" text="New classes and academy dates will appear here." />}
+      </section></div>
     </section>
 
     <section aria-labelledby="sd-attendance-title" className="sd-section"><div className="sd-section-heading"><span className="sd-section-icon"><ClipboardCheck size={19} /></span><div><h2 id="sd-attendance-title">Attendance & daily activity</h2><p>Follow participation and keep session records up to date</p></div></div><div className="sd-grid"><section className="panel sd-panel"><div className="sd-panel-heading"><span className="sd-panel-icon"><ChartNoAxesCombined size={20} /></span><div><h3>Academic trends</h3><p>Weekly trends for the selected academic scope</p></div>{metricPicker}</div>{trend}</section>

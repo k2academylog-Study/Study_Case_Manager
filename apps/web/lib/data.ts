@@ -4,6 +4,7 @@ import { modules, list, type Data, type Item } from "./catalog";
 import { computeAttendanceStreaks, resolveAbsenceStreakRules, type AbsenceEventRecord } from "./attendance-streaks";
 import { execWithContext } from "./neon-client";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
+import { dateKey, relativeDate } from "./metrics";
 
 type DataOptions = { limit?: number; from?: string; to?: string; studentId?: string; portal?: Portal };
 
@@ -261,8 +262,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     tables.add("psychologist_student_assignments");
     tables.add("profiles");
   }
+  if (user.role === "staff" && root === "dashboard") tables.add("school_exam_schedule");
 
   const optionalTables = new Set([
+    "school_exam_schedule",
     "syllabus_tracker_plans",
     "psychologist_profiles",
     "psychologist_scope_assignments",
@@ -302,6 +305,11 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
     if (studentId && table === "students") query = query.eq("id", studentId);
     if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
+    if (table === "school_exam_schedule" && user.role === "staff") {
+      // Include the complete two-day notice window for any institution time zone.
+      const utcToday = dateKey(new Date(), "UTC");
+      query = query.gte("exam_on", relativeDate(utcToday, -1)).lte("exam_on", relativeDate(utcToday, 3));
+    }
     if (range) {
       const key = (range.parent ? range.parent + "." : "") + range.field;
       if (options.from) query = query.gte(key, options.from + (range.timestamp ? "T00:00:00+00:00" : ""));
@@ -349,7 +357,11 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
         .catch(() => null)
     : Promise.resolve(null);
 
-  const [batchResults, nonBatchEntries, streakEvents] = await Promise.all([
+  const examSchoolsPromise = user.role === "admin" && root === "exam-schedule"
+    ? user.client.rpc<string[]>("list_exam_schedule_schools").then(({ data }) =>
+        Array.isArray(data) ? data.map(name => ({ id: name, name })) : [])
+    : Promise.resolve([]);
+  const [batchResults, nonBatchEntries, streakEvents, examSchools] = await Promise.all([
     user.client.batchSelect(batchTargets.map(t => buildTableQuery(t.table, 0, t.requested))),
     Promise.all(
       nonBatchTargets.map(async table => {
@@ -379,6 +391,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
       })
     ),
     streakEventsPromise,
+    examSchoolsPromise,
   ]);
 
   const batchEntries = await Promise.all(
@@ -408,6 +421,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   );
 
   const data = Object.fromEntries([...batchEntries, ...nonBatchEntries]);
+  if (root === "exam-schedule" && user.role === "admin") data.exam_schedule_schools = examSchools;
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (Array.isArray(streakEvents)) {
     const visibleStudentIds = new Set(list(data, "students").map(s => String(s.id)));

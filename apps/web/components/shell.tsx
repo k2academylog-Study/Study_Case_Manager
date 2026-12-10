@@ -59,6 +59,7 @@ const adminMain: Nav[] = [
   ["class-sessions", "Class sessions", ListChecks],
   ["syllabus-tracker", "Syllabus tracker", BookOpen],
   ["calendar", "Calendar & timetable", CalendarDays],
+  ["exam-schedule", "Exam Schedule", CalendarClock],
   ["guidance-reports", "Guidance reports", FileCheck2],
   ["ai", "AI agents", Sparkles],
   ["reports", "Reports & analytics", ChartNoAxesCombined],

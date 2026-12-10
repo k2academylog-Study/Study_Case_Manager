@@ -916,7 +916,9 @@ export function ReportPage({
   const guidanceData = demo ? data : sharedGuidance.data && { ...data, ...sharedGuidance.data };
   const classId = student ? (entry.class_id ?? (entry.batch_id ? list(data, "batches").find(b => b.id === entry.batch_id)?.class_id : null)) : null;
   const staffDetail = entry.email ? String(entry.email) + (entry.handled_subjects ? " · " + String(entry.handled_subjects) : "") : "Staff profile";
-  const studentDetail = student ? String(entry.admission_number) + (classId ? " · " + rowName(data, "classes", classId) : "") + " · " + rowName(data, "batches", entry.batch_id) + (entry.stream ? " · " + String(entry.stream) : "") : staffDetail;
+  const studentDetail = student ? String(entry.admission_number) + (classId ? " · " + rowName(data, "classes", classId) : "")
+    + " · " + rowName(data, "batches", entry.batch_id) + (entry.school_name ? " · " + String(entry.school_name) : "")
+    + (entry.stream ? " · " + String(entry.stream) : "") : staffDetail;
   return (
     <>
       <PageHeading title={String(entry.name)} detail={student ? studentDetail : staffDetail}>

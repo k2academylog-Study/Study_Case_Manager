@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
@@ -12,6 +12,7 @@ import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateF
 import { useScrollLock } from "@/lib/scroll-lock";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { parseStandardNumber } from "@/lib/practice-mode";
+import { schoolNameSuggestions } from "@/lib/exam-schedule";
 import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { StaffSubNav } from "./psychologist-admin";
 import { Button } from "./ui/button";
@@ -374,6 +375,8 @@ function formatSubjectListCell(value: unknown) {
 export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{module:string;entry?:Item;defaults?:Record<string,unknown>;data:Data;run:RunCommand;onDone:()=>void;cancel:()=>void}){
   const spec=modules[module];
   const fields=spec.fields??[];
+  const schoolNamesId=useId();
+  const schools=useMemo(()=>module==="students"||module==="exam-schedule"?schoolNameSuggestions(data):[],[data,module]);
   const timezone=String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata");
   const {register,handleSubmit,formState:{errors,isSubmitting},setValue,watch}=useForm<Record<string,unknown>>({
     defaultValues:defaultValues(fields,entry,timezone,data,defaults,module),
@@ -580,7 +583,8 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         {field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}
         {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
       </>}</select>:
-      field.kind==="textarea"?<textarea {...props}/>:<input type={field.kind==="datetime"?"datetime-local":field.kind==="phone"?"tel":field.kind??"text"} {...props} min={field.min} step="any"/>}
+      field.kind==="textarea"?<textarea {...props}/>:<input type={field.kind==="datetime"?"datetime-local":field.kind==="phone"?"tel":field.kind??"text"} {...props} min={field.min} step="any" list={field.key==="school_name"&&schools.length?schoolNamesId:undefined}/>}
+      {field.key==="school_name"&&schools.length>0&&<datalist id={schoolNamesId}>{schools.map(school=><option key={school} value={school}/>)}</datalist>}
       {field.key==="admission_number"&&!entry&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>✨ Auto-generated admission number</small>}
       {!isTimetableClass&&field.source&&choices(field).length===0&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
@@ -752,7 +756,9 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const [busy,setBusy]=useState(false);
   const [batch,setBatch]=useState("");
   const [state,setState]=useState("");
-  const allItems=list(data,spec.table);
+  const allItems=module==="exam-schedule"
+    ?list(data,spec.table).toSorted((a,b)=>String(a.exam_on).localeCompare(String(b.exam_on)) || String(a.exam_time??"").localeCompare(String(b.exam_time??"")))
+    :list(data,spec.table);
   const statusColumn=spec.columns.find(c=>["status","academic_status","employment_status"].includes(c));
   const states=statusColumn?[...new Set(allItems.map(row=>String(row[statusColumn]??"")).filter(Boolean))].sort():[];
   const items=allItems.filter(row=>(!batch||row.batch_id===batch)&&(!state||row[statusColumn??""]===state));
@@ -796,7 +802,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
           <TrendingUp size={16} /> Promote
         </button>
       )}
-      {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":"Add record"}</button>)}
+      {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":module==="exam-schedule"?"Add exam":"Add record"}</button>)}
     </PageHeading>
     {syllabusTabs&&<div className="section-tabs">{["curricula","chapters","topics","subtopics","syllabus-targets"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
     {base.endsWith("/admin")&&(module==="staff"||module==="staff-permissions")&&<StaffSubNav base={base} active={module==="staff"?"staff":"permissions"}/>}
@@ -816,7 +822,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&<button type="button" className="text-link" style={{color:"#dc2626"}} onClick={()=>setDeletingItem(row)}>Delete</button>}
     </>:undefined}/>
     {credentialsStaff&&<StaffInvite staff={allItems} base={base} entry={credentialsStaff} run={run} autoOpen onClose={()=>setCredentialsStaff(null)}/>}
-    {editing&&<Modal title={editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}><RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/></Modal>}
+    {editing&&<Modal title={module==="exam-schedule"?(editing===true?"Add exam":"Edit exam"):editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}><RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/></Modal>}
     {deletingItem&&<Modal title={"Delete "+(module==="students"?"student":module==="staff"?"staff member":module==="teaching-assignments"?"teaching assignment":"record")} close={()=>setDeletingItem(null)}>
       <div className="delete-confirm-box">
         <p>Are you sure you want to delete <strong>{module==="teaching-assignments"?rowName(data,"staff_assignments",deletingItem.id):String(deletingItem.name??deletingItem.title??"this record")}</strong>?</p>

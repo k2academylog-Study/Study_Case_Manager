@@ -1,5 +1,45 @@
 import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
+import { dateKey, relativeDate } from "../../lib/metrics";
+
+test("a student's school exam appears to their staff two days early", async ({ page }) => {
+  const demo = demoData();
+  const student = demo.students[0];
+  const batch = demo.batches.find(item => item.id === student.batch_id)!;
+  const today = dateKey(new Date(), "Asia/Kolkata");
+  await page.goto(`/scm/demo/admin/students/${student.id}/edit`, { waitUntil: "networkidle" });
+  const studentSchool = page.getByRole("combobox", { name: "School name", exact: true });
+  await studentSchool.fill("ARR School");
+  await expect(studentSchool).toHaveValue("ARR School");
+  await page.getByRole("button", { name: "Save record", exact: true }).click();
+  await expect(page).toHaveURL(/\/demo\/admin\/students$/);
+
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Exam Schedule", exact: true }).click();
+  await page.getByRole("button", { name: "Add exam", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add exam" });
+  await dialog.getByRole("combobox", { name: "School name", exact: true }).fill("arr school");
+  await dialog.getByRole("combobox", { name: "Class", exact: true }).selectOption(String(batch.class_id));
+  await dialog.getByRole("textbox", { name: "Subject", exact: true }).fill("Physics");
+  await dialog.getByRole("textbox", { name: "Exam date", exact: true }).fill(relativeDate(today, 2));
+  await dialog.getByLabel("Start time", { exact: true }).fill("09:30");
+  await dialog.getByRole("button", { name: "Save record", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Physics", exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(studentId => {
+    const records = JSON.parse(localStorage.getItem("study-case-manager-demo-v1") ?? "{}");
+    return {
+      studentSchool: records.students?.find((item: { id: string }) => item.id === studentId)?.school_name,
+      exam: records.school_exam_schedule?.find((item: { subject_name: string }) => item.subject_name === "Physics"),
+    };
+  }, student.id)).toMatchObject({
+    studentSchool: "ARR School",
+    exam: { class_id: batch.class_id, school_name: "arr school", exam_on: relativeDate(today, 2), exam_time: "09:30" },
+  });
+
+  await page.goto("/scm/demo/staff/dashboard");
+  const upcoming = page.getByRole("region", { name: "Upcoming events", exact: true });
+  await expect(upcoming.getByText("Day after tomorrow · Physics exam", { exact: true })).toBeVisible();
+  await expect(upcoming.getByText(/arr school · Class 6.*09:30/)).toBeVisible();
+});
 
 test("class attendance practice activities update chapter gaps in admin staff analytics", async ({ page }) => {
   const { classes, batches } = demoData();

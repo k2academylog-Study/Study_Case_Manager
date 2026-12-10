@@ -535,6 +535,9 @@ export async function POST(request: Request) {
         : await client.from(module.table).update(values).eq("id", cmd.id).eq("institution_id", institution_id).select("id");
       if (result.error) {
         if (isTimetableMigrationError(result.error)) return fail(timetableMigrationMsg, 400);
+        if (cmd.module === "exam-schedule" && result.error.code === "42P01") {
+          return fail("Exam Schedule requires the latest database migration.", 503);
+        }
         return databaseError(result.error);
       }
       if (!result.data?.length) {
