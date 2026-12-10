@@ -7,6 +7,7 @@ import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 import { resolvePortalFromRequestParts } from "@/lib/portal";
+import { examsMatchClass } from "@/lib/exam-schedule";
 
 type DbError = { code?: string; message?: string; details?: string; hint?: string };
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
@@ -346,6 +347,22 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Check the submitted fields.");
   const cmd = parsed.data, client = user.client, admin = user.role === "admin", institution_id = user.institution_id;
   try {
+    if (cmd.operation === "save-exam-timetable") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const { data: selectedClass, error: classError } = await client.from("classes").select("name")
+        .eq("id", cmd.classId).eq("institution_id", institution_id).maybeSingle();
+      if (classError) return databaseError(classError);
+      if (!selectedClass || !examsMatchClass(selectedClass.name, cmd.exams)) {
+        return fail("Choose a Class 6 to 12 and enter dates for its subjects.");
+      }
+      const { error } = await client.from("school_exam_schedule").upsert(cmd.exams.map(exam => ({
+        id: exam.id, institution_id, school_name: cmd.school, class_id: cmd.classId,
+        subject_name: exam.subject, exam_on: exam.date, exam_time: exam.time,
+      })), { onConflict: "id", ignoreDuplicates: true });
+      if (error?.code === "42P01") return fail("Exam Schedule requires the latest database migration.", 503);
+      if (error?.code === "23505") return fail("One of these exams is already scheduled. Edit its existing row or clear it from this timetable.", 409);
+      return error ? databaseError(error) : NextResponse.json({ count: cmd.exams.length });
+    }
     if (cmd.operation === "syllabus-tracker-plan") {
       if (!admin) return fail("Administrator access is required.", 403);
       const { error } = await client.rpc("save_subject_syllabus_plan", {

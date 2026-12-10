@@ -7,6 +7,7 @@ import { demoStaffMessageRecipients } from "./demo";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "./staff-subjects";
 import { deriveTopicStatus } from "./syllabus-attendance";
 import { schoolMarkKey } from "./school-marks";
+import { examsMatchClass, schoolKey } from "./exam-schedule";
 
 export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
   const next=structuredClone(current);
@@ -203,6 +204,26 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     }
   }
   if(command.operation==="save")save(command.module,command.values,command.id,command.weeks);
+  if (command.operation === "save-exam-timetable") {
+    const selectedClass = rows("classes").find(item => item.id === command.classId);
+    if (!selectedClass || !examsMatchClass(selectedClass.name, command.exams)) {
+      throw new Error("Choose a Class 6 to 12 and enter dates for its subjects.");
+    }
+    for (const exam of command.exams) {
+      const existing = rows("school_exam_schedule").find(item => item.id === exam.id);
+      if (existing) continue;
+      if (rows("school_exam_schedule").some(item => item.class_id === command.classId
+        && schoolKey(item.school_name) === schoolKey(command.school)
+        && String(item.subject_name).trim().toLowerCase() === exam.subject.toLowerCase()
+        && item.exam_on === exam.date && (String(item.exam_time ?? "").slice(0, 5) || null) === exam.time)) {
+        throw new Error("One of these exams is already scheduled. Edit its existing row or clear it from this timetable.");
+      }
+      save("exam-schedule", {
+        school_name: command.school, class_id: command.classId, subject_name: exam.subject,
+        exam_on: exam.date, exam_time: exam.time,
+      }, exam.id);
+    }
+  }
   function cascadeAssignments(asgnIds: string[]) {
     if (!asgnIds.length) return;
     next["staff_assignments"] = rows("staff_assignments").filter(a => !asgnIds.includes(String(a.id)));

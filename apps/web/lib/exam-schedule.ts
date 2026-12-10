@@ -1,7 +1,22 @@
 import { list, type Data, type Item } from "./catalog";
 import { relativeDate } from "./metrics";
+import { parseStandardNumber } from "./practice-mode";
+import { commonSchoolSubjects } from "./school-marks";
 
-const schoolKey = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+const seniorExamSubjects = ["Physics", "Chemistry", "Mathematics", "Computer Science", "Biology"] as const;
+export const schoolKey = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+
+export function examSubjectsForClass(className: unknown): readonly string[] {
+  const grade = parseStandardNumber(className);
+  return grade === null ? [] : grade <= 10 ? commonSchoolSubjects : seniorExamSubjects;
+}
+
+export function examsMatchClass(className: unknown, exams: readonly { id: string; subject: string }[]) {
+  const allowed = examSubjectsForClass(className);
+  return exams.length > 0 && exams.every(exam => allowed.includes(exam.subject))
+    && new Set(exams.map(exam => exam.subject)).size === exams.length
+    && new Set(exams.map(exam => exam.id)).size === exams.length;
+}
 
 /** Mirror the database policy for the fictional staff workspace. */
 export function demoSchoolExamSchedule(data: Data, batches: Item[], students: Item[]) {

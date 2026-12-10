@@ -17,6 +17,7 @@ import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { StaffSubNav } from "./psychologist-admin";
 import { Button } from "./ui/button";
 import { StudentPromotionModal } from "./student-promotion";
+import { ExamScheduleForm } from "./exam-schedule-form";
 
 export type RunCommand=(command:Command)=>Promise<unknown>;
 export function Modal({title,children,close,style}:{title:string;children:ReactNode;close:()=>void;style?:React.CSSProperties}){
@@ -376,7 +377,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
   const spec=modules[module];
   const fields=spec.fields??[];
   const schoolNamesId=useId();
-  const schools=useMemo(()=>module==="students"||module==="exam-schedule"?schoolNameSuggestions(data):[],[data,module]);
+  const schools=useMemo(()=>module==="students"?schoolNameSuggestions(data):[],[data,module]);
   const timezone=String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata");
   const {register,handleSubmit,formState:{errors,isSubmitting},setValue,watch}=useForm<Record<string,unknown>>({
     defaultValues:defaultValues(fields,entry,timezone,data,defaults,module),
@@ -802,7 +803,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
           <TrendingUp size={16} /> Promote
         </button>
       )}
-      {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":module==="exam-schedule"?"Add exam":"Add record"}</button>)}
+      {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":module==="exam-schedule"?"Add exams":"Add record"}</button>)}
     </PageHeading>
     {syllabusTabs&&<div className="section-tabs">{["curricula","chapters","topics","subtopics","syllabus-targets"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
     {base.endsWith("/admin")&&(module==="staff"||module==="staff-permissions")&&<StaffSubNav base={base} active={module==="staff"?"staff":"permissions"}/>}
@@ -822,7 +823,13 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&<button type="button" className="text-link" style={{color:"#dc2626"}} onClick={()=>setDeletingItem(row)}>Delete</button>}
     </>:undefined}/>
     {credentialsStaff&&<StaffInvite staff={allItems} base={base} entry={credentialsStaff} run={run} autoOpen onClose={()=>setCredentialsStaff(null)}/>}
-    {editing&&<Modal title={module==="exam-schedule"?(editing===true?"Add exam":"Edit exam"):editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}><RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/></Modal>}
+    {editing&&<Modal title={module==="exam-schedule"?(editing===true?"Add exams":"Edit exam"):editing===true?"Add "+spec.title.toLowerCase().replace(/s$/,""):"Edit record"} close={()=>setEditing(null)}>
+      {module==="exam-schedule"
+        ? <ExamScheduleForm entry={editing===true?undefined:editing} data={data} base={base} run={run} cancel={()=>setEditing(null)} onDone={count=>{
+          setEditing(null);setNotice({success:count===1?"Exam saved.":`${count} exams saved.`});
+        }}/>
+        : <RecordForm module={module} entry={editing===true?undefined:editing} data={data} run={run} cancel={()=>setEditing(null)} onDone={()=>{setEditing(null);setNotice({success:"Record saved."});}}/>}
+    </Modal>}
     {deletingItem&&<Modal title={"Delete "+(module==="students"?"student":module==="staff"?"staff member":module==="teaching-assignments"?"teaching assignment":"record")} close={()=>setDeletingItem(null)}>
       <div className="delete-confirm-box">
         <p>Are you sure you want to delete <strong>{module==="teaching-assignments"?rowName(data,"staff_assignments",deletingItem.id):String(deletingItem.name??deletingItem.title??"this record")}</strong>?</p>

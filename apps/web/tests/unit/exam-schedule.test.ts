@@ -1,6 +1,26 @@
 import { expect, it } from "vitest";
 import type { Data } from "../../lib/catalog";
-import { demoSchoolExamSchedule, upcomingSchoolExams } from "../../lib/exam-schedule";
+import { demoSchoolExamSchedule, examsMatchClass, examSubjectsForClass, upcomingSchoolExams } from "../../lib/exam-schedule";
+
+it("uses common subjects through Class 10 and senior subjects in Classes 11 and 12", () => {
+  for (const grade of ["Class 6", "Standard VII", "Class VIII", "9", "Class 10"]) {
+    expect(examSubjectsForClass(grade)).toEqual(["Tamil", "English", "Mathematics", "Science", "Social Science"]);
+  }
+  for (const grade of ["Class 11", "Grade XII"]) {
+    expect(examSubjectsForClass(grade)).toEqual(["Physics", "Chemistry", "Mathematics", "Computer Science", "Biology"]);
+  }
+  expect(examSubjectsForClass("Class 5")).toEqual([]);
+});
+
+it("accepts a subset of class subjects and rejects duplicate subjects or exam IDs", () => {
+  const physics = { id: "one", subject: "Physics" };
+  const biology = { id: "two", subject: "Biology" };
+  expect(examsMatchClass("Class 11", [physics, biology])).toBe(true);
+  expect(examsMatchClass("Class 10", [physics])).toBe(false);
+  expect(examsMatchClass("Class 12", [physics, { ...physics, id: "two" }])).toBe(false);
+  expect(examsMatchClass("Class 12", [physics, { ...biology, id: "one" }])).toBe(false);
+  expect(examsMatchClass("Class 12", [])).toBe(false);
+});
 
 it("shows enrolled students' school exams for the right classes starting two days before", () => {
   const data: Data = {

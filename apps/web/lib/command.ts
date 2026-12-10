@@ -26,6 +26,17 @@ export const staffMessage = z.object({
 const schema=z.discriminatedUnion("operation",[
   z.object({ operation: z.literal("send-staff-message"), message: staffMessage }),
   z.object({
+    operation: z.literal("save-exam-timetable"),
+    school: z.string().trim().min(1).max(250),
+    classId: id,
+    exams: z.array(z.object({
+      id,
+      subject: z.string().trim().min(1).max(250),
+      date,
+      time: z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).nullable(),
+    })).min(1).max(5),
+  }),
+  z.object({
     operation: z.literal("syllabus-tracker-plan"),
     batchId: id,
     subjectId: id,
