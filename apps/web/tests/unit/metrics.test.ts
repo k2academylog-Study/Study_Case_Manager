@@ -228,6 +228,12 @@ describe("workspace integrity",()=>{
       pathname:"/api/auth/session",
       queryPortal:"staff",
     })).toBe("staff");
+    expect(resolvePortalFromRequestParts({
+      pathname:"/api/academic",
+      queryPortal:"staff",
+      referer:"https://public.example/scm/staff/attendance",
+      origin:"https://worker.example",
+    })).toBe("staff");
   });
   it("parses and validates chapter rows for CSV/Excel import",async()=>{
     const {parseChapterImportRows}=await import("../../lib/spreadsheet");

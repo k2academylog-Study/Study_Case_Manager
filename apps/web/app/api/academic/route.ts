@@ -6,6 +6,7 @@ import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
+import { resolvePortalFromRequestParts } from "@/lib/portal";
 
 type DbError = { code?: string; message?: string; details?: string; hint?: string };
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
@@ -329,8 +330,13 @@ async function cascadeDeleteStaffAssignments(service: ReturnType<typeof serviceD
 export async function POST(request: Request) {
   if (!isScmRequestOrigin(request)) return fail("Invalid request origin.", 403);
   if (Number(request.headers.get("content-length") ?? 0) > 2_000_000) return fail("The request is too large.", 413);
-  const user = await actor();
+  const portal = resolvePortalFromRequestParts({ queryPortal: new URL(request.url).searchParams.get("portal") });
+  const user = await actor(portal);
   if (!user) return fail("Sign in to continue.", 401);
+  const expectedAccountId = request.headers.get("x-scm-account-id");
+  if (expectedAccountId && expectedAccountId !== user.userId) {
+    return fail("Sign in again with the account that opened this form.", 401);
+  }
   if (!await apiAllowed(user.client, "academic")) return fail("Too many academic requests. Try again shortly.", 429);
   const json = await request.text();
   if (json.length > 2_000_000) return fail("The request is too large.", 413);

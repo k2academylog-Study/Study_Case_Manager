@@ -1,4 +1,6 @@
 import { scmPath } from "./scm-path";
+import type { Command } from "./command";
+import type { Portal } from "./portal";
 
 let pendingWrites = 0;
 export const getScmPendingWrites = () => pendingWrites;
@@ -24,6 +26,37 @@ export async function scmJson<T = Record<string, unknown>>(
   } catch {
     throw new Error(`${fallback} (HTTP ${response.status}).`);
   }
+}
+
+export class ScmSessionRequiredError extends Error {
+  constructor(readonly portal: Portal) {
+    super("Your session could not be verified. Sign in again with the same account and retry.");
+  }
+}
+
+export async function saveScmAcademicCommand(command: Command, portal: Portal, accountId?: string) {
+  const url = `/api/academic?portal=${portal}`;
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (accountId) headers.set("X-SCM-Account-Id", accountId);
+  const request = { method: "POST", headers, body: JSON.stringify(command) };
+
+  let response = await scmFetch(url, request);
+  if (response.status === 401 && accountId) {
+    const session = await scmFetch(`/api/auth/session?portal=${portal}`);
+    if (session.ok) {
+      const current = await scmJson<{ authenticated?: boolean; userId?: string }>(session);
+      if (current.authenticated && current.userId === accountId) {
+        response = await scmFetch(url, request);
+      }
+    } else if (session.status >= 500) {
+      throw new Error("Could not check your session. Try saving again shortly.");
+    }
+  }
+
+  if (response.status === 401) throw new ScmSessionRequiredError(portal);
+  const result = await scmJson<{ error?: string; id?: string; count?: number; saved?: boolean }>(response, "Academic request failed.");
+  if (!response.ok) throw new Error(result.error ?? "Academic request failed.");
+  return result;
 }
 
 export function clearScmUserStorage() {

@@ -59,7 +59,7 @@ export default async function Page({
       route={route}
       source={data}
       name={user.display_name}
-      notificationAccountId={user.userId}
+      accountId={user.userId}
       staffId={user.staff_id}
       psychologistId={user.psychologistId}
       institution={institution}

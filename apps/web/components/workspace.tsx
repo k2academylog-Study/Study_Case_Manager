@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch, scmJson } from "@/lib/scm-browser";
+import { saveScmAcademicCommand, scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 
 import dynamic from "next/dynamic";
@@ -235,7 +235,7 @@ export function Workspace({
   query,
   staffId,
   psychologistId,
-  notificationAccountId,
+  accountId,
 }: {
   role: Role;
   actorRole?: ActorRole;
@@ -248,7 +248,7 @@ export function Workspace({
   query: Query;
   staffId?: string | null;
   psychologistId?: string | null;
-  notificationAccountId?: string;
+  accountId?: string;
 }) {
   const effectiveRole: ActorRole = actorRole ?? role;
   const base = (demo ? "/demo" : "") + "/" + role;
@@ -321,7 +321,7 @@ export function Workspace({
     !demo && settingsRow?.logo_path
       ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
       : undefined;
-  const notificationReadKey = `scm:user:notification-reads:${effectiveRole}:${demo ? "demo" : notificationAccountId}`;
+  const notificationReadKey = `scm:user:notification-reads:${effectiveRole}:${demo ? "demo" : accountId}`;
   const [cachedReads, setCachedReads] = useState<{ key: string; ids: string[] } | null>(null);
   const markingNotifications = useRef(false);
   const notifications = useMemo(
@@ -452,9 +452,7 @@ export function Workspace({
       }
       return;
     }
-    const response = await scmFetch("/api/academic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
-    const result = await scmJson<{ error?: string; id?: string; count?: number; saved?: boolean }>(response, "Academic request failed.");
-    if (!response.ok) throw new Error(result.error);
+    const result = await saveScmAcademicCommand(command, role, accountId);
     router.refresh();
     return result;
   };

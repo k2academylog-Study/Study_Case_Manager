@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
@@ -22,6 +23,7 @@ import {
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { deriveChapterStatus, deriveTopicStatus, findAttendanceSession, matchesSyllabusSubject, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { readSpreadsheet } from "@/lib/spreadsheet";
+import { ScmSessionRequiredError } from "@/lib/scm-browser";
 import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
@@ -303,7 +305,7 @@ export function AttendanceEditor({
   const [notes, setNotes] = useState(initialParsedNotes.cleanNotes);
   const [practiceModes, setPracticeModes] = useState<PracticeActivity[]>(initialParsedNotes.activities);
   const [showPracticeMode, setShowPracticeMode] = useState(() => initialParsedNotes.activities.length > 0);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<ReactNode>("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const attendanceRequestIds = useRef(new Map<string, string>());
@@ -1010,6 +1012,7 @@ export function AttendanceEditor({
     }
 
     setBusy(true);
+    let attendanceSaved = false;
     try {
       const assignment = list(data, "staff_assignments").find(
         a => a.active !== false && (!attendanceStaffId || a.staff_id === attendanceStaffId)
@@ -1074,6 +1077,7 @@ export function AttendanceEditor({
           };
         })
       });
+      attendanceSaved = true;
 
       const submissionRows = students.flatMap(student => {
         const status = editedSubmissions?.[student.id];
@@ -1089,22 +1093,31 @@ export function AttendanceEditor({
         }];
       });
       if (selectedAssignmentId && submissionRows.length > 0) {
-        try {
-          await run({
-            operation: "roster",
-            kind: "assignments",
-            parent: selectedAssignmentId,
-            draft: false,
-            rows: submissionRows,
-          });
-        } catch (err) {
-          throw new Error(`Attendance saved. Assignment submissions could not be saved. ${(err as Error).message}`);
-        }
+        await run({
+          operation: "roster",
+          kind: "assignments",
+          parent: selectedAssignmentId,
+          draft: false,
+          rows: submissionRows,
+        });
       }
 
       close();
     } catch (err) {
-      setNotice((err as Error).message);
+      if (err instanceof ScmSessionRequiredError) {
+        setNotice(
+          <>
+            {attendanceSaved ? "Attendance is saved. Your assignment selections are still open." : "Your attendance selections are still open."}{" "}
+            <Link href={`/${err.portal}/login?reauth=1`} target="_blank" rel="noreferrer" prefetch={false} className="text-link">
+              Sign in again in a new tab
+            </Link>
+            {" "}with the same account, then retry Save Attendance.
+          </>
+        );
+      } else {
+        const message = err instanceof Error ? err.message : "Could not save attendance.";
+        setNotice(attendanceSaved ? `Attendance saved. Assignment submissions could not be saved. ${message}` : message);
+      }
     } finally {
       setBusy(false);
     }
