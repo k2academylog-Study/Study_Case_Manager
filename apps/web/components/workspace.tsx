@@ -685,8 +685,8 @@ export function Workspace({
   else if (first === "subjects" || first === "syllabus") page = <SubjectsSyllabus data={data} role={role} base={base} run={run} staffId={staffId} />;
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (role === "admin" && first === "assignments") page = <div className="panel"><Empty title="Page not found" /></div>;
-  else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent enabled={enabled} base={base} role={role} />;
-  else if (route === "ai/student-performance") page = <PerformanceAgent data={data} base={base} enabled={enabled} demo={demo} />;
+  else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent key={accountId} enabled={enabled} base={base} role={role} accountId={accountId} />;
+  else if (route === "ai/student-performance") page = <PerformanceAgent key={accountId} data={data} base={base} enabled={enabled} demo={demo} accountId={accountId} />;
   else if (route === "ai/communication") page = <CommunicationAgent data={data} base={base} run={run} studentId={query.student} recipientId={query.recipient} />;
   else if (route === "notifications" && effectiveRole !== "admin") page = <NotificationsInbox data={data} />;
   else {

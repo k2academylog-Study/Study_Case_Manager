@@ -2,6 +2,7 @@ import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse, type NextRequest } from "next/server";
 import { aiServiceBaseUrl, hasExternalAiService } from "@/lib/ai-service";
 import { actor, apiAllowed } from "@/lib/db";
+import { resolvePortalFromRequestParts } from "@/lib/portal";
 import { checkProviderConnection } from "@/lib/ai/model";
 import { AnalyzeSchema, AssistantQuerySchema, InterventionSchema } from "@/lib/ai/schemas";
 import { AiToolError, type AiActor } from "@/lib/ai/tools";
@@ -153,8 +154,13 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   if (!allowed.test(path)) return fail("This endpoint is unavailable.", 404);
   if (method !== "GET" && !isScmRequestOrigin(request)) return fail("Invalid request origin.", 403);
 
-  const user = await actor();
+  const portal = resolvePortalFromRequestParts({ queryPortal: request.nextUrl.searchParams.get("portal") });
+  const user = await actor(portal);
   if (!user) return fail("Sign in to continue.", 401);
+  const expectedAccountId = request.headers.get("x-scm-account-id");
+  if (expectedAccountId && expectedAccountId !== user.userId) {
+    return fail("Sign in again with the account that opened this page.", 401);
+  }
   if (user.role === "psychologist") {
     return fail("Confidential psychologist accounts do not access AI agent workflows.", 403);
   }

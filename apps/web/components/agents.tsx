@@ -1,5 +1,5 @@
 "use client";
-import { scmFetch, scmJson } from "@/lib/scm-browser";
+import { callScmAi } from "@/lib/scm-browser";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -12,12 +12,6 @@ import { AnimatedCard, AnimatedCounter, SkeletonLoader } from "./motion";
 import { Empty, Notice, PageHeading } from "./ui";
 import { InAppStaffMessages } from "./staff-messages";
 
-async function call<T>(path:string,body?:unknown):Promise<T>{
-  const response=await scmFetch("/api/ai/"+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
-  const result=await scmJson<{error?:string}>(response,"The AI service returned an unexpected response.");
-  if(!response.ok)throw new Error(result.error??"The AI request failed.");
-  return result as T;
-}
 function AgentHeader({title,description,integrated,link,children}:{title:string;description:string;integrated:boolean;link?:string;children?:React.ReactNode}){
   return <><PageHeading title={title} detail={description}>{children}</PageHeading>{!integrated&&<div style={{marginBottom:14}}><Notice>The AI service is awaiting configuration.{link&&<> <Link href={link} className="text-link">Review settings</Link></>}</Notice></div>}</>;
 }
@@ -59,7 +53,7 @@ function formatEvidenceValue(value:unknown):string{
   }
   return label(value);
 }
-export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string;enabled:boolean;demo:boolean}){
+export function PerformanceAgent({data,base,enabled,demo,accountId}:{data:Data;base:string;enabled:boolean;demo:boolean;accountId?:string}){
   const [filters,setFilters]=useState<Filters>({});
   const [student,setStudent]=useState("");
   const [analysis,setAnalysis]=useState<Analysis|null>(null);
@@ -88,7 +82,7 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
     const parsed=normalizeAnalysis(row.result,String(row.id));
     if(parsed){showAnalysis(parsed);return;}
     try{
-      const fetched=await call<{result:unknown}>("performance/results/"+row.id);
+      const fetched=await callScmAi<{result:unknown}>("performance/results/"+row.id,"admin",accountId);
       const loaded=normalizeAnalysis(fetched.result,String(row.id));
       if(!loaded)throw new Error("This saved analysis report is empty or unavailable.");
       showAnalysis(loaded);
@@ -97,18 +91,18 @@ export function PerformanceAgent({data,base,enabled,demo}:{data:Data;base:string
   async function analyze(){
     setBusy(true);setError("");setRunStatus("submitting");
     try{
-      const response=await call<{run_id:string;status:string;result?:unknown}>("performance/analyze",{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
+      const response=await callScmAi<{run_id:string;status:string;result?:unknown}>("performance/analyze","admin",accountId,{request_id:crypto.randomUUID(),class_id:filters.classId,batch_id:filters.batchId,subject_id:filters.subjectId,student_id:student||undefined,from_date:filters.from,to_date:filters.to});
       const inlineAnalysis=normalizeAnalysis(response.result);
       if(inlineAnalysis){setRunStatus("completed");showAnalysis(inlineAnalysis);recordSaved(response.run_id,inlineAnalysis);return;}
       setRunStatus(response.status==="queued"?"queued":"processing");
       for(let attempt=0;attempt<30;attempt++){
         await new Promise(resolve=>setTimeout(resolve,1500));
-        const next=await call<{status:string;details?:{result_id?:string;error?:string}}>("runs/"+response.run_id);
+        const next=await callScmAi<{status:string;details?:{result_id?:string;error?:string}}>("runs/"+response.run_id,"admin",accountId);
         if(next.status==="failed"){setRunStatus("failed");throw new Error(next.details?.error??"The analysis failed.");}
         if(next.status==="queued")setRunStatus("queued");
         else if(next.status==="running"||next.status==="processing")setRunStatus("processing");
         if(next.details?.result_id){
-          const result=await call<{result:unknown}>("performance/results/"+next.details.result_id);
+          const result=await callScmAi<{result:unknown}>("performance/results/"+next.details.result_id,"admin",accountId);
           const loaded=normalizeAnalysis(result.result,next.details.result_id);
           if(!loaded){setRunStatus("failed");throw new Error("The saved analysis response was invalid.");}
           setRunStatus("completed");
@@ -139,7 +133,7 @@ function ResultTables({datasets}:{datasets:Dataset[]}){
   })}</>;
 }
 type Conversation={id:string;title:string;messages?:Message[]};
-export function AssistantAgent({enabled,base,role}:{enabled:boolean;base:string;role:Role}){
+export function AssistantAgent({enabled,base,role,accountId}:{enabled:boolean;base:string;role:Role;accountId?:string}){
   const [conversation,setConversation]=useState<string>();
   const [history,setHistory]=useState<Conversation[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
@@ -148,18 +142,26 @@ export function AssistantAgent({enabled,base,role}:{enabled:boolean;base:string;
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [showHistory,setShowHistory]=useState(false);
-  useEffect(()=>{if(enabled)call<{items:Conversation[]}>("assistant/conversations").then(result=>setHistory(result.items)).catch(error=>setError(error.message));},[enabled]);
+  useEffect(()=>{
+    if(!enabled)return;
+    let current=true;
+    callScmAi<{items:Conversation[]}>("assistant/conversations",role,accountId)
+      .then(result=>{if(current)setHistory(result.items);})
+      .catch(error=>{if(current)setError(error.message);});
+    return ()=>{current=false;};
+  },[enabled,role,accountId]);
   async function send(text:string){
     if(!text.trim()||busy||!enabled)return;
     setBusy(true);setError("");setPrompt("");setMessages(old=>[...old,{role:"user",body:text}]);
     try{
-      const result=await call<{conversation_id:string;title:string;message:Message}>("assistant/chat",{request_id:crypto.randomUUID(),conversation_id:conversation,question:text});
+      const result=await callScmAi<{conversation_id:string;title:string;message:Message}>("assistant/chat",role,accountId,{request_id:crypto.randomUUID(),conversation_id:conversation,question:text});
       setConversation(result.conversation_id);setMessages(old=>[...old,result.message]);
       setHistory(old=>old.some(item=>item.id===result.conversation_id)?old:[{id:result.conversation_id,title:result.title},...old]);
     }catch(err){setError((err as Error).message);setMessages(old=>old.slice(0,-1));setPrompt(text);}finally{setBusy(false);}
   }
   async function open(id:string){
-    try{const result=await call<Conversation>("assistant/conversations/"+id);setConversation(id);setMessages(result.messages??[]);setShowHistory(false);}
+    setError("");
+    try{const result=await callScmAi<Conversation>("assistant/conversations/"+id,role,accountId);setConversation(id);setMessages(result.messages??[]);setShowHistory(false);}
     catch(err){setError((err as Error).message);}
   }
   const suggestions=role==="admin"?["Which classes have low attendance?","Show syllabus progress by subject.","Who has pending attendance records?"]:["What classes are scheduled for me tomorrow?","Show my syllabus progress.","Which assignments are pending?"];

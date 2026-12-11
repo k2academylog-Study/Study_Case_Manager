@@ -34,11 +34,11 @@ export class ScmSessionRequiredError extends Error {
   }
 }
 
-export async function saveScmAcademicCommand(command: Command, portal: Portal, accountId?: string) {
-  const url = `/api/academic?portal=${portal}`;
-  const headers = new Headers({ "Content-Type": "application/json" });
+async function fetchWithPortalSession(path: string, portal: Portal, accountId: string | undefined, init: RequestInit) {
+  const url = `${path}${path.includes("?") ? "&" : "?"}portal=${portal}`;
+  const headers = new Headers(init.headers);
   if (accountId) headers.set("X-SCM-Account-Id", accountId);
-  const request = { method: "POST", headers, body: JSON.stringify(command) };
+  const request = { ...init, headers };
 
   let response = await scmFetch(url, request);
   if (response.status === 401 && accountId) {
@@ -49,13 +49,31 @@ export async function saveScmAcademicCommand(command: Command, portal: Portal, a
         response = await scmFetch(url, request);
       }
     } else if (session.status >= 500) {
-      throw new Error("Could not check your session. Try saving again shortly.");
+      throw new Error("Could not check your session. Try again shortly.");
     }
   }
 
   if (response.status === 401) throw new ScmSessionRequiredError(portal);
+  return response;
+}
+
+export async function saveScmAcademicCommand(command: Command, portal: Portal, accountId?: string) {
+  const response = await fetchWithPortalSession("/api/academic", portal, accountId, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
+  });
   const result = await scmJson<{ error?: string; id?: string; count?: number; saved?: boolean }>(response, "Academic request failed.");
   if (!response.ok) throw new Error(result.error ?? "Academic request failed.");
+  return result;
+}
+
+export async function callScmAi<T>(path: string, portal: Portal, accountId?: string, body?: unknown): Promise<T> {
+  const response = await fetchWithPortalSession("/api/ai/" + path, portal, accountId, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const result = await scmJson<T & { error?: string }>(response, "The AI service returned an unexpected response.");
+  if (!response.ok) throw new Error(result.error ?? "The AI request failed.");
   return result;
 }
 
