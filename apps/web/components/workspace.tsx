@@ -38,6 +38,7 @@ import {
   type PsychCommandRunner,
 } from "./psychologist-portal";
 import { PsychologyAssessmentForm } from "./psychologist-assessment";
+import { PsychologistStudentDetailsPage } from "./psychologist-student-details";
 import {
   AssessmentHistoryPage,
   FollowupManagementPage,
@@ -539,6 +540,8 @@ export function Workspace({
       page = <PsychologistDashboard data={data} base={base} psychologistId={psychologistId} name={name} />;
     } else if (second === "students") {
       page = <PsychologistStudentsPage data={data} base={base} demo={demo} psychologistId={psychologistId} initialStudentId={query.student} />;
+    } else if (second === "student-details") {
+      page = <PsychologistStudentDetailsPage key={query.student} data={data} demo={demo} psychologistId={psychologistId} accountId={accountId} initialStudentId={query.student} />;
     } else if (second === "assessment") {
       page = (
         <PsychologyAssessmentForm

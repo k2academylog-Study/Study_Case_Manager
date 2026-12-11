@@ -83,6 +83,7 @@ const staffMain: Nav[] = [
 const psychologistMain: Nav[] = [
   ["psychology/dashboard", "Dashboard", LayoutDashboard],
   ["psychology/students", "Students", GraduationCap],
+  ["psychology/student-details", "Student Details", ClipboardList],
   ["psychology/assessment", "New Assessment", ClipboardPlus],
   ["psychology/history", "Assessment History", History],
   ["psychology/stress", "Stress Level Tracking", HeartPulse],

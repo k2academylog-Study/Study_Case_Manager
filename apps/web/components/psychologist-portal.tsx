@@ -47,7 +47,7 @@ function PsychStat({
 
 export type PsychCommandRunner = (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
-export function resolveAssignedStudents(data: Data, psychologistId?: string | null): Item[] {
+export function resolveAssignedStudents(data: Data, psychologistId?: string | null, allowPreScopedRoster = true): Item[] {
   const allStudents = list(data, "students").filter(s => s.active !== false);
   const batches = list(data, "batches");
   const batchById = new Map(batches.map(b => [b.id, b]));
@@ -59,7 +59,7 @@ export function resolveAssignedStudents(data: Data, psychologistId?: string | nu
   );
   if (!scopes.length && !direct.length) {
     // In live database mode, RLS already filters `students` to assigned caseload; fallback safely
-    return allStudents;
+    return allowPreScopedRoster ? allStudents : [];
   }
   const directIds = new Set(direct.map(d => d.student_id));
   const batchIds = new Set(scopes.map(s => s.batch_id).filter(Boolean));
@@ -785,6 +785,9 @@ export function PsychologistStudentsPage({
               </div>
 
               <div className="row-field" style={{ flexWrap: "wrap", gap: 8 }}>
+                <Link className="button button-secondary" href={`${base}/psychology/student-details?student=${selectedStudent.id}`}>
+                  <ClipboardList size={15} /> Student Details
+                </Link>
                 <Link className="button button-secondary" href={`${base}/psychology/stress?student=${selectedStudent.id}`}>
                   <HeartPulse size={15} /> Stress Level Tracking
                 </Link>

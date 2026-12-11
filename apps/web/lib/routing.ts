@@ -21,6 +21,7 @@ const staffRoutes = new Set([
 export const psychologyRoutes = new Set([
   "psychology/dashboard",
   "psychology/students",
+  "psychology/student-details",
   "psychology/assessment",
   "psychology/history",
   "psychology/stress",

@@ -201,12 +201,13 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
       ? personId
       : undefined);
 
-  // Strict isolated data loading for Psychologist portal (zero academic session/teaching clutter)
+  // Student Details fetches academic history for the selected student on demand.
   if (user.role === "psychologist") {
     const builders = psychologyTables.map(table => {
       const columns =
         table === "students"
           ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
+            + (route === "psychology/student-details" ? ",school_name" : "")
           : "*";
       let q = user.client.from(table).select(columns);
       if (table === "psychology_audit_logs") {

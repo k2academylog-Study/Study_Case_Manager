@@ -537,6 +537,45 @@ test("admin deletes single and multiple teaching assignment records", async ({ p
   await expect(page.locator("tbody tr")).toHaveCount(initialCount - 3);
 });
 
+test("psychologist Student Details shows the selected student's tests, school marks, and attendance", async ({ page }) => {
+  const data = demoData();
+  const student = data.students[0];
+  const secondStudent = data.students[1];
+  const outOfScope = data.students[10];
+  data.school_exams = [{ id: "school-exam", title: "Quarterly school exam", exam_on: "2026-12-10", max_marks: 100 }];
+  data.school_marks = [
+    { id: "school-mark-1", exam_id: "school-exam", student_id: student.id, subject: "Science", marks: 0 },
+    { id: "school-mark-2", exam_id: "school-exam", student_id: secondStudent.id, subject: "English", marks: 91 },
+  ];
+  await page.addInitScript(demo => {
+    localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
+  }, data);
+  await page.goto("/scm/demo/staff/psychology/dashboard", { waitUntil: "networkidle" });
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Student Details", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Student Details", exact: true })).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Search students" });
+  const picker = page.getByRole("combobox", { name: "Student", exact: true });
+  await search.fill(String(outOfScope.admission_number));
+  await expect(picker.locator("option")).toHaveText(["No matching students"]);
+  await search.fill(String(student.admission_number));
+  await picker.selectOption(student.id);
+  await expect(page.getByRole("heading", { name: String(student.name), exact: true })).toBeVisible();
+  const tests = page.getByRole("region", { name: "Test results", exact: true });
+  const schoolMarks = page.getByRole("region", { name: "School marks", exact: true });
+  const attendance = page.getByRole("region", { name: "Attendance", exact: true });
+  await expect(tests.getByRole("cell", { name: "Weekly review", exact: true }).first()).toBeVisible();
+  await expect(schoolMarks.getByRole("row").filter({ hasText: "Quarterly school exam" })).toContainText("Science");
+  await expect(schoolMarks.getByRole("cell", { name: "0", exact: true })).toBeVisible();
+  await expect(attendance.getByRole("cell", { name: "absent", exact: true }).first()).toBeVisible();
+  await expect(attendance.getByText(/% attendance/)).toBeVisible();
+
+  await search.fill(String(secondStudent.admission_number));
+  await picker.selectOption(secondStudent.id);
+  await expect(schoolMarks.getByRole("cell", { name: "91", exact: true })).toBeVisible();
+  await expect(schoolMarks.getByRole("cell", { name: "0", exact: true })).toHaveCount(0);
+});
+
 test("read staff notifications stay read through refreshes and changes to their timestamp", async ({ page }) => {
   await page.addInitScript(data => {
     const key = "study-case-manager-demo-v1";
