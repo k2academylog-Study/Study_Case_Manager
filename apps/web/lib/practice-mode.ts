@@ -3,6 +3,7 @@ export const SENIOR_PRACTICE_ACTIVITIES = [
   "Activity",
   "Self Study",
   "Revision",
+  "Class Test",
 ] as const;
 
 export const MIDDLE_EXTRA_PRACTICE_ACTIVITIES = [
@@ -45,8 +46,7 @@ export function parseStandardNumber(className: unknown): number | null {
 }
 
 /**
- * Class 6-8 receive all 6 practice activities (Problem Solving, Activity, Self Study, Revision, Library, Handwriting).
- * Class 9-12 receive strictly the 4 core activities (Problem Solving, Activity, Self Study, Revision).
+ * Classes 6–12 share the core practice activities. Classes 6–8 also receive Library and Handwriting.
  */
 export function practiceActivitiesForClass(className: unknown): {
   grade: number | null;

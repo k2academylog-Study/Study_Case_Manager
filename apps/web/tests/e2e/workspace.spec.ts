@@ -60,6 +60,19 @@ test("schools and class subjects populate an exam schedule and staff see it two 
   await expect(upcoming.getByText(/Physics exam/)).toHaveCount(0);
 });
 
+test("admin opens the Chapter Practice Agent alongside existing agents", async ({ page }) => {
+  await page.goto("/scm/demo/admin/ai");
+  const navigation = page.getByRole("navigation", { name: "AI agents navigation" });
+  await navigation.getByRole("link", { name: "Chapter Practice", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chapter Practice Agent" })).toBeVisible();
+  const workflow = page.getByRole("region", { name: "Reminder sequence" });
+  await expect(workflow.getByText("Problem Solving", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Two calendar days after Problem Solving is recorded.")).toBeVisible();
+  await expect(workflow.getByText("Class Test", { exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Communication", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Academic assistant", exact: true })).toBeVisible();
+});
+
 test("class attendance practice activities update chapter gaps in admin staff analytics", async ({ page }) => {
   const { classes, batches } = demoData();
   const classId = classes.find(item => item.name === "Class 6")!.id;
@@ -72,12 +85,18 @@ test("class attendance practice activities update chapter gaps in admin staff an
   await dialog.getByRole("button", { name: "Select Practice" }).click();
   await dialog.getByRole("combobox", { name: "Practice chapter" }).selectOption({ label: "Core concepts" });
   const activities = dialog.getByRole("group", { name: "Practice mode activities" });
-  for (const activity of ["Problem Solving", "Activity", "Self Study", "Library", "Handwriting"]) {
+  await expect(activities.getByRole("button", { name: "Class Test", exact: true })).toBeEnabled();
+  for (const activity of ["Problem Solving", "Activity", "Self Study", "Class Test", "Library", "Handwriting"]) {
     await activities.getByRole("button", { name: activity, exact: true }).click();
   }
   await dialog.getByText("Mark all present", { exact: true }).click();
   await dialog.getByRole("button", { name: "Save Attendance" }).click();
   await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("study-case-manager-demo-v1") ?? "{}");
+    return (data.class_sessions ?? []).some((session: { practice_entries?: { activities: string[] }[] }) =>
+      session.practice_entries?.some(entry => entry.activities.includes("Class Test")));
+  })).toBe(true);
 
   await page.goto("/scm/demo/admin/analytics/staff");
   const coverage = page.getByRole("region", { name: "Practice Mode gaps", exact: true });

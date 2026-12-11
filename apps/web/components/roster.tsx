@@ -1934,6 +1934,8 @@ export function AttendanceEditor({
                     ? BookOpen
                     : activity === "Revision"
                     ? RotateCcw
+                    : activity === "Class Test"
+                    ? ClipboardCheck
                     : activity === "Library"
                     ? BookMarked
                     : Edit3;

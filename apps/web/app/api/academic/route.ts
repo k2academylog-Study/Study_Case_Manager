@@ -587,8 +587,9 @@ export async function POST(request: Request) {
       return error ? databaseError(error) : NextResponse.json({ count: rows.length });
     }
     if (cmd.operation === "session") {
+      const service = serviceDb();
       const { assignmentId, resolvedSubjectId } = await resolveOrProvisionStaffAssignment({
-        service: serviceDb(),
+        service,
         institution_id,
         isAdmin: user.role === "admin",
         userStaffId: (user as { staff_id?: string | null }).staff_id ?? null,
@@ -601,6 +602,7 @@ export async function POST(request: Request) {
 
       if (!assignmentId) return fail("Could not determine teaching assignment for this batch.", 400);
       const { practice_entries, ...session } = cmd.session;
+      const { topics = [], subtopics = [], in_progress_subtopics = [], roster } = cmd;
       const sessionPayload = {
         ...session,
         staff_assignment_id: assignmentId,
@@ -609,14 +611,26 @@ export async function POST(request: Request) {
       };
       const { data, error } = await client.rpc(practice_entries ? "record_class_session_with_practice" : "record_class_session", {
         p_session: sessionPayload,
-        p_topics: cmd.topics || [],
-        p_subtopics: cmd.subtopics || [],
-        p_roster: cmd.roster,
-        p_in_progress_subtopics: cmd.in_progress_subtopics || [],
+        p_topics: topics,
+        p_subtopics: subtopics,
+        p_roster: roster,
+        p_in_progress_subtopics: in_progress_subtopics,
         ...(practice_entries ? { p_practice_entries: practice_entries } : {}),
       });
       if (practice_entries && error?.code === "PGRST202") return fail("Chapter Practice Mode requires the latest database migration.", 503);
-      return error ? databaseError(error) : NextResponse.json({ id: data });
+      if (error) return databaseError(error);
+
+      if (session.status === "completed" && typeof data === "string" &&
+          (topics.length || subtopics.length || practice_entries?.length)) {
+        const { error: reminderError } = await service.rpc("send_chapter_practice_reminders", {
+          p_run_at: new Date().toISOString(),
+          p_session_id: data,
+        });
+        if (reminderError) {
+          console.warn("Chapter practice reminders will retry on the scheduled run:", reminderError.code);
+        }
+      }
+      return NextResponse.json({ id: data });
     }
     if (cmd.operation === "work-topics") {
       const { data, error } = await client.rpc("save_work_topics", { p_kind: cmd.kind, p_parent: cmd.parent, p_topics: cmd.topics, p_questions: cmd.questions });

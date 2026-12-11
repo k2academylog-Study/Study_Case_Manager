@@ -62,8 +62,8 @@ it("shows missing practice by staff, batch, subject, and chapter through the rep
   expect(report.chapterCount).toBe(5);
   expect(report.unlinkedSessions).toBe(1);
   expect(report.gaps).toMatchObject([
-    { staffId: "a", batchId: "middle-a", subjectId: "science", chapterName: "Forces", missing: ["Self Study", "Handwriting"] },
-    { staffId: "a", chapterName: "Motion", missing: ["Problem Solving", "Activity", "Revision", "Library", "Handwriting"] },
+    { staffId: "a", batchId: "middle-a", subjectId: "science", chapterName: "Forces", missing: ["Self Study", "Class Test", "Handwriting"] },
+    { staffId: "a", chapterName: "Motion", missing: ["Problem Solving", "Activity", "Revision", "Class Test", "Library", "Handwriting"] },
     { staffId: "b", chapterName: "Motion", missing: MIDDLE_PRACTICE_ACTIVITIES },
   ]);
   expect(practiceCoverage(data, { staffId: "b" }, "2026-12-10").gaps).toHaveLength(1);

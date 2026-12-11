@@ -18,7 +18,7 @@ describe("Practice Mode class-level activity rules", () => {
     expect(parseStandardNumber("")).toBeNull();
   });
 
-  it("shows all 6 activities (including Library and Handwriting) for Classes 6, 7, and 8", () => {
+  it("shows all seven activities for Classes 6, 7, and 8", () => {
     for (const label of ["Class 6", "7th Standard", "Grade 8"]) {
       const cfg = practiceActivitiesForClass(label);
       expect(cfg.activities).toEqual([
@@ -26,13 +26,14 @@ describe("Practice Mode class-level activity rules", () => {
         "Activity",
         "Self Study",
         "Revision",
+        "Class Test",
         "Library",
         "Handwriting",
       ]);
     }
   });
 
-  it("shows strictly the 4 senior activities without Library or Handwriting for Classes 9, 10, 11, and 12", () => {
+  it("shows the five core activities for Classes 9, 10, 11, and 12", () => {
     for (const label of ["Class 9", "10th Std", "Class 11", "Grade 12"]) {
       const cfg = practiceActivitiesForClass(label);
       expect(cfg.activities).toEqual([
@@ -40,6 +41,7 @@ describe("Practice Mode class-level activity rules", () => {
         "Activity",
         "Self Study",
         "Revision",
+        "Class Test",
       ]);
       expect(cfg.activities).not.toContain("Library");
       expect(cfg.activities).not.toContain("Handwriting");

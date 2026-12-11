@@ -15,6 +15,7 @@ import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staf
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
+import { ChapterPracticeAgent } from "./chapter-practice-agent";
 import { Dashboard } from "./dashboard";
 import { ModulePage, Modal, RecordForm, type RunCommand } from "./records";
 import { SessionsPage, WorkRoster } from "./roster";
@@ -512,6 +513,9 @@ export function Workspace({
         <Link className={"page-tab " + (route === "ai/interventions" ? "active" : "")} href={base + "/ai/interventions"}>
           Interventions
         </Link>
+        <Link className={"page-tab " + (route === "ai/chapter-practice" ? "active" : "")} href={base + "/ai/chapter-practice"}>
+          Chapter Practice
+        </Link>
       </nav>
     ) : role === "admin" && isReporting ? (
       <nav className="page-tabs" aria-label="Reports and analytics navigation">
@@ -686,6 +690,7 @@ export function Workspace({
   else if (role === "admin" && first === "assessments") page = <Dashboard data={data} role={role} base={base} name={name} demo={demo} />;
   else if (role === "admin" && first === "assignments") page = <div className="panel"><Empty title="Page not found" /></div>;
   else if (route === "ai" || route === "ai/assistant") page = <AssistantAgent key={accountId} enabled={enabled} base={base} role={role} accountId={accountId} />;
+  else if (role === "admin" && route === "ai/chapter-practice") page = <ChapterPracticeAgent data={data} demo={demo} />;
   else if (route === "ai/student-performance") page = <PerformanceAgent key={accountId} data={data} base={base} enabled={enabled} demo={demo} accountId={accountId} />;
   else if (route === "ai/communication") page = <CommunicationAgent data={data} base={base} run={run} studentId={query.student} recipientId={query.recipient} />;
   else if (route === "notifications" && effectiveRole !== "admin") page = <NotificationsInbox data={data} />;

@@ -137,6 +137,7 @@ const usages: Record<string, string[]> = {
   calendar: ["timetable_entries", "calendar_events", "assignments", "assessments", "topic_progress", "topics", "syllabus_targets"],
   "ai/student-performance": ["students", "student_enrollments", "ai_analysis_results"],
   "ai/communication": ["students"],
+  "ai/chapter-practice": ["chapters", "chapter_practice_reminders"],
   "ai/interventions": ["students", "academic_interventions"],
   ai: ["students", "ai_analysis_results"],
   "ai/assistant": ["students", "ai_analysis_results"],
@@ -266,6 +267,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   if (user.role === "staff" && root === "dashboard") tables.add("school_exam_schedule");
 
   const optionalTables = new Set([
+    "chapter_practice_reminders",
     "school_exam_schedule",
     "syllabus_tracker_plans",
     "psychologist_profiles",
@@ -458,6 +460,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
           ? "id,title,body,published_at,staff_message_audience,staff_message_recipient_count,notification_staff_recipients(staff_id)"
           : "id,title,staff_message_recipient_count,published_at")
         .not("staff_message_audience", "is", null)
+        .neq("staff_message_sender", "Chapter Practice Agent")
         .order("published_at", { ascending: false })
         .order("id")
         .limit(isCommunication ? 10 : 4),

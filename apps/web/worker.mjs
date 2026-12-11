@@ -1,10 +1,31 @@
 import openNext from "./.open-next/worker.js";
+import pg from "pg";
 import { isAiWebhookPath } from "../../packages/deployment/ai-webhooks.mjs";
 import { configuredOrigin } from "./lib/deployment-origin.ts";
 import { closeRequestPgStore, runWithRequestPgScope } from "./lib/pg-request-scope.ts";
 import { serviceWorkerHeaders } from "./lib/pwa-headers.ts";
 
 export default {
+  async scheduled(controller, env) {
+    if (!env.DATABASE_URL) throw new Error("Chapter Practice Agent requires DATABASE_URL.");
+    const client = new pg.Client({
+      connectionString: env.DATABASE_URL,
+      ssl: /localhost|127\.0\.0\.1|::1/i.test(env.DATABASE_URL) ? false : { rejectUnauthorized: true },
+      connectionTimeoutMillis: 25_000,
+    });
+    try {
+      await client.connect();
+      await client.query("select public.send_chapter_practice_reminders($1::timestamptz)", [
+        new Date(controller.scheduledTime).toISOString(),
+      ]);
+    } catch (error) {
+      const code = typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code) ? ` (${error.code})` : "";
+      throw new Error(`Chapter Practice Agent could not send reminders${code}.`);
+    } finally {
+      await client.end();
+    }
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
