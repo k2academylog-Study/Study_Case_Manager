@@ -1,7 +1,7 @@
 import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse } from "next/server";
 import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib/command";
-import { validateFixedTimetableSlot } from "@/lib/timetable-slots";
+import { TIMETABLE_FIXED_SLOTS, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
@@ -347,6 +347,16 @@ export async function POST(request: Request) {
   if (!parsed.success) return fail("Check the submitted fields.");
   const cmd = parsed.data, client = user.client, admin = user.role === "admin", institution_id = user.institution_id;
   try {
+    if (cmd.operation === "weekly-slot") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const slot = TIMETABLE_FIXED_SLOTS.find(s => s.key === cmd.slot);
+      if (!slot) return fail("Select a timetable slot.");
+      const { data, error } = await client.rpc("schedule_weekly_slot", {
+        p_class: cmd.classId, p_batch: cmd.batchId, p_subject: cmd.subjectId,
+        p_day: cmd.day, p_start: slot.startTime, p_end: slot.endTime,
+      });
+      return error ? databaseError(error) : NextResponse.json({ count: data });
+    }
     if (cmd.operation === "save-exam-timetable") {
       if (!admin) return fail("Administrator access is required.", 403);
       const { data: selectedClass, error: classError } = await client.from("classes").select("name")

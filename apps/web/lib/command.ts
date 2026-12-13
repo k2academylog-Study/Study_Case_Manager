@@ -37,6 +37,14 @@ const schema=z.discriminatedUnion("operation",[
     })).min(1).max(5),
   }),
   z.object({
+    operation: z.literal("weekly-slot"),
+    classId: z.union([id, z.string().regex(/^class:Class (?:[6-9]|1[0-2])$/)]),
+    batchId: id.nullable(),
+    subjectId: id,
+    day: date,
+    slot: z.enum(["early_morning","morning","evening_1","evening_2","senior_evening"]),
+  }),
+  z.object({
     operation: z.literal("syllabus-tracker-plan"),
     batchId: id,
     subjectId: id,

@@ -1,6 +1,6 @@
 import { list, type Data, type Item } from "./catalog";
 import { validateValues, type Command } from "./command";
-import { validateFixedTimetableSlot } from "./timetable-slots";
+import { localTime, slotsForClass, weeklyEndDate, validateFixedTimetableSlot } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
 import { modules } from "./catalog";
 import { demoStaffMessageRecipients } from "./demo";
@@ -17,6 +17,51 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(index<0)rows(key).unshift(value);else rows(key)[index]={...rows(key)[index],...value};
   };
   const stamp=()=>({created_at:new Date().toISOString()});
+  if (command.operation === "weekly-slot") {
+    const {classId, batchId, subjectId, day} = command;
+    let group = rows("classes").find(c => c.id === classId);
+    if (!group && classId.startsWith("class:")) {
+      const name = classId.slice(6);
+      group = rows("classes").find(c => c.name === name);
+      if (!group) {
+        group = {id:crypto.randomUUID(), name};
+        rows("classes").push(group);
+      }
+    }
+    const subject = rows("subjects").find(s => s.id === subjectId);
+    const until = weeklyEndDate(next, day, batchId);
+    const slot = slotsForClass(group?.name).find(s => s.key === command.slot);
+    if (!group || !subject || !until || !slot || (batchId && !rows("batches").some(b=>b.id===batchId && b.class_id===group.id)))
+      throw new Error("Select a valid class, batch and slot for this academic year.");
+    const assignments = rows("staff_assignments");
+    const matches = assignments.filter(a => batchId && a.batch_id===batchId && a.subject_id===subjectId && a.active!==false);
+    const teacher = matches.length===1 ? matches[0] : null;
+    const zone=String(rows("institution_settings")[0]?.timezone ?? "Asia/Kolkata");
+    const recurrence_id = crypto.randomUUID();
+    let count = 0;
+    for (let date=day; date<=until; date=relativeDate(date,7)) {
+      const starts_at=localTime(date+"T"+slot.startTime,zone);
+      const ends_at=localTime(date+"T"+slot.endTime,zone);
+      const error=validateFixedTimetableSlot(starts_at,ends_at,zone,group.name);
+      if (error) throw new Error(error);
+      const overlaps=(r:Item)=>+new Date(String(r.starts_at))<Date.parse(ends_at) && +new Date(String(r.ends_at))>Date.parse(starts_at);
+      if (rows("calendar_events").some(r=>r.event_type==="holiday" && overlaps(r) &&
+        (!r.batch_id || (batchId ? r.batch_id===batchId : rows("batches").some(b=>b.id===r.batch_id && b.class_id===group.id))))) continue;
+      if (rows("timetable_entries").some(r=>{
+        if (r.status==="cancelled" || !overlaps(r)) return false;
+        const existing=assignments.find(a=>a.id===r.staff_assignment_id);
+        const batch=r.batch_id ?? existing?.batch_id;
+        return (teacher && teacher.staff_id===existing?.staff_id) ||
+          (r.class_id===group.id && (!batchId || !batch || batchId===batch));
+      })) throw new Error("A class or teacher is already booked on "+date+". No slots were saved.");
+      rows("timetable_entries").push({id:crypto.randomUUID(), ...stamp(), recurrence_id, class_id:group.id,
+        subject_id:subjectId, batch_id:batchId, staff_assignment_id:teacher?.id ?? null, title:subject.name,
+        starts_at, ends_at, status:"scheduled"});
+      count++;
+    }
+    if (!count) throw new Error("All dates in this series are holidays.");
+    return next;
+  }
   if (command.operation === "syllabus-tracker-plan") {
     const { batchId, subjectId, period, periodStart, items } = command;
     const existing = rows("syllabus_tracker_plans").find(plan => plan.batch_id === batchId && plan.subject_id === subjectId

@@ -431,6 +431,14 @@ test("an approved standalone stress level appears for the intended staff or admi
 });
 
 test("the timetable validates visible form inputs and renders calendar views",async({page})=>{
+  const demo=demoData();
+  demo.academic_years[0].starts_on=relativeDate(dateKey(),-30);
+  demo.academic_years[0].ends_on=relativeDate(dateKey(),60);
+  demo.timetable_entries=[];
+  demo.calendar_events=[];
+  await page.addInitScript(data=>{
+    if (!localStorage.getItem("study-case-manager-demo-v1")) localStorage.setItem("study-case-manager-demo-v1",JSON.stringify(data));
+  },demo);
   await page.goto("/scm/demo/admin/timetable");
   const schedule=page.getByRole("region",{name:"Monday to Saturday fixed timetable"});
   await expect(schedule).toBeVisible();
@@ -449,13 +457,26 @@ test("the timetable validates visible form inputs and renders calendar views",as
   ]);
   await schedule.getByRole("button",{name:/Schedule Monday Morning/}).click();
   const senior=page.getByRole("dialog");
-  await expect(senior.getByLabel(/Starts/)).toHaveValue(/T05:00/);
-  await expect(senior.getByLabel(/Ends/)).toHaveValue(/T06:00/);
-  await expect(senior.locator(".timetable-slot-btn")).toHaveCount(2);
+  await expect(senior).toContainText("5:00–6:00 AM");
+  await expect(senior.locator("input, select, textarea")).toHaveCount(1);
   await senior.getByRole("button",{name:"Cancel",exact:true}).click();
   await schedule.getByRole("tab",{name:"Class 6",exact:true}).click();
+  const batch=page.getByRole("combobox",{name:"All batches"});
+  await batch.selectOption(demo.batches[0].id);
+  await schedule.getByRole("button",{name:/Schedule Monday Morning/}).click();
+  await expect(senior).toContainText("Class 6 · Batch A");
+  await senior.getByLabel("Subject").selectOption(demo.subjects[0].id);
+  await senior.getByRole("button",{name:"Save schedule"}).click();
+  await expect(senior).toBeHidden();
+  await schedule.getByRole("button",{name:"Next week"}).click();
+  await expect(schedule.locator(".timetable-slot-entry")).toContainText("Mathematics");
+  await batch.selectOption(demo.batches[1].id);
+  await expect(schedule.locator(".timetable-slot-entry")).toHaveCount(0);
+  await page.goto("/scm/demo/staff/timetable");
+  await expect(schedule.locator(".timetable-slot-entry")).toContainText("Mathematics");
 
-  await page.getByRole("button",{name:"Schedule Class 6"}).click();
+  await page.goto("/scm/demo/admin/calendar");
+  await page.getByRole("button",{name:"Schedule class"}).click();
   const dialog=page.getByRole("dialog");
   await dialog.getByLabel("Session title").fill("New session");
   await dialog.getByLabel("Teaching assignment").selectOption({index:1});
@@ -473,8 +494,8 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await expect(page.getByText("Calendar updated.")).toBeVisible();
 
   // Scheduling a class WITHOUT selecting a teaching assignment succeeds (optional field)
-  await schedule.getByRole("tab",{name:"Class 10"}).click();
-  await page.getByRole("button",{name:"Schedule Class 10"}).click();
+  await page.getByRole("button",{name:"Schedule class"}).click();
+  await dialog.getByLabel("Class",{exact:false}).first().selectOption(demo.classes[4].id);
   await dialog.getByLabel("Session title").fill("General study session");
   await dialog.getByLabel("Teaching assignment").selectOption("");
   await dialog.getByRole("button",{name:"Evening · 7:00–9:00 PM"}).click();

@@ -30,6 +30,28 @@ export function slotsForClass(className?: unknown) {
   return TIMETABLE_FIXED_SLOTS.filter(slot => !grade || slot.grades === (grade <= 8 ? "6–8" : "9–12"));
 }
 
+export function localTime(value:string,zone:string){
+  const requested=new Date(value+"Z");
+  if(Number.isNaN(+requested))return "";
+  let utc=+requested;
+  for(let i=0;i<3;i++){
+    const local=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,dateStyle:"short",timeStyle:"short",hourCycle:"h23"}).format(new Date(utc)).replace(" ","T");
+    const shift=+requested- +new Date(local+"Z");
+    if(shift===0)return new Date(utc).toISOString();
+    utc+=shift;
+  }
+  return "";
+}
+
+export function weeklyEndDate(data: Data, day: string, batchId: string | null) {
+  const batch = list(data, "batches").find(b => b.id === batchId);
+  const year = list(data, "academic_years").filter(y =>
+    (!batchId || y.id === batch?.academic_year_id) && String(y.starts_on) <= day && day <= String(y.ends_on)
+  ).sort((a,b) => String(b.starts_on).localeCompare(String(a.starts_on)))[0];
+  if (batchId && !year) return null;
+  return year ? String(year.ends_on) : addDaysYmd(day, 51 * 7);
+}
+
 export const TIMETABLE_STANDARD_CLASS_NUMBERS = [6, 7, 8, 9, 10, 11, 12] as const;
 
 export const TIMETABLE_WORKING_DAYS = [
@@ -238,6 +260,15 @@ export function filterTimetableEntriesForStaff(
   return entries.filter(entry => {
     if (entry.staff_assignment_id) {
       return assignmentIds.has(String(entry.staff_assignment_id));
+    }
+    if (entry.subject_id) {
+      const assigned = list(data, "staff_assignments").filter(a =>
+        assignmentIds.has(a.id) && a.subject_id === entry.subject_id);
+      if (assigned.length) return assigned.some(a => entry.batch_id
+        ? a.batch_id === entry.batch_id
+        : list(data, "batches").some(b => b.id === a.batch_id && b.class_id === entry.class_id));
+      const subject = list(data, "subjects").find(s => s.id === entry.subject_id);
+      return subjectSet.has(String(subject?.name ?? "").trim().toLowerCase());
     }
     if (subjectSet.size === 0) return false;
 

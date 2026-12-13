@@ -17,7 +17,7 @@ import {
   slotForWallMinutes,
   teacherSubjectScope,
   timetableClassOptions,
-  wallParts,
+  wallParts, weeklyEndDate, type FixedTimetableSlot,
 } from "@/lib/timetable-slots";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordForm, type RunCommand } from "./records";
@@ -27,6 +27,49 @@ function formatShortDate(ymd: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(
     new Date(ymd + "T12:00:00Z")
   );
+}
+
+function WeeklySlotForm({data, group, batchId, day, slot, run, close, saved}: {
+  data: Data; group: {value:string; label:string}; batchId:string|null; day:string;
+  slot:FixedTimetableSlot; run:RunCommand; close:()=>void; saved:()=>void;
+}) {
+  const [subjectId,setSubjectId]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const until=weeklyEndDate(data,day,batchId);
+  const subjects=list(data,"subjects").slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const batch=list(data,"batches").find(b=>b.id===batchId);
+  const format=(date:string)=>new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  return <Modal title="Schedule weekly class" close={()=>{if(!busy)close();}} style={{maxWidth:460}}>
+    <form className="record-form" onSubmit={async e=>{
+      e.preventDefault();
+      if(!subjectId || !until || busy)return;
+      setBusy(true);setError("");
+      try {
+        await run({operation:"weekly-slot", classId:group.value, batchId, subjectId, day, slot:slot.key});
+        saved();
+      } catch(err) {setError((err as Error).message);setBusy(false);}
+    }}>
+      <div>
+        <strong>{group.label} · {batch ? String(batch.name) : "All batches"}</strong>
+        <p>{new Date(day+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"long",timeZone:"UTC"})} · {slot.shortLabel}</p>
+      </div>
+      <label className="stack-field">Subject
+        <select required autoFocus value={subjectId} onChange={e=>setSubjectId(e.target.value)}>
+          <option value="">Select subject</option>
+          {subjects.map(s=><option key={s.id} value={s.id}>{String(s.name)}</option>)}
+        </select>
+      </label>
+      {!subjects.length && <Notice>Add a subject under Subjects &amp; Syllabus first.</Notice>}
+      {until ? <small>Repeats weekly from {format(day)} through {format(until)}. Holidays are skipped.</small>
+        : <Notice type="error">This date is outside the batch's academic year. Choose a different week or batch.</Notice>}
+      {error && <Notice type="error">{error}</Notice>}
+      <div className="form-actions">
+        <button type="button" className="button button-secondary" disabled={busy} onClick={close}>Cancel</button>
+        <button type="submit" className="button button-primary" disabled={busy||!subjectId||!until}>{busy?"Saving...":"Save schedule"}</button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 export function CalendarPage({
@@ -46,6 +89,7 @@ export function CalendarPage({
   const today = dateKey(new Date(), zone);
   const [filters, setFilters] = useState<Filters>({});
   const [editing, setEditing] = useState<{ module: string; entry?: Item; defaults?: Record<string, unknown> } | null>(null);
+  const [booking,setBooking]=useState<{day:string;slot:FixedTimetableSlot}|null>(null);
   const [selection, setSelection] = useState<{ module: string; entry: Item } | null>(null);
   const [notice, setNotice] = useState("");
   const [compactMobile, setCompactMobile] = useState(false);
@@ -80,19 +124,10 @@ export function CalendarPage({
       : scoped.scheduled;
   const assignmentIds = new Set(scoped.assignments.map(row => row.id));
   const batchIds = new Set(scoped.batches.map(row => row.id));
-  const toWall = (input: unknown) => {
-    const value = new Date(String(input));
-    return (
-      new Intl.DateTimeFormat("sv-SE", {
-        timeZone: zone,
-        dateStyle: "short",
-        timeStyle: "short",
-        hourCycle: "h23",
-      })
-        .format(value)
-        .replace(" ", "T") + ":00Z"
-    );
-  };
+  const formatter = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone, dateStyle: "short", timeStyle: "short", hourCycle: "h23",
+  });
+  const toWall = (input: unknown) => formatter.format(new Date(String(input))).replace(" ", "T") + ":00Z";
 
   function entryClassName(item: Item) {
     if (item.class_id) {
@@ -118,7 +153,7 @@ export function CalendarPage({
   }
 
   const schedule = displayedScheduled.map(row => {
-    const cls = entryClassName(row);
+    const cls = row.batch_id ? rowName(data,"batches",row.batch_id) : entryClassName(row);
     return {
       id: row.id,
       title: cls ? `${cls}: ${sessionTitle(row)}` : sessionTitle(row),
@@ -198,9 +233,11 @@ export function CalendarPage({
 
   const slots = slotsForClass(selectedClassOption?.label);
   const weeklyEntries = new Map<string, Item[]>();
-  for (const row of displayedScheduled) {
+  for (const event of schedule) {
+    if (!timetable || !weekDays.some(day => event.start.startsWith(day.dateStr))) continue;
+    const row = event.extendedProps.row;
     const start = wallParts(row.starts_at, zone);
-    if (!start || !weekDays.some(day => day.dateStr === start.dateStr)) continue;
+    if (!start) continue;
     const end = wallParts(row.ends_at, zone);
     if (!end) continue;
     const key = slotForWallMinutes(start.minutes, end.minutes, entryClassName(row));
@@ -227,7 +264,7 @@ export function CalendarPage({
             <button type="button" className="button button-secondary" onClick={() => setEditing({ module: "calendar" })}>
               Add calendar event
             </button>
-            <button
+            {!timetable && <button
               type="button"
               className="button button-primary"
               onClick={() =>
@@ -238,7 +275,7 @@ export function CalendarPage({
               }
             >
               <CalendarPlus size={17} /> {selectedClassOption ? `Schedule ${selectedClassOption.label}` : "Schedule class"}
-            </button>
+            </button>}
           </>
         )}
       </PageHeading>
@@ -322,6 +359,9 @@ export function CalendarPage({
             })}
           </div>
 
+          {role==="admin" && <p style={{marginBottom:12}}>
+            Scheduling for <strong>{selectedClassOption?.label} · {filters.batchId ? String(list(data,"batches").find(b=>b.id===filters.batchId)?.name) : "All batches"}</strong>. Select a batch above to schedule it separately.
+          </p>}
           <div className="timetable-fixed-grid">
             {weekDays.map(day => {
               const isToday = day.dateStr === today;
@@ -344,16 +384,7 @@ export function CalendarPage({
                                 type="button"
                                 className="text-link timetable-slot-add"
                                 aria-label={`Schedule ${day.name} ${slot.shortLabel}${selectedClassOption ? ` for ${selectedClassOption.label}` : ""}`}
-                                onClick={() =>
-                                  setEditing({
-                                    module: "timetable",
-                                    defaults: {
-                                      ...(selectedClassOption ? { class_id: selectedClassOption.value } : {}),
-                                      starts_at: `${day.dateStr}T${slot.startTime}`,
-                                      ends_at: `${day.dateStr}T${slot.endTime}`,
-                                    },
-                                  })
-                                }
+                                onClick={() => setBooking({day:day.dateStr,slot})}
                               >
                                 <Plus size={13} /> Add
                               </button>
@@ -376,7 +407,7 @@ export function CalendarPage({
                                     <small>
                                       {sParts?.timeStr ?? ""}–{eParts?.timeStr ?? ""}
                                       {clsLabel ? ` · ${clsLabel}` : ""}
-                                      {item.staff_assignment_id ? ` · ${rowName(data, "staff_assignments", item.staff_assignment_id)}` : " · General / Unassigned"}
+                                      {item.staff_assignment_id ? ` · ${rowName(data, "staff_assignments", item.staff_assignment_id)}` : item.batch_id ? " · "+rowName(data,"batches",item.batch_id) : " · All batches"}
                                     </small>
                                   </button>
                                 );
@@ -506,7 +537,7 @@ export function CalendarPage({
                     ? rowName(data, "staff_assignments", entry.staff_assignment_id)
                     : entry.event_type
                       ? String(entry.event_type)
-                      : "General / Unassigned class"}
+                      : entry.batch_id ? rowName(data,"batches",entry.batch_id) : "All batches"}
                 </p>
                 <p>{String(entry.starts_at ?? entry.assessment_on ?? entry.due_on ?? "")}</p>
                 {entry.status != null && <Status value={entry.status} />}
@@ -532,6 +563,13 @@ export function CalendarPage({
           );
         })()}
 
+      {booking && selectedClassOption && <WeeklySlotForm data={data} group={selectedClassOption}
+        batchId={filters.batchId ?? null} day={booking.day} slot={booking.slot} run={run}
+        close={()=>setBooking(null)} saved={()=>{
+          setBooking(null);
+          setFilters(prev=>({...prev,subjectId:undefined,staffId:undefined}));
+          setNotice("Weekly timetable saved.");
+        }} />}
       {editing && (
         <Modal
           title={editing.entry ? "Edit event" : editing.module === "timetable" ? "Schedule class" : "Add calendar event"}

@@ -8,7 +8,7 @@ import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudent
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
-import { nextWorkingYmd, slotsForClass, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
+import { localTime, nextWorkingYmd, slotsForClass, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { admissionSequence, prepareStudentImport, studentTemplate } from "@/lib/student-import";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
@@ -159,18 +159,7 @@ function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?
     return [field.key,value??(field.options?.includes(defaultChoice[field.key])?defaultChoice[field.key]:field.options?.[0])??null];
   }));
 }
-export function localTime(value:string,zone:string){
-  const requested=new Date(value+"Z");
-  if(Number.isNaN(+requested))return "";
-  let utc=+requested;
-  for(let i=0;i<3;i++){
-    const local=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,dateStyle:"short",timeStyle:"short",hourCycle:"h23"}).format(new Date(utc)).replace(" ","T");
-    const shift=+requested- +new Date(local+"Z");
-    if(shift===0)return new Date(utc).toISOString();
-    utc+=shift;
-  }
-  return "";
-}
+export { localTime } from "@/lib/timetable-slots";
 function importValue(field:Field,value:string|undefined,data:Data){
   if(field.kind==="checkbox")return value?["yes","true","1","active"].includes(value.toLowerCase()):field.key==="active";
   if(!value && field.options)return field.options.includes(defaultChoice[field.key])?defaultChoice[field.key]:field.options[0];

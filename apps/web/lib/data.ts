@@ -289,7 +289,12 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   const limited: string[] = [];
   const tableList = [...tables];
 
-  const capFor = (table: string) => (table === "ai_analysis_results" && root === "dashboard" ? 1 : limit);
+  const capFor = (table: string) => {
+    if (table === "ai_analysis_results" && root === "dashboard") return 1;
+    // A complete academic year across all seven grades can exceed 5,000 lessons.
+    if (table === "timetable_entries" && !options.limit && ["timetable", "calendar", "dashboard"].includes(root)) return 20000;
+    return limit;
+  };
   const buildTableQuery = (table: string, start: number, requested: number) => {
     const columns =
       table === "students"
