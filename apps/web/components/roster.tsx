@@ -5,7 +5,6 @@ import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calen
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import {
-  MAX_ATTENDANCE_ASSIGNMENTS,
   countSubmittedAssignmentsByStudent,
   isSubmittedAssignmentStatus as isSubmittedAssignment,
   parseAssignmentMeta,
@@ -15,7 +14,7 @@ import {
 import { dateKey, relativeDate } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import {
-  extractPracticeActivitiesFromNotes,
+  attendanceRemarks,
   formatPracticeModeSummary,
   practiceActivitiesForClass,
   type ChapterPractice,
@@ -303,8 +302,7 @@ export function AttendanceEditor({
     setEndTime(nowTime);
     setStartTime(addMinutesToTime(nowTime, -duration));
   };
-  const initialParsedNotes = extractPracticeActivitiesFromNotes(entry?.notes);
-  const [notes, setNotes] = useState(initialParsedNotes.cleanNotes);
+  const [notes, setNotes] = useState("");
   const practiceSessionChapters = useMemo(() => indexPracticeSessionChapters(data), [data]);
   const initialPractice = useMemo(() => recordedChapterPractice(entry, entry ? practiceSessionChapters.get(entry.id) : undefined),
     [entry, practiceSessionChapters]);
@@ -883,9 +881,11 @@ export function AttendanceEditor({
       if (existingSessionForBatchDay) {
         const recordedDuration = Number(existingSessionForBatchDay.duration_minutes ?? duration);
         const recordedEnd = existingSessionForBatchDay.actual_end ? extractTime(existingSessionForBatchDay.actual_end) : getNowInTimezone();
-        const parsedSessionNotes = extractPracticeActivitiesFromNotes(existingSessionForBatchDay.notes);
         setDuration(recordedDuration);
-        setNotes(parsedSessionNotes.cleanNotes);
+        setNotes(attendanceRemarks(existingSessionForBatchDay.notes, matchingChapters.flatMap(chapter =>
+          (chapterTopicsMap[chapter.id] ?? []).filter(topic => sessionOwnTopicIds.has(topic.id))
+            .map(topic => ({ chapter: String(chapter.name), topic: String(topic.name) }))
+        )));
         const practice = recordedChapterPractice(existingSessionForBatchDay, practiceSessionChapters.get(existingSessionForBatchDay.id));
         setPracticeEntries(practice.entries);
         setUnlinkedPractice(practice.unlinked);
@@ -904,7 +904,7 @@ export function AttendanceEditor({
         setStartTime(addMinutesToTime(nowTime, -duration));
       }
     }
-  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone, practiceSessionChapters]);
+  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone, practiceSessionChapters, matchingChapters, chapterTopicsMap, sessionOwnTopicIds]);
 
   useEffect(() => {
     const refreshTime = () => {
@@ -1067,7 +1067,7 @@ export function AttendanceEditor({
       const practiceSummary = formatPracticeModeSummary(activities);
       const savePractice = practiceEdited.current ||
         (!Array.isArray(existingSessionForBatchDay?.practice_entries) && validPracticeEntries.length > 0);
-      const noteParts = [taughtSummary, practiceSummary, notes.trim()].filter(Boolean);
+      const noteParts = [practiceSummary, notes.trim()].filter(Boolean);
       const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
       let requestId = existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : attendanceRequestIds.current.get(attendanceScope);
       if (!requestId) {
@@ -2003,9 +2003,6 @@ export function AttendanceEditor({
                     <h4 style={{ margin: 0, fontSize: ".92rem", fontWeight: 800, color: selectedAssignmentId ? (isCurrentAssignmentPastDue ? "#92400e" : "var(--cobalt-dark)") : "#1e293b" }}>
                       Assignment & Submission Tracking
                     </h4>
-                    <p style={{ margin: "2px 0 0 0", fontSize: ".78rem", color: "#64748b" }}>
-                      Select an assignment given to this batch to record student submissions (showing up to the latest {MAX_ATTENDANCE_ASSIGNMENTS} assignments; earlier records remain saved). The submission box remains locked if no assignment is selected.
-                    </p>
                   </div>
                 </div>
 
@@ -2140,16 +2137,7 @@ export function AttendanceEditor({
               </div>
 
               {/* Assignment Status Banner */}
-              {!selectedAssignment ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#f1f5f9", borderRadius: 7, fontSize: ".8rem", color: "#64748b" }}>
-                  <Info size={15} style={{ flexShrink: 0, color: "#64748b" }} />
-                  <span>
-                    {batchAssignments.length === 0
-                      ? "No assignments created for this batch yet. Create assignments under Class Sessions or Assignments to track submissions here."
-                      : "No assignment selected. The Assignment submission box in the student list below is disabled and locked. Select an assignment above to enable submission marking."}
-                  </span>
-                </div>
-              ) : (
+              {selectedAssignment && (
                 <div style={{
                   display: "flex",
                   flexWrap: "wrap",

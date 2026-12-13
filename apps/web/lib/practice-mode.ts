@@ -103,3 +103,35 @@ export function extractPracticeActivitiesFromNotes(rawNotes: unknown): {
 
   return { activities, cleanNotes };
 }
+
+// Older sessions prefixed manual remarks with one or more generated topic summaries.
+export function attendanceRemarks(raw: unknown, recorded: { chapter: string; topic: string }[]) {
+  let { cleanNotes } = extractPracticeActivitiesFromNotes(raw);
+  while (cleanNotes) {
+    let rest = cleanNotes;
+    let chapter: string | undefined;
+    while (true) {
+      const match = recorded.find(item => chapter === undefined
+        ? rest.startsWith(item.chapter + ": " + item.topic + " ")
+        : item.chapter === chapter && rest.startsWith(item.topic + " "));
+      if (!match) return cleanNotes;
+      const prefix = (chapter === undefined ? match.chapter + ": " : "") + match.topic;
+      const status = rest.slice(prefix.length).match(/^ (?:\(Completed\)|\[(?:Topic Completed|In Progress)(?: — (?:Completed|In Progress): [^\]]*)?\])/);
+      if (!status) return cleanNotes;
+      rest = rest.slice(prefix.length + status[0].length);
+      if (!rest) return "";
+      if (rest.startsWith(" — ")) {
+        cleanNotes = rest.slice(3);
+        break;
+      }
+      if (rest.startsWith("; ")) {
+        chapter = match.chapter;
+        rest = rest.slice(2);
+      } else if (rest.startsWith(" | ")) {
+        chapter = undefined;
+        rest = rest.slice(3);
+      } else return cleanNotes;
+    }
+  }
+  return cleanNotes;
+}

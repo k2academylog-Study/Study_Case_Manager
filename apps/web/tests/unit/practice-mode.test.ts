@@ -1,10 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
+  attendanceRemarks,
   extractPracticeActivitiesFromNotes,
   formatPracticeModeSummary,
   parseStandardNumber,
   practiceActivitiesForClass,
 } from "../../lib/practice-mode";
+
+describe("Manual attendance remarks", () => {
+  const topics = [
+    { chapter: "Kinematics", topic: "Vectors" },
+    { chapter: "Kinematics", topic: "Motion" },
+    { chapter: "Dynamics", topic: "Force" },
+  ];
+  const summary = "Kinematics: Vectors [Topic Completed — Completed: Addition, Subtraction]";
+
+  it("leaves the box empty for topic-only sessions, including repeated summaries", () => {
+    expect(attendanceRemarks(null, topics)).toBe("");
+    expect(attendanceRemarks(summary, topics)).toBe("");
+    expect(attendanceRemarks(summary + " — " + summary, topics)).toBe("");
+  });
+
+  it("preserves homework after topics and practice activities", () => {
+    const saved = summary + "; Motion [In Progress — In Progress: Speed] | Dynamics: Force (Completed) — Practice Mode: Library — Read p. 4 — Q1";
+    expect(attendanceRemarks(saved, topics)).toBe("Read p. 4 — Q1");
+  });
+
+  it("keeps teacher text without a matching generated prefix", () => {
+    const manual = "Kinematics: Vectors — revise tomorrow";
+    expect(attendanceRemarks(manual, topics)).toBe(manual);
+    expect(attendanceRemarks(summary, [])).toBe(summary);
+  });
+});
 
 describe("Practice Mode class-level activity rules", () => {
   it("parses standard grades from numeric and Roman class names", () => {
