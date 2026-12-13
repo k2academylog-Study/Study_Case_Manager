@@ -569,7 +569,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             setValue("stream",selectedStudentSubjects.join(", "));
           }
         }
-      }}><option value="">{isTimetableClass?"All classes / General":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
+      }}><option value="">{isTimetableClass?"All classes / General":module==="students"&&field.key==="batch_id"?"Assign later":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
         {field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}
         {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
       </>}</select>:
@@ -812,15 +812,15 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
         const form=new FormData(event.currentTarget);
         setBusy(true);
         try{
-          await saveImport(pendingImport.rows.map(row=>({...row,batch_id:row.batch_id||String(form.get(row.class_id))})));
+          await saveImport(pendingImport.rows.map(row=>({...row,batch_id:row.batch_id || form.get(row.class_id) || null})));
         }catch(error){setNotice({error:(error as Error).message});}
         finally{setBusy(false);setPendingImport(null);}
       }}>
-        <p>Choose one batch per class. To split a class across batches, import separate files.</p>
+        <p>Select a batch for each class or leave it unassigned.</p>
         {pendingImport.choices.map(({group,batches,count})=><label key={group.id}>
           {String(group.name)} ({count} {count===1?"student":"students"})
-          <select name={group.id} required defaultValue="">
-            <option value="">Select batch</option>
+          <select name={group.id} defaultValue="">
+            <option value="">Assign later</option>
             {batches.map(b=><option key={b.id} value={b.id}>{String(b.name)} - {rowName(data,"academic_years",b.academic_year_id)}</option>)}
           </select>
         </label>)}

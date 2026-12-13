@@ -142,7 +142,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       if(rows(table).some(row=>row.id!==id&&row.admission_number===parsed.admission_number))throw new Error("That admission number already exists.");
       if(!old||old.batch_id!==parsed.batch_id||old.active!==parsed.active){
         next.student_enrollments=rows("student_enrollments").flatMap(row=>row.student_id===id&&!row.ends_on?String(row.starts_on)===today?[]:[{...row,ends_on:relativeDate(today,-1)}]:[row]);
-        if(parsed.active)rows("student_enrollments").push({id:crypto.randomUUID(),student_id:id,batch_id:parsed.batch_id,starts_on:old?today:parsed.admission_date??today,ends_on:null});
+        if(parsed.active && parsed.batch_id)rows("student_enrollments").push({id:crypto.randomUUID(),student_id:id,batch_id:parsed.batch_id,starts_on:old?today:parsed.admission_date??today,ends_on:null});
       }
     }
     if(module==="assessments"&&Number(parsed.pass_marks)>Number(parsed.max_marks))throw new Error("Passing marks cannot exceed the maximum.");
@@ -457,6 +457,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
           }
           if (targetBatchId) {
             student.batch_id = targetBatchId;
+            student.class_id = rows("batches").find(b => b.id === targetBatchId)?.class_id;
             student.academic_status = "enrolled";
             student.active = true;
           }

@@ -42,13 +42,12 @@ export function prepareStudentImport(sheet: Record<string,string>[], data: Data,
     const group = matches[0];
     const batches = list(data, "batches").filter(b => b.class_id === group.id && b.active !== false &&
       (!years.length || current.has(String(b.academic_year_id))));
-    if (!batches.length) throw new Error(at + "Create a batch for " + group.name + " in the current academic year before importing.");
     if (batches.length > 1) {
       const count = (choices.get(group.id)?.count ?? 0) + 1;
       choices.set(group.id, { group, batches, count });
     }
     return {
-      name, school_name: school, class_id: group.id, batch_id: batches.length === 1 ? batches[0].id : "",
+      name, school_name: school, class_id: group.id, batch_id: batches.length === 1 ? batches[0].id : null,
       admission_number: nextAdmission(), admission_date: today, academic_status: "enrolled", active: true,
       stream: (parseStandardNumber(group.name) ?? 0) >= 11 ? null : "Common (All Subjects)",
     };

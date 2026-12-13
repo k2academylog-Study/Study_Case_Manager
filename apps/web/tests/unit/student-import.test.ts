@@ -35,12 +35,27 @@ it("reads quoted CSV and requests one batch choice for the class", async () => {
   }, today);
   expect(plan.choices).toHaveLength(1);
   expect(plan.choices[0].count).toBe(2);
-  expect(plan.rows[0]).toMatchObject({ school_name: "School, East", batch_id: "" });
+  expect(plan.rows[0]).toMatchObject({ school_name: "School, East", batch_id: null });
 });
 
-it("rejects unknown classes, missing values and missing batches before saving", () => {
+it("rejects unknown classes and missing values before saving", () => {
   const row = { name: "Sam", class: "8", "school name": "East" };
   expect(() => prepareStudentImport([row, {...row, class: "9"}], data, today)).toThrow(/Row 3/);
   expect(() => prepareStudentImport([{...row, name: ""}], data, today)).toThrow(/Name/);
-  expect(() => prepareStudentImport([row], {...data, batches: []}, today)).toThrow(/batch/);
+});
+
+it("keeps the class without a batch and enrolls only when a batch is assigned", () => {
+  const plan = prepareStudentImport([{ name: "Sam", class: "8", "school name": "East" }], {...data, batches: []}, today);
+  expect(plan.choices).toHaveLength(0);
+  const values = plan.rows[0];
+  const id = crypto.randomUUID();
+  const save = { operation: "save", module: "students", id, values, create: true } as const;
+  const added = applyDemo(data, save);
+  expect(added.students[0]).toMatchObject({ class_id: classId, batch_id: null });
+  expect(added.student_enrollments).toHaveLength(0);
+  const assigned = applyDemo(added, {...save, create: false, values: {...values, batch_id: batch.id}});
+  expect(assigned.student_enrollments).toHaveLength(1);
+  expect(assigned.student_enrollments[0]).toMatchObject({ student_id: id, batch_id: batch.id });
+  const cleared = applyDemo(assigned, {...save, create: false});
+  expect(cleared.student_enrollments.filter(row => !row.ends_on)).toHaveLength(0);
 });

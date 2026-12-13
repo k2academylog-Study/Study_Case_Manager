@@ -917,6 +917,7 @@ export async function POST(request: Request) {
             .from("students")
             .update({
               batch_id: targetBatchId,
+              class_id: null,
               academic_status: "enrolled",
               active: true
             })

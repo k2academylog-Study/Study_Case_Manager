@@ -107,7 +107,7 @@ export function StudentPromotionModal({
 
     for (const s of activeStudents) {
       const b = allBatches.find(batch => batch.id === s.batch_id);
-      const classId = b?.class_id ? String(b.class_id) : "";
+      const classId = String(b?.class_id ?? s.class_id ?? "");
       if (classId && map[classId]) {
         map[classId].push(s);
       }
