@@ -150,11 +150,6 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(module==="timetable"||module==="calendar"){
       const start=new Date(String(parsed.starts_at)),end=new Date(String(parsed.ends_at));
       if(start>=end)throw new Error("The event must end after it begins.");
-      if(module==="timetable"&&parsed.status!=="cancelled"){
-        const timezone=String(rows("institution_settings")[0]?.timezone??"Asia/Kolkata");
-        const slotError=validateFixedTimetableSlot(parsed.starts_at,parsed.ends_at,timezone);
-        if(slotError)throw new Error(slotError);
-      }
       const teaching=parsed.staff_assignment_id?list(next,"staff_assignments").find(a=>a.id===parsed.staff_assignment_id):undefined;
       let resolvedClassId=parsed.class_id?String(parsed.class_id):null;
       if(module==="timetable"&&resolvedClassId?.startsWith("class:")){
@@ -166,9 +161,16 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
         }
         resolvedClassId=String(existingClass.id);
       }
-      if(module==="timetable"&&!resolvedClassId&&teaching?.batch_id){
+      if(module==="timetable"&&teaching?.batch_id){
         const batch=list(next,"batches").find(b=>b.id===teaching.batch_id);
+        if(resolvedClassId && batch?.class_id!==resolvedClassId)throw new Error("Choose a teaching assignment for this class.");
         if(batch?.class_id)resolvedClassId=String(batch.class_id);
+      }
+      if(module==="timetable"&&parsed.status!=="cancelled"){
+        const timezone=String(rows("institution_settings")[0]?.timezone??"Asia/Kolkata");
+        const className=rows("classes").find(c=>c.id===resolvedClassId)?.name;
+        const slotError=validateFixedTimetableSlot(parsed.starts_at,parsed.ends_at,timezone,className);
+        if(slotError)throw new Error(slotError);
       }
       const overlaps=(row:Item,s:number,e:number)=>+new Date(String(row.starts_at))<e&&+new Date(String(row.ends_at))>s;
       for(let i=0;i<weeks;i++){

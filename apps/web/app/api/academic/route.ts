@@ -521,12 +521,16 @@ export async function POST(request: Request) {
         }
         if (values.status !== "cancelled") {
           const { data: settings } = await client.from("institution_settings").select("timezone").eq("institution_id", institution_id).maybeSingle();
-          const slotError = validateFixedTimetableSlot(values.starts_at, values.ends_at, String(settings?.timezone ?? "Asia/Kolkata"));
+          const grade = values.class_id
+            ? await client.from("classes").select("name").eq("id", values.class_id).eq("institution_id", institution_id).single()
+            : null;
+          if (grade?.error) return databaseError(grade.error);
+          const slotError = validateFixedTimetableSlot(values.starts_at, values.ends_at, String(settings?.timezone ?? "Asia/Kolkata"), grade?.data?.name);
           if (slotError) return fail(slotError, 400);
         }
       }
       const timetableMigrationMsg =
-        "Database migration required: run `npm run db:migrate` (or apply neon/migrations/202612040001_timetable_class_and_evening_slots.sql in Neon SQL Editor) to enable Class 6–12 timetable selection, optional teaching assignments, and 6–8 / 7–9 PM evening slots.";
+        "Apply the latest SCM timetable migrations before scheduling classes.";
       const isTimetableMigrationError = (err: { message?: string; code?: string } | null | undefined) => {
         if (!err || cmd.module !== "timetable") return false;
         const msg = err.message ?? "";

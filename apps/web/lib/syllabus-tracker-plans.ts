@@ -9,6 +9,13 @@ export type PlanScope = { batchId: string; subjectId: string };
 export const planItemKey = (item: PlanItem) => item.kind + ":" + item.id;
 export const planScopeKey = (batchId: unknown, subjectId: unknown) => `${batchId}:${subjectId}`;
 
+export function assignedSyllabusPlans(data: Data, assignments: Item[]) {
+  const scopes = new Set(assignments.filter(a => a.active !== false)
+    .map(a => planScopeKey(a.batch_id, a.subject_id)));
+  return list(data, "syllabus_tracker_plans").filter(plan =>
+    scopes.has(planScopeKey(plan.batch_id, plan.subject_id)));
+}
+
 export function planItems(plan?: Item): PlanItem[] {
   if (!Array.isArray(plan?.items)) return [];
   return plan.items.filter((item): item is PlanItem =>

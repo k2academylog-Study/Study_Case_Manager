@@ -1,7 +1,23 @@
 import { expect, it } from "vitest";
 import type { Data } from "../../lib/catalog";
+import { staffDemo } from "../../lib/demo";
 import { buildSyllabusTrackerData } from "../../lib/syllabus-tracker";
 import { buildPlanComparisons, getSyllabusPlanScopes, migrateDemoSyllabusPlans } from "../../lib/syllabus-tracker-plans";
+
+it("shows only targets for the teacher's active batch and subject pairs", () => {
+  const mine = { id: "mine", batch_id: "a", subject_id: "math", staff_id: "teacher", active: true };
+  const other = { ...mine, id: "other", staff_id: "someone-else", subject_id: "english" };
+  const past = { ...mine, id: "past", batch_id: "b", active: false };
+  const assignments = [mine, other, past];
+  const data = staffDemo({
+    staff: [{ id: "teacher" }],
+    staff_assignments: assignments,
+    syllabus_tracker_plans: assignments.map(({id, batch_id, subject_id}) => ({id, batch_id, subject_id})),
+    syllabus_targets: assignments.map(({id}) => ({id, staff_assignment_id: id})),
+  });
+  expect(data.syllabus_tracker_plans.map(p => p.id)).toEqual(["mine"]);
+  expect(data.syllabus_targets.map(p => p.id)).toEqual(["mine"]);
+});
 
 it("compares subject plans with all teachers' coverage in the same batch through each period", () => {
   const assignment = { id: "assignment", batch_id: "batch", staff_id: "teacher", subject_id: "subject" };

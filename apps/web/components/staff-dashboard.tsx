@@ -7,6 +7,7 @@ import { academicDate, academicDateTime, attendance, average, dateKey, inRange, 
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { upcomingSchoolExams } from "@/lib/exam-schedule";
 import { AnimatedProgressBar } from "./motion";
+import { StaffSyllabusTargets } from "./staff-syllabus-targets";
 import { Empty, Status } from "./ui";
 import "./staff-dashboard.css";
 
@@ -89,6 +90,7 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
 
     <section aria-labelledby="sd-syllabus-title" className="sd-section"><div className="sd-section-heading"><span className="sd-section-icon"><BookOpen size={19} /></span><div><h2 id="sd-syllabus-title">Syllabus & next steps</h2><p>Keep your coverage and upcoming targets in focus</p></div></div><div className="sd-grid"><section className="panel sd-panel"><div className="sd-panel-heading"><span className="sd-panel-icon"><BookOpen size={20} /></span><div><h3>Teaching progress against target</h3><p>Weighted topic completion across assigned classes</p></div></div><div className="sd-progress"><div><span>Actual completion</span><strong>{percent(actual)}</strong><AnimatedProgressBar percentage={actual ?? 0} label="Actual syllabus completion" /></div><div><span>Planned completion</span><strong>{percent(planned)}</strong><AnimatedProgressBar percentage={planned ?? 0} label="Planned syllabus completion" /></div></div><Link className="sd-target-note" href={`${base}/syllabus`}><span>{overdue.length} topics past target</span><span>Review syllabus <ArrowUpRight size={15} /></span></Link></section>
       <section className="panel sd-panel sd-panel-red"><div className="sd-panel-heading"><span className="sd-panel-icon"><CalendarClock size={20} /></span><div><h3>Syllabus deadlines</h3><p>Upcoming targets in your syllabus</p></div></div>{deadlines.length ? <div className="event-rows">{deadlines.map(row => <div key={row.id}><span className="small-icon crimson"><BookOpen size={17} /></span><div><strong>{rowName(data, "topics", row.topic_id)}</strong><small>Target {academicDate(new Date(String(row.target_on).slice(0, 10) + "T12:00:00Z"), "UTC")}</small></div></div>)}</div> : <Empty title="No upcoming syllabus deadlines" text="Your next scheduled topic targets will appear here." />}</section></div></section>
+    <StaffSyllabusTargets data={data} assignments={scoped.assignments.filter(a => a.staff_id === (staffId ?? list(data, "staff")[0]?.id))} />
     {demo && <p className="demo-foot">Northview Academy is a fictional institution. All records in this workspace are demonstration data.</p>}
   </div>;
 }

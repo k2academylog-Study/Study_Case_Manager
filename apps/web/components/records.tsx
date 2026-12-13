@@ -8,7 +8,7 @@ import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudent
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
-import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
+import { nextWorkingYmd, slotsForClass, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { admissionSequence, prepareStudentImport, studentTemplate } from "@/lib/student-import";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
@@ -126,7 +126,10 @@ function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?
       return [field.key,local];
     }
     if(module==="timetable"&&field.kind==="datetime"&&!value){
-      return [field.key,field.key==="ends_at"?`${defaultDay}T08:00`:`${defaultDay}T06:00`];
+      const classId=defaults?.class_id;
+      const className=data && list(data,"classes").find(c=>c.id===classId)?.name;
+      const slot=slotsForClass(className ?? classId)[0];
+      return [field.key,defaultDay+"T"+(field.key==="ends_at"?slot.endTime:slot.startTime)];
     }
     if(field.source==="academic_years" && !value && data){
       const today=dateKey(new Date(),timezone);
@@ -398,6 +401,19 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
   const selectedClassId=watch("class_id");
   const selectedClassObj=list(data,"classes").find(c=>c.id===selectedClassId);
   const selectedClassName=String(selectedClassObj?.name??"");
+  const timetableClass=selectedClassName || (String(selectedClassId).startsWith("class:") ? selectedClassId : "");
+  function adjustTimetableSlot(classId: string) {
+    const className=list(data,"classes").find(c=>c.id===classId)?.name ?? (classId.startsWith("class:") ? classId : "");
+    const slots=slotsForClass(className);
+    const start=String(watch("starts_at")??"");
+    const end=String(watch("ends_at")??"");
+    const old=slotsForClass().find(s=>s.startTime===start.slice(11,16)&&s.endTime===end.slice(11,16));
+    if (!old || slots.includes(old)) return;
+    const next=slots.find(s=>(s.startMinutes<720)===(old.startMinutes<720))!;
+    setValue("starts_at",start.slice(0,11)+next.startTime);
+    setValue("ends_at",start.slice(0,11)+next.endTime);
+    setError("");
+  }
   const isSenior=(parseStandardNumber(selectedClassName) ?? 0)>=11;
   async function submit(values:Record<string,unknown>){
     setError("");
@@ -419,7 +435,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         values.handled_subjects = selectedSubjects.length > 0 ? selectedSubjects.join(", ") : null;
       }
       if(module==="timetable"&&values.status!=="cancelled"){
-        const slotError=validateFixedTimetableSlot(values.starts_at,values.ends_at,timezone);
+        const slotError=validateFixedTimetableSlot(values.starts_at,values.ends_at,timezone,timetableClass);
         if(slotError){
           setError(slotError);
           return;
@@ -544,6 +560,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         if(field.key==="topic_id"&&module==="syllabus")setValue("subtopic_id",null);
         if(field.key==="class_id"&&module==="timetable"){
           const nextClassId=event.target.value;
+          adjustTimetableSlot(nextClassId);
           const currentAsgn=watch("staff_assignment_id");
           if(currentAsgn){
             const asgn=list(data,"staff_assignments").find(a=>a.id===currentAsgn);
@@ -556,7 +573,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
           if(nextAsgnId && !watch("class_id")){
             const asgn=list(data,"staff_assignments").find(a=>a.id===nextAsgnId);
             const asgnBatch=list(data,"batches").find(b=>b.id===asgn?.batch_id);
-            if(asgnBatch?.class_id)setValue("class_id",asgnBatch.class_id);
+            if(asgnBatch?.class_id){setValue("class_id",asgnBatch.class_id);adjustTimetableSlot(String(asgnBatch.class_id));}
           }
         }
         if(field.key==="class_id"&&module==="students"){
@@ -569,7 +586,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             setValue("stream",selectedStudentSubjects.join(", "));
           }
         }
-      }}><option value="">{isTimetableClass?"All classes / General":module==="students"&&field.key==="batch_id"?"Assign later":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
+      }}><option value="">{isTimetableClass?"Select class":module==="students"&&field.key==="batch_id"?"Assign later":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
         {field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}
         {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
       </>}</select>:
@@ -580,7 +597,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
     </label>;
   })}
-  {module==="timetable"&&(()=>{
+  {module==="timetable"&&!!selectedClassId&&(()=>{
     const rawStart=String(watch("starts_at")??"");
     const rawEnd=String(watch("ends_at")??"");
     const datePart=/^\d{4}-\d{2}-\d{2}/.test(rawStart)?rawStart.slice(0,10):nextWorkingYmd(dateKey(new Date(),timezone));
@@ -590,16 +607,16 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
     return <div className="timetable-slot-picker" style={{gridColumn:"1 / -1"}}>
       <div className="timetable-slot-picker-head">
         <strong>Fixed Schedule Slots (Monday – Saturday)</strong>
-        <small>Select a fixed coaching window: Morning (6:00–8:00 AM), Evening 1 (6:00–8:00 PM), or Evening 2 (7:00–9:00 PM).</small>
+        <small>Available slots for {String(timetableClass).replace(/^class:/,"")}</small>
       </div>
       <div className="timetable-slot-buttons">
-        {TIMETABLE_FIXED_SLOTS.map(slot=>{
+        {slotsForClass(timetableClass).map(slot=>{
           const active=startTimePart===slot.startTime&&endTimePart===slot.endTime;
           return <button key={slot.key} type="button" className={"timetable-slot-btn "+(active?"active":"")} onClick={()=>{
             setValue("starts_at",`${safeDay}T${slot.startTime}`,{shouldValidate:true,shouldDirty:true});
             setValue("ends_at",`${safeDay}T${slot.endTime}`,{shouldValidate:true,shouldDirty:true});
             setError("");
-          }}>{slot.label}</button>;
+          }}>{slot.shortLabel}{!timetableClass && ` · Classes ${slot.grades}`}</button>;
         })}
       </div>
     </div>;

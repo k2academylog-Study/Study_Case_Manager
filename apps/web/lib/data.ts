@@ -265,6 +265,9 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     tables.add("profiles");
   }
   if (user.role === "staff" && root === "dashboard") tables.add("school_exam_schedule");
+  if (user.role === "staff" && (root === "dashboard" || root === "syllabus")) {
+    tables.add("syllabus_tracker_plans");
+  }
 
   const optionalTables = new Set([
     "chapter_practice_reminders",

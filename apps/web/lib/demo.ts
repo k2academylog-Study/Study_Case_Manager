@@ -2,6 +2,7 @@ import { type Data, type Item, list, rowName } from "./catalog";
 import { dateKey, relativeDate } from "./metrics";
 import { guidanceNarrativeFields, matchesGuidanceAudience, PSYCHOLOGY_SECTIONS, sectionPermissionsSchema } from "./psychology";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
+import { assignedSyllabusPlans } from "./syllabus-tracker-plans";
 import { parseHandledSubjects } from "./staff-subjects";
 import { demoSchoolExamSchedule } from "./exam-schedule";
 
@@ -56,11 +57,11 @@ export function demoData(today = dateKey()): Data {
   const todayObj = new Date(today + "T12:00:00Z");
   const scheduleDay = todayObj.getUTCDay() === 0 ? relativeDate(today, 1) : today;
   const slotTimes = [
-    ["06:00", "08:00"],
-    ["18:00", "20:00"],
-    ["19:00", "21:00"],
-    ["06:00", "08:00"],
-    ["18:00", "20:00"],
+    ["06:00", "07:00"],
+    ["18:00", "19:00"],
+    ["19:00", "20:00"],
+    ["06:00", "07:00"],
+    ["18:00", "19:00"],
   ];
   const timetable_entries = staff_assignments.slice(0, 5).map((a, i) => ({
     id: id(800 + i),
@@ -730,6 +731,8 @@ export function staffDemo(data: Data): Data {
     topics,
     subtopics: matched(list(data, "subtopics"), "topic_id", topics.map(r => r.id)),
     topic_progress: pick("topic_progress"),
+    syllabus_targets: pick("syllabus_targets"),
+    syllabus_tracker_plans: assignedSyllabusPlans(data, staff_assignments),
     attendance_records: sessionRecords("attendance_records"),
     student_observations: list(data, "student_observations").filter(
       r => (r.session_id && class_sessions.some(cs => cs.id === r.session_id)) || allowedStudentIds.has(String(r.student_id))

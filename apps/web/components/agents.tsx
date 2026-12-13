@@ -134,6 +134,7 @@ function ResultTables({datasets}:{datasets:Dataset[]}){
 }
 type Conversation={id:string;title:string;messages?:Message[]};
 export function AssistantAgent({enabled,base,role,accountId}:{enabled:boolean;base:string;role:Role;accountId?:string}){
+  const hasHistory=role==="admin";
   const [conversation,setConversation]=useState<string>();
   const [history,setHistory]=useState<Conversation[]>([]);
   const [messages,setMessages]=useState<Message[]>([]);
@@ -143,20 +144,20 @@ export function AssistantAgent({enabled,base,role,accountId}:{enabled:boolean;ba
   const [error,setError]=useState("");
   const [showHistory,setShowHistory]=useState(false);
   useEffect(()=>{
-    if(!enabled)return;
+    if(!enabled||!hasHistory)return;
     let current=true;
     callScmAi<{items:Conversation[]}>("assistant/conversations",role,accountId)
       .then(result=>{if(current)setHistory(result.items);})
       .catch(error=>{if(current)setError(error.message);});
     return ()=>{current=false;};
-  },[enabled,role,accountId]);
+  },[enabled,role,accountId,hasHistory]);
   async function send(text:string){
     if(!text.trim()||busy||!enabled)return;
     setBusy(true);setError("");setPrompt("");setMessages(old=>[...old,{role:"user",body:text}]);
     try{
       const result=await callScmAi<{conversation_id:string;title:string;message:Message}>("assistant/chat",role,accountId,{request_id:crypto.randomUUID(),conversation_id:conversation,question:text});
       setConversation(result.conversation_id);setMessages(old=>[...old,result.message]);
-      setHistory(old=>old.some(item=>item.id===result.conversation_id)?old:[{id:result.conversation_id,title:result.title},...old]);
+      if(hasHistory)setHistory(old=>old.some(item=>item.id===result.conversation_id)?old:[{id:result.conversation_id,title:result.title},...old]);
     }catch(err){setError((err as Error).message);setMessages(old=>old.slice(0,-1));setPrompt(text);}finally{setBusy(false);}
   }
   async function open(id:string){
@@ -164,18 +165,29 @@ export function AssistantAgent({enabled,base,role,accountId}:{enabled:boolean;ba
     try{const result=await callScmAi<Conversation>("assistant/conversations/"+id,role,accountId);setConversation(id);setMessages(result.messages??[]);setShowHistory(false);}
     catch(err){setError((err as Error).message);}
   }
+  function newChat(){
+    setConversation(undefined);
+    setMessages([]);
+    setError("");
+    setShowHistory(false);
+    if(!hasHistory)setPrompt("");
+  }
   const suggestions=role==="admin"?["Which classes have low attendance?","Show syllabus progress by subject.","Who has pending attendance records?"]:["What classes are scheduled for me tomorrow?","Show my syllabus progress.","Which assignments are pending?"];
-  return <><AgentHeader title="Academic assistant" description="Ask questions about authorized academic records." integrated={enabled}/>
-    <div className="chat-layout">
+  return <><AgentHeader title="Academic assistant" description="Ask questions about authorized academic records." integrated={enabled}>
+      {!hasHistory&&<button type="button" className="button button-primary" disabled={busy} onClick={newChat}><Plus size={16}/> New chat</button>}
+    </AgentHeader>
+    <div className={hasHistory?"chat-layout":undefined}>
+      {hasHistory&&<>
       <div className="chat-history-mobile-bar">
         <button type="button" className="button button-secondary" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>
           {showHistory?"Hide conversations":`Conversations (${history.length})`}
         </button>
-        <button type="button" className="button button-primary" disabled={busy} onClick={()=>{setConversation(undefined);setMessages([]);setError("");setShowHistory(false);}}>
+        <button type="button" className="button button-primary" disabled={busy} onClick={newChat}>
           <Plus size={16}/> New chat
         </button>
       </div>
-      <aside className={"panel padded-panel chat-history "+(showHistory?"chat-history-open":"")}><h2>Conversations</h2><button type="button" className="button button-primary" disabled={busy} onClick={()=>{setConversation(undefined);setMessages([]);setError("");setShowHistory(false);}}><Plus size={16}/> New conversation</button><input aria-label="Search conversations" placeholder="Search history…" value={search} onChange={e=>setSearch(e.target.value)}/>{history.filter(item=>item.title.toLowerCase().includes(search.toLowerCase())).map(item=><button type="button" disabled={busy} className={"button "+(item.id===conversation?"button-primary":"button-secondary")} key={item.id} onClick={()=>open(item.id)}>{item.title}</button>)}</aside>
+      <aside className={"panel padded-panel chat-history "+(showHistory?"chat-history-open":"")}><h2>Conversations</h2><button type="button" className="button button-primary" disabled={busy} onClick={newChat}><Plus size={16}/> New conversation</button><input aria-label="Search conversations" placeholder="Search history…" value={search} onChange={e=>setSearch(e.target.value)}/>{history.filter(item=>item.title.toLowerCase().includes(search.toLowerCase())).map(item=><button type="button" disabled={busy} className={"button "+(item.id===conversation?"button-primary":"button-secondary")} key={item.id} onClick={()=>open(item.id)}>{item.title}</button>)}</aside>
+      </>}
     <section className="panel padded-panel chat-main"><div className="message-list" aria-live="polite">{messages.length?messages.map((message,i)=><div className={"message "+message.role} key={message.id??i}><strong>{message.role==="user"?"You":"Academic assistant"}</strong><div>{message.body}</div>{message.datasets&&<ResultTables datasets={message.datasets}/>}
     {message.follow_up?.length?<div className="section-tabs" style={{marginTop:8,marginBottom:2}}>{message.follow_up.filter(Boolean).map((suggestion,index)=><button type="button" key={index} onClick={()=>setPrompt(suggestion.slice(0,4000))} disabled={busy}>{suggestion}</button>)}</div>:null}{message.sources?.map(source=><small key={source.tool} style={{marginRight:9}}>{label(source.tool)} · {source.count} records</small>)}{message.links?.filter(link=>/^\/(reports|ai)\//.test(link.path)).map(link=><Link className="text-link" key={link.path} href={base+link.path}>{link.label}</Link>)}</div>):<><div className="module-hero"><span className="feature-icon cobalt"><Sparkles size={21}/></span><div><h2>What would you like to know?</h2><p>Ask about attendance, results, teaching schedules, or syllabus progress.</p></div></div><div className="section-tabs">{suggestions.map(item=><button type="button" key={item} disabled={!enabled} onClick={()=>setPrompt(item)}>{item}</button>)}</div></>}{busy&&<div className="message" role="status" aria-label="Retrieving academic records"><strong>Academic assistant</strong><div className="typing-dots" aria-hidden="true"><i/><i/><i/></div></div>}</div>
     {error&&<Notice type="error">{error}</Notice>}

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { list, rowName, type Data, type Item } from "@/lib/catalog";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
+import { StaffSyllabusTargets } from "./staff-syllabus-targets";
 import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { downloadCsv, parseChapterImportRows, readSpreadsheet } from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
@@ -579,6 +580,8 @@ export function SubjectsSyllabus({
           </div>
         </div>
       </section>
+
+      {!admin && staffScope?.staff && <StaffSyllabusTargets data={data} assignments={staffBatchAssignments} />}
 
       {/* Main Grid: Subjects on Left, Chapter/Topic Syllabus Tree on Right */}
       <div className="subject-syllabus-grid">

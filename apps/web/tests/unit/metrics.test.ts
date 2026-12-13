@@ -277,28 +277,25 @@ describe("workspace integrity",()=>{
     expect(afterBatch.class_sessions.some(s=>s.staff_assignment_id===secondId||s.staff_assignment_id===thirdId)).toBe(false);
     expect(afterBatch.assessments.some(a=>a.staff_assignment_id===secondId||a.staff_assignment_id===thirdId)).toBe(false);
   });
-  it("enforces Monday-Saturday fixed morning (6-8 AM) and evening (6-8 PM, 7-9 PM) timetable slots",async()=>{
-    const {TIMETABLE_WORKING_DAYS,TIMETABLE_FIXED_SLOTS,slotForWallMinutes,timetableClassOptions,validateFixedTimetableSlot}=await import("../../lib/timetable-slots");
+  it("enforces the Monday to Saturday slots for each grade",async()=>{
+    const {TIMETABLE_WORKING_DAYS,TIMETABLE_FIXED_SLOTS,slotForWallMinutes,timetableClassOptions,validateFixedTimetableSlot,slotsForClass}=await import("../../lib/timetable-slots");
     expect(TIMETABLE_WORKING_DAYS.map(d=>d.short)).toEqual(["Mon","Tue","Wed","Thu","Fri","Sat"]);
-    expect(TIMETABLE_FIXED_SLOTS.map(s=>[s.startTime,s.endTime])).toEqual([
-      ["06:00","08:00"],
-      ["18:00","20:00"],
-      ["19:00","21:00"],
-    ]);
-
-    expect(slotForWallMinutes(6*60,8*60)).toBe("morning");
-    expect(slotForWallMinutes(18*60,20*60)).toBe("evening_1");
-    expect(slotForWallMinutes(19*60,21*60)).toBe("evening_2");
-
-    // Valid Monday Morning and Saturday Evening 6-8 PM / 7-9 PM slots in Asia/Kolkata
-    expect(validateFixedTimetableSlot("2030-02-04T06:00:00+05:30","2030-02-04T08:00:00+05:30","Asia/Kolkata")).toBeNull();
-    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T20:00:00+05:30","Asia/Kolkata")).toBeNull();
-    expect(validateFixedTimetableSlot("2030-02-09T19:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toBeNull();
-
-    // Spanning 6-9 PM directly across both evening slots, off-hours, and Sunday must be rejected
-    expect(validateFixedTimetableSlot("2030-02-09T18:00:00+05:30","2030-02-09T21:00:00+05:30","Asia/Kolkata")).toContain("fixed slots");
-    expect(validateFixedTimetableSlot("2030-02-04T10:00:00+05:30","2030-02-04T10:45:00+05:30","Asia/Kolkata")).toContain("fixed slots");
-    expect(validateFixedTimetableSlot("2030-02-03T06:00:00+05:30","2030-02-03T08:00:00+05:30","Asia/Kolkata")).toContain("Monday to Saturday");
+    expect(TIMETABLE_FIXED_SLOTS).toHaveLength(5);
+    for (const grade of [6,7,8,9,10,11,12]) {
+      const name="Class "+grade;
+      const expected=grade<=8 ? ["06:00-07:00","18:00-19:00","19:00-20:00"] : ["05:00-06:00","19:00-21:00"];
+      expect(slotsForClass(name).map(s=>s.startTime+"-"+s.endTime)).toEqual(expected);
+      for (const slot of TIMETABLE_FIXED_SLOTS) {
+        const valid=expected.includes(slot.startTime+"-"+slot.endTime);
+        expect(slotForWallMinutes(slot.startMinutes,slot.endMinutes,name)).toBe(valid?slot.key:null);
+        const time=(t:string)=>"2030-02-09T"+t+":00+05:30";
+        expect(validateFixedTimetableSlot(time(slot.startTime),time(slot.endTime),"Asia/Kolkata",name)===null).toBe(valid);
+      }
+    }
+    expect(slotsForClass("Grade XII")).toEqual(slotsForClass("Class 12"));
+    expect(validateFixedTimetableSlot("2030-02-04T06:00:00+05:30","2030-02-04T08:00:00+05:30")).toContain("fixed slots");
+    expect(validateFixedTimetableSlot("2030-02-04T18:00:00+05:30","2030-02-04T20:00:00+05:30")).toContain("fixed slots");
+    expect(validateFixedTimetableSlot("2030-02-03T06:00:00+05:30","2030-02-03T07:00:00+05:30")).toContain("Monday to Saturday");
 
     // Class 6-12 options include missing grades cleanly
     const partial=timetableClassOptions([{id:"c6",name:"Class 6"},{id:"c10",name:"Class 10"}]);
@@ -324,7 +321,7 @@ describe("workspace integrity",()=>{
         class_id:class8.id,
         staff_assignment_id:null,
         starts_at:"2030-02-04T18:00:00+05:30",
-        ends_at:"2030-02-04T20:00:00+05:30",
+        ends_at:"2030-02-04T19:00:00+05:30",
         status:"scheduled",
       },
     },"Admin");

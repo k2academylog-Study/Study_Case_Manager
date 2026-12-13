@@ -134,6 +134,37 @@ test("class attendance practice activities update chapter gaps in admin staff an
   await expect(row.getByRole("cell", { name: "Revision", exact: true })).toBeVisible();
 });
 
+test("admin targets appear read-only on the assigned staff dashboard and syllabus", async ({ page }) => {
+  const demo = demoData();
+  const assignment = demo.staff_assignments[0];
+  await page.goto("/scm/demo/admin/syllabus-tracker");
+  const target = page.getByRole("region", { name: "Target Syllabus", exact: true });
+  for (const period of ["Week wise", "Month wise"]) {
+    await page.getByRole("tab", { name: period }).click();
+    await target.getByRole("button", { name: "Set target" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Subject and batch").selectOption(`${assignment.batch_id}:${assignment.subject_id}`);
+    await dialog.getByRole("checkbox", { name: period === "Week wise" ? /Linear equations/ : "Foundations & concepts" }).check();
+    await dialog.getByRole("button", { name: "Save target" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(target).toContainText("Linear equations");
+  }
+  for (const route of ["dashboard", "syllabus"]) {
+    await page.goto("/scm/demo/staff/" + route);
+    if (route === "syllabus") {
+      await page.getByLabel("Select Class").selectOption({label:"Class 6"});
+      await page.getByLabel("Select Batch").selectOption(String(assignment.batch_id));
+    }
+    await expect(target).toContainText("Weekly");
+    await expect(target).toContainText("Monthly");
+    await expect(target).toContainText("Linear equations");
+    await expect(target).toContainText("Foundations & concepts");
+    await expect(target.getByRole("button")).toHaveCount(0);
+  }
+  await page.getByLabel("Select Class").selectOption({label:"Class 10"});
+  await expect(target).toHaveCount(0);
+});
+
 test("admin saves weekly and monthly syllabus targets by subject without a teaching assignment", async ({ page }) => {
   const demo = demoData();
   const assignment = demo.staff_assignments[0];
@@ -406,11 +437,25 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await expect(schedule.getByText("Monday",{exact:true})).toBeVisible();
   await expect(schedule.getByText("Saturday",{exact:true})).toBeVisible();
   await expect(schedule.getByText("Sunday",{exact:true})).toHaveCount(0);
-  await expect(schedule.getByText("Morning · 6:00–8:00 AM").first()).toBeVisible();
-  await expect(schedule.getByText("Evening · 6:00–8:00 PM").first()).toBeVisible();
-  await expect(schedule.getByText("Evening · 7:00–9:00 PM").first()).toBeVisible();
+  await expect(schedule.getByRole("tab",{name:"All Classes"})).toHaveCount(0);
+  await expect(page.getByRole("combobox",{name:"All classes"})).toHaveCount(0);
+  await expect(schedule.getByRole("tab",{name:"Class 6",exact:true})).toHaveAttribute("aria-selected","true");
+  await expect(schedule.locator(".timetable-day-card").first().locator(".timetable-slot-head span")).toHaveText([
+    "Morning · 6:00–7:00 AM", "Evening · 6:00–7:00 PM", "Evening · 7:00–8:00 PM"
+  ]);
+  await schedule.getByRole("tab",{name:"Class 12"}).click();
+  await expect(schedule.locator(".timetable-day-card").first().locator(".timetable-slot-head span")).toHaveText([
+    "Morning · 5:00–6:00 AM", "Evening · 7:00–9:00 PM"
+  ]);
+  await schedule.getByRole("button",{name:/Schedule Monday Morning/}).click();
+  const senior=page.getByRole("dialog");
+  await expect(senior.getByLabel(/Starts/)).toHaveValue(/T05:00/);
+  await expect(senior.getByLabel(/Ends/)).toHaveValue(/T06:00/);
+  await expect(senior.locator(".timetable-slot-btn")).toHaveCount(2);
+  await senior.getByRole("button",{name:"Cancel",exact:true}).click();
+  await schedule.getByRole("tab",{name:"Class 6",exact:true}).click();
 
-  await page.getByRole("button",{name:"Schedule class"}).click();
+  await page.getByRole("button",{name:"Schedule Class 6"}).click();
   const dialog=page.getByRole("dialog");
   await dialog.getByLabel("Session title").fill("New session");
   await dialog.getByLabel("Teaching assignment").selectOption({index:1});
@@ -421,17 +466,18 @@ test("the timetable validates visible form inputs and renders calendar views",as
   await dialog.getByRole("button",{name:"Save record"}).click();
   await expect(dialog.getByText(/Monday–Saturday fixed slots/)).toBeVisible();
 
-  // Clicking the Morning fixed slot preset sets 06:00–08:00 and saves cleanly
-  await dialog.getByRole("button",{name:"Morning Slot (6:00 AM – 8:00 AM)"}).click();
+  // Clicking the Morning fixed slot preset sets 06:00–07:00 and saves cleanly
+  await dialog.getByRole("button",{name:"Morning · 6:00–7:00 AM"}).click();
   await dialog.getByRole("button",{name:"Save record"}).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText("Calendar updated.")).toBeVisible();
 
   // Scheduling a class WITHOUT selecting a teaching assignment succeeds (optional field)
-  await page.getByRole("button",{name:"Schedule class"}).click();
+  await schedule.getByRole("tab",{name:"Class 10"}).click();
+  await page.getByRole("button",{name:"Schedule Class 10"}).click();
   await dialog.getByLabel("Session title").fill("General study session");
   await dialog.getByLabel("Teaching assignment").selectOption("");
-  await dialog.getByRole("button",{name:"Evening Slot 2 (7:00 PM – 9:00 PM)"}).click();
+  await dialog.getByRole("button",{name:"Evening · 7:00–9:00 PM"}).click();
   await dialog.getByLabel(/Starts/).fill("2030-02-05T19:00");
   await dialog.getByLabel(/Ends/).fill("2030-02-05T21:00");
   await dialog.getByRole("button",{name:"Save record"}).click();
@@ -690,4 +736,26 @@ test("staff and psychologist topbar bell displays unread messages and quick prev
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(mobileOverflow).toBe(0);
   await expect(page.getByRole("button", { name: /Notifications/ })).toBeVisible();
+});
+
+test("staff timetable shows the allocated subject even for a custom session title", async ({page}) => {
+  const demo = demoData();
+  demo.timetable_entries[0].title="Revision";
+  demo.timetable_entries[1].title="Another teacher";
+  await page.addInitScript(data=>localStorage.setItem("study-case-manager-demo-v1",JSON.stringify(data)),demo);
+  await page.goto("/scm/demo/staff/timetable");
+  const grid=page.getByRole("region",{name:"Monday to Saturday fixed timetable"});
+  await grid.getByRole("tab",{name:"Class 6",exact:true}).click();
+  await expect(grid.getByText("Mathematics · Revision",{exact:true})).toBeVisible();
+  await expect(grid.getByText(/Another teacher/)).toHaveCount(0);
+});
+
+test("staff academic assistant keeps the current chat without a history panel", async ({page}) => {
+  await page.goto("/scm/demo/staff/ai/assistant");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByLabel("Your question")).toBeVisible();
+    await expect(page.getByRole("button", {name:"New chat", exact:true})).toBeVisible();
+    await expect(page.locator(".chat-history, .chat-history-mobile-bar")).toHaveCount(0);
+  }
 });

@@ -1,46 +1,34 @@
-import { defaultSubjects, list, type Data, type Item } from "./catalog";
+import { defaultSubjects, teacherSubjectOptions, list, type Data, type Item } from "./catalog";
 
-export type FixedTimetableSlotKey = "morning" | "evening_1" | "evening_2";
+import { parseStandardNumber } from "./practice-mode";
 
-export type FixedTimetableSlot = {
-  key: FixedTimetableSlotKey;
-  label: string;
-  shortLabel: string;
-  startTime: string;
-  endTime: string;
-  startMinutes: number;
-  endMinutes: number;
-};
+type GradeGroup = "6–8" | "9–12";
+function slot<K extends string>(key: K, grades: GradeGroup, start: number, end: number) {
+  const period = start < 12 ? "Morning" : "Evening";
+  const suffix = start < 12 ? "AM" : "PM";
+  const clock = (hour: number) => String(hour).padStart(2, "0") + ":00";
+  const shortLabel = `${period} · ${start % 12}:00–${end % 12}:00 ${suffix}`;
+  return {
+    key, grades, shortLabel, label: shortLabel,
+    startTime: clock(start), endTime: clock(end),
+    startMinutes: start * 60, endMinutes: end * 60,
+  };
+}
 
-export const TIMETABLE_FIXED_SLOTS: readonly FixedTimetableSlot[] = [
-  {
-    key: "morning",
-    label: "Morning Slot (6:00 AM – 8:00 AM)",
-    shortLabel: "Morning · 6:00–8:00 AM",
-    startTime: "06:00",
-    endTime: "08:00",
-    startMinutes: 6 * 60,
-    endMinutes: 8 * 60,
-  },
-  {
-    key: "evening_1",
-    label: "Evening Slot 1 (6:00 PM – 8:00 PM)",
-    shortLabel: "Evening · 6:00–8:00 PM",
-    startTime: "18:00",
-    endTime: "20:00",
-    startMinutes: 18 * 60,
-    endMinutes: 20 * 60,
-  },
-  {
-    key: "evening_2",
-    label: "Evening Slot 2 (7:00 PM – 9:00 PM)",
-    shortLabel: "Evening · 7:00–9:00 PM",
-    startTime: "19:00",
-    endTime: "21:00",
-    startMinutes: 19 * 60,
-    endMinutes: 21 * 60,
-  },
+export const TIMETABLE_FIXED_SLOTS = [
+  slot("early_morning", "9–12", 5, 6),
+  slot("morning", "6–8", 6, 7),
+  slot("evening_1", "6–8", 18, 19),
+  slot("evening_2", "6–8", 19, 20),
+  slot("senior_evening", "9–12", 19, 21),
 ] as const;
+export type FixedTimetableSlot = typeof TIMETABLE_FIXED_SLOTS[number];
+export type FixedTimetableSlotKey = FixedTimetableSlot["key"];
+
+export function slotsForClass(className?: unknown) {
+  const grade = parseStandardNumber(className);
+  return TIMETABLE_FIXED_SLOTS.filter(slot => !grade || slot.grades === (grade <= 8 ? "6–8" : "9–12"));
+}
 
 export const TIMETABLE_STANDARD_CLASS_NUMBERS = [6, 7, 8, 9, 10, 11, 12] as const;
 
@@ -78,29 +66,15 @@ export function wallParts(value: unknown, timezone: string) {
   return { dateStr, timeStr, hour, minute, minutes, isoDay };
 }
 
-/** Identify which fixed slot a session falls inside based on its local start/end minutes. */
-export function slotForWallMinutes(minutes: number, endMinutes?: number): FixedTimetableSlotKey | null {
-  if (minutes >= 6 * 60 && minutes <= 8 * 60 && (endMinutes == null || endMinutes <= 8 * 60)) {
-    return "morning";
-  }
-  if (minutes >= 19 * 60 && minutes <= 21 * 60 && (endMinutes == null || endMinutes <= 21 * 60)) {
-    return "evening_2";
-  }
-  if (minutes >= 18 * 60 && minutes < 19 * 60 && (endMinutes == null || endMinutes <= 21 * 60)) {
-    return "evening_1";
-  }
-  return null;
+export function slotForWallMinutes(minutes: number, endMinutes: number, className?: unknown): FixedTimetableSlotKey | null {
+  return slotsForClass(className).find(slot => slot.startMinutes === minutes && slot.endMinutes === endMinutes)?.key ?? null;
 }
 
-/**
- * Validate that a timetable session falls on Monday–Saturday and strictly within
- * Morning (6:00 AM – 8:00 AM), Evening Slot 1 (6:00 PM – 8:00 PM), or Evening Slot 2 (7:00 PM – 9:00 PM).
- * Returns an error message string, or null if valid.
- */
 export function validateFixedTimetableSlot(
   startsAt: unknown,
   endsAt: unknown,
-  timezone = "Asia/Kolkata"
+  timezone = "Asia/Kolkata",
+  className?: unknown
 ): string | null {
   const s = wallParts(startsAt, timezone);
   const e = wallParts(endsAt, timezone);
@@ -111,11 +85,8 @@ export function validateFixedTimetableSlot(
   if (s.isoDay === 7) {
     return "Timetable classes can only be scheduled Monday to Saturday (no Sunday classes).";
   }
-  const inMorning = s.minutes >= 6 * 60 && e.minutes <= 8 * 60;
-  const inEveningOne = s.minutes >= 18 * 60 && e.minutes <= 20 * 60;
-  const inEveningTwo = s.minutes >= 19 * 60 && e.minutes <= 21 * 60;
-  if (!inMorning && !inEveningOne && !inEveningTwo) {
-    return "Timetable classes must be within Monday–Saturday fixed slots: Morning (6:00 AM – 8:00 AM), Evening (6:00 PM – 8:00 PM), or Evening (7:00 PM – 9:00 PM).";
+  if (!slotForWallMinutes(s.minutes, e.minutes, className)) {
+    return "Choose one of the Monday–Saturday fixed slots for this class.";
   }
   return null;
 }
@@ -133,8 +104,7 @@ export function timetableClassOptions(classes: readonly { id: string; name?: unk
   const options: TimetableClassOption[] = [];
 
   for (const grade of TIMETABLE_STANDARD_CLASS_NUMBERS) {
-    const pattern = new RegExp(`(^|\\D)${grade}(\\D|$)`);
-    const match = classes.find(row => pattern.test(String(row.name ?? "")));
+    const match = classes.find(row => parseStandardNumber(row.name) === grade);
     if (match) {
       usedIds.add(match.id);
       options.push({
@@ -162,7 +132,7 @@ export function timetableClassOptions(classes: readonly { id: string; name?: unk
       value: row.id,
       label: String(row.name ?? row.id),
       existingId: row.id,
-      gradeNumber: null,
+      gradeNumber: parseStandardNumber(row.name),
     });
   }
 
@@ -258,7 +228,7 @@ export function filterTimetableEntriesForStaff(
   const { subjectSet, assignmentIds } = teacherSubjectScope(data, staffId);
 
   const allKnownSubjects = new Set<string>(
-    defaultSubjects.map(s => s.toLowerCase())
+    [...defaultSubjects, ...teacherSubjectOptions].map(s => s.toLowerCase())
   );
   for (const row of list(data, "subjects")) {
     const clean = String(row.name ?? "").trim().toLowerCase();
@@ -269,7 +239,7 @@ export function filterTimetableEntriesForStaff(
     if (entry.staff_assignment_id) {
       return assignmentIds.has(String(entry.staff_assignment_id));
     }
-    if (subjectSet.size === 0) return true;
+    if (subjectSet.size === 0) return false;
 
     const titleLower = String(entry.title ?? "").trim().toLowerCase();
     if (!titleLower) return false;
