@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, Info, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
+import { Check, ClipboardCheck, Clock, Edit3, Search, Sparkles, Upload, X, Calendar, FileCheck, CheckSquare, Square, AlertCircle, BookOpen, User, Users, ChevronDown, ChevronRight, Trash2, Zap, Eye, RotateCcw, CheckCircle2, XCircle, AlertTriangle, Filter, Presentation, HelpCircle, FileText, BookMarked, ClipboardList, Layers } from "lucide-react";
 import { label, list, rowName, type Data, type Item, type Role } from "@/lib/catalog";
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import {
@@ -128,13 +128,13 @@ export function AttendanceEditor({
   const [selectedSubject, setSelectedSubject] = useState(initialSubjectId);
 
   useEffect(() => {
-    if (handledSubjects.length > 0) {
+    if (!entry && handledSubjects.length > 0) {
       const isValid = handledSubjects.some(s => s.id === selectedSubject) || otherSubjects.some(s => s.id === selectedSubject);
       if (!isValid) {
         setSelectedSubject(handledSubjects[0].id);
       }
     }
-  }, [handledSubjects, otherSubjects, selectedSubject]);
+  }, [entry, handledSubjects, otherSubjects, selectedSubject]);
 
   // Active assignments for this teacher and subject to cascade to respective classes and batches
   const selectedSubjectObj = useMemo(() => {
@@ -344,15 +344,15 @@ export function AttendanceEditor({
   };
 
   const attendanceStaffId = currentStaff?.id ?? staffId ?? undefined;
-  const existingSessionForBatchDay = useMemo(() => findAttendanceSession(data, {
+  const editingSession = useMemo(() => findAttendanceSession(data, {
     batchId: selectedBatch,
     subjectId: selectedSubject,
     day,
     staffId: attendanceStaffId,
-    preferredSessionId: entry?.id,
+    editSessionId: entry?.id,
   }), [data, selectedBatch, selectedSubject, day, attendanceStaffId, entry?.id]);
 
-  const activeSessionId = existingSessionForBatchDay?.id;
+  const activeSessionId = editingSession?.id;
 
   const selectedSubjectName = useMemo(() => {
     if (!selectedSubject) return "";
@@ -878,21 +878,21 @@ export function AttendanceEditor({
     if (scopeChanged) {
       timeManuallyEdited.current = false;
       practiceEdited.current = false;
-      if (existingSessionForBatchDay) {
-        const recordedDuration = Number(existingSessionForBatchDay.duration_minutes ?? duration);
-        const recordedEnd = existingSessionForBatchDay.actual_end ? extractTime(existingSessionForBatchDay.actual_end) : getNowInTimezone();
+      if (editingSession) {
+        const recordedDuration = Number(editingSession.duration_minutes ?? duration);
+        const recordedEnd = editingSession.actual_end ? extractTime(editingSession.actual_end) : getNowInTimezone();
         setDuration(recordedDuration);
-        setNotes(attendanceRemarks(existingSessionForBatchDay.notes, matchingChapters.flatMap(chapter =>
+        setNotes(attendanceRemarks(editingSession.notes, matchingChapters.flatMap(chapter =>
           (chapterTopicsMap[chapter.id] ?? []).filter(topic => sessionOwnTopicIds.has(topic.id))
             .map(topic => ({ chapter: String(chapter.name), topic: String(topic.name) }))
         )));
-        const practice = recordedChapterPractice(existingSessionForBatchDay, practiceSessionChapters.get(existingSessionForBatchDay.id));
+        const practice = recordedChapterPractice(editingSession, practiceSessionChapters.get(editingSession.id));
         setPracticeEntries(practice.entries);
         setUnlinkedPractice(practice.unlinked);
         setPracticeChapterId(practice.entries[0]?.chapter_id ?? "");
         if (practice.entries.length || practice.unlinked.length) setShowPracticeMode(true);
         setEndTime(recordedEnd);
-        setStartTime(existingSessionForBatchDay.actual_start ? extractTime(existingSessionForBatchDay.actual_start) : addMinutesToTime(recordedEnd, -recordedDuration));
+        setStartTime(editingSession.actual_start ? extractTime(editingSession.actual_start) : addMinutesToTime(recordedEnd, -recordedDuration));
       } else {
         const nowTime = getNowInTimezone();
         setCurrentLocalTime(nowTime);
@@ -904,20 +904,20 @@ export function AttendanceEditor({
         setStartTime(addMinutesToTime(nowTime, -duration));
       }
     }
-  }, [rosterScope, savedAttendance, existingSessionForBatchDay, timezone, practiceSessionChapters, matchingChapters, chapterTopicsMap, sessionOwnTopicIds]);
+  }, [rosterScope, savedAttendance, editingSession, timezone, practiceSessionChapters, matchingChapters, chapterTopicsMap, sessionOwnTopicIds]);
 
   useEffect(() => {
     const refreshTime = () => {
       const nowTime = getNowInTimezone();
       setCurrentLocalTime(nowTime);
-      if (!existingSessionForBatchDay && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current) {
+      if (!editingSession && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current) {
         setEndTime(nowTime);
         setStartTime(addMinutesToTime(nowTime, -duration));
       }
     };
     const timer = setInterval(refreshTime, 30_000);
     return () => clearInterval(timer);
-  }, [day, duration, existingSessionForBatchDay, timezone]);
+  }, [day, duration, editingSession, timezone]);
 
   const presentCount = students.filter(s => roster[s.id]?.status === "present").length;
   const absentCount = students.filter(s => roster[s.id]?.status === "absent").length;
@@ -1027,6 +1027,10 @@ export function AttendanceEditor({
   async function submit() {
     if (busy) return;
     setNotice("");
+    if (entry && !editingSession?.request_id) {
+      setNotice("This session is unavailable. Refresh attendance and open it again from the list.");
+      return;
+    }
     if (!selectedBatch || !classBatches.some(batch => batch.id === selectedBatch)) {
       setNotice("Please select a class and batch.");
       return;
@@ -1052,11 +1056,11 @@ export function AttendanceEditor({
           && a.batch_id === selectedBatch && matchesSyllabusSubject(data, selectedSubject, a.subject_id)
       );
 
-      const targetAssignmentId = existingSessionForBatchDay?.staff_assignment_id
-        ? String(existingSessionForBatchDay.staff_assignment_id)
+      const targetAssignmentId = editingSession?.staff_assignment_id
+        ? String(editingSession.staff_assignment_id)
         : (assignment?.id ?? null);
 
-      const useCurrentEnd = !existingSessionForBatchDay && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current;
+      const useCurrentEnd = !editingSession && day === dateKey(new Date(), timezone) && !timeManuallyEdited.current;
       const effectiveEnd = useCurrentEnd ? getNowInTimezone() : endTime || getNowInTimezone();
       const effectiveStart = useCurrentEnd ? addMinutesToTime(effectiveEnd, -duration) : startTime || addMinutesToTime(effectiveEnd, -duration);
       const startDay = effectiveStart > effectiveEnd ? relativeDate(day, -1) : day;
@@ -1066,10 +1070,10 @@ export function AttendanceEditor({
       const activities = [...new Set([...practiceEntries.flatMap(entry => entry.activities), ...unlinkedPractice])];
       const practiceSummary = formatPracticeModeSummary(activities);
       const savePractice = practiceEdited.current ||
-        (!Array.isArray(existingSessionForBatchDay?.practice_entries) && validPracticeEntries.length > 0);
+        (!Array.isArray(editingSession?.practice_entries) && validPracticeEntries.length > 0);
       const noteParts = [practiceSummary, notes.trim()].filter(Boolean);
       const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
-      let requestId = existingSessionForBatchDay?.request_id ? String(existingSessionForBatchDay.request_id) : attendanceRequestIds.current.get(attendanceScope);
+      let requestId = editingSession?.request_id ? String(editingSession.request_id) : attendanceRequestIds.current.get(attendanceScope);
       if (!requestId) {
         requestId = crypto.randomUUID();
         attendanceRequestIds.current.set(attendanceScope, requestId);
@@ -1091,7 +1095,7 @@ export function AttendanceEditor({
           actual_start,
           actual_end,
           status: "completed",
-          revision: existingSessionForBatchDay?.revision === true,
+          revision: editingSession?.revision === true,
           notes: finalNotes,
           ...(savePractice ? { practice_entries: validPracticeEntries } : {}),
         },
@@ -1177,7 +1181,7 @@ export function AttendanceEditor({
             <User size={15} style={{ color: "var(--cobalt)" }} />
             <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Teacher:</span>
             <select
-              value={selectedStaffId}
+              disabled={!!entry} value={selectedStaffId}
               onChange={e => handleStaffChange(e.target.value)}
               style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".88rem", color: "#0f172a", cursor: "pointer" }}
             >
@@ -1196,7 +1200,7 @@ export function AttendanceEditor({
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
           {handledSubjects.length > 1 ? (
             <select
-              value={selectedSubject}
+              disabled={!!entry} value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
               style={{
                 height: 38,
@@ -1230,7 +1234,7 @@ export function AttendanceEditor({
             </div>
           ) : (
             <select
-              value={selectedSubject}
+              disabled={!!entry} value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
               style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".88rem", fontWeight: 600, color: "#334155" }}
             >
@@ -1246,7 +1250,7 @@ export function AttendanceEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <select
             aria-label="Attendance class"
-            value={selectedClass}
+            disabled={!!entry} value={selectedClass}
             onChange={e => setSelectedClass(e.target.value)}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
           >
@@ -1268,7 +1272,7 @@ export function AttendanceEditor({
             aria-label="Attendance batch"
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
-            disabled={!selectedClass}
+            disabled={!!entry || !selectedClass}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
           >
             <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
@@ -1289,7 +1293,7 @@ export function AttendanceEditor({
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Date:</span>
           <input
             type="date"
-            value={day}
+            disabled={!!entry} value={day}
             onChange={e => setDay(e.target.value)}
             max={todaysDate}
             style={{ border: "none", outline: "none", fontSize: ".88rem", fontWeight: 600, color: "#0f172a", background: "transparent", cursor: "pointer" }}
@@ -1389,14 +1393,6 @@ export function AttendanceEditor({
           </div>
         </div>
       </div>
-
-      {/* Editing notice if session was already recorded */}
-      {existingSessionForBatchDay && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, color: "#1e40af", fontSize: ".84rem" }}>
-          <Info size={16} style={{ color: "#2563eb", flexShrink: 0 }} />
-          <span><strong>Editing recorded attendance:</strong> Changes made here will update the attendance records for <strong>{day}</strong>.</span>
-        </div>
-      )}
 
       {/* Taught Topics & Syllabus Coverage Section with Tick Boxes */}
       <div className="attendance-topic-picker" style={{
@@ -2716,7 +2712,7 @@ export function AttendanceEditor({
             transition: "all 0.15s ease"
           }}
         >
-          {busy ? "Saving..." : existingSessionForBatchDay || entry ? "Save Attendance" : "Save Attendance"}
+          {busy ? "Saving..." : entry ? "Update Attendance" : "Save Attendance"}
         </button>
       </div>
     </div>

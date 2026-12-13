@@ -73,6 +73,7 @@ export function demoData(today = dateKey()): Data {
   }));
   const class_sessions = Array.from({ length: 98 }, (_, i) => ({
     id: id(1000 + i),
+    request_id: id(1000 + i),
     timetable_id: i < 2 ? timetable_entries[i].id : null,
     date: i < 2 ? today : relativeDate(today, -(1 + Math.floor((i - 2) / 2))),
     staff_assignment_id: staff_assignments[i % 14].id,

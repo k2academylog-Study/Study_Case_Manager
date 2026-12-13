@@ -23,27 +23,26 @@ export function matchesSyllabusSubject(data: Data, selectedSubjectId: string, re
   return Boolean(selectedName && selectedName === key(recorded));
 }
 
-/** Find the saved attendance for this teacher, batch, subject, and date. */
+/** Only an explicit edit can reuse a saved session, even on the same day. */
 export function findAttendanceSession(
   data: Data,
-  { batchId, subjectId, day, staffId, preferredSessionId }: {
+  { batchId, subjectId, day, staffId, editSessionId }: {
     batchId: string;
     subjectId: string;
     day: string;
     staffId?: string;
-    preferredSessionId?: string;
+    editSessionId?: string;
   }
 ): Item | undefined {
-  if (!batchId || !subjectId || !day) return undefined;
+  if (!editSessionId || !batchId || !subjectId || !day) return undefined;
   const assignments = new Map(list(data, "staff_assignments").map(row => [row.id, row]));
-  const sessions = list(data, "class_sessions").filter(session => {
-    if (session.date !== day) return false;
+  return list(data, "class_sessions").find(session => {
+    if (session.id !== editSessionId || session.date !== day) return false;
     const assignment = assignments.get(String(session.staff_assignment_id ?? ""));
     return (assignment?.batch_id ?? session.batch_id) === batchId
       && (!staffId || (assignment?.staff_id ?? session.staff_id) === staffId)
       && matchesSyllabusSubject(data, subjectId, assignment?.subject_id ?? session.subject_id);
   });
-  return sessions.find(session => session.id === preferredSessionId) ?? sessions[0];
 }
 
 /**

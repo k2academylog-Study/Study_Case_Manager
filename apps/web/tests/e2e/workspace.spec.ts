@@ -2,6 +2,36 @@ import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 import { dateKey, relativeDate } from "../../lib/metrics";
 
+test("staff can mark twice on one day and edit a single session", async ({ page }) => {
+  const demo = demoData();
+  const allocation = demo.staff_assignments[0];
+  await page.addInitScript(data => localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(data)), {
+    ...demo, staff_assignments: [allocation], class_sessions: [], attendance_records: [], session_topics: [], session_subtopics: [],
+  });
+  await page.goto("/scm/demo/staff/attendance");
+  const dialog = page.getByRole("dialog");
+  const notes = dialog.getByLabel(/Additional remarks or homework/);
+  for (const text of ["First lesson", "Second lesson"]) {
+    await page.getByRole("button", { name: "Mark attendance", exact: true }).click();
+    await expect(notes).toHaveValue("");
+    await dialog.getByText("Mark all present", { exact: true }).click();
+    await notes.fill(text);
+    await dialog.getByRole("button", { name: "Save Attendance" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  const edits = page.getByTitle("Edit session attendance");
+  await expect(edits).toHaveCount(2);
+  await edits.first().click();
+  const original = await notes.inputValue();
+  expect(["First lesson", "Second lesson"]).toContain(original);
+  await notes.fill("Corrected lesson");
+  await dialog.getByRole("button", { name: "Update Attendance" }).click();
+  await expect(dialog).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("study-case-manager-demo-v1")!).class_sessions
+    .map((session: {notes:string}) => session.notes).sort());
+  expect(saved).toEqual(["Corrected lesson", original === "First lesson" ? "Second lesson" : "First lesson"]);
+});
+
 test("schools and class subjects populate an exam schedule and staff see it two days early", async ({ page }) => {
   const demo = demoData();
   const student = demo.students[0];

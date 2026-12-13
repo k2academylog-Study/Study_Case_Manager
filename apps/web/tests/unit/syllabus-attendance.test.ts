@@ -46,10 +46,13 @@ const data: Data = {
 describe("attendance syllabus progress", () => {
   it("opens a saved record only for the selected teacher, batch, subject, and date", () => {
     const scope = { batchId: "batch-a", subjectId: "physics", staffId: "teacher-a", day: today };
-    expect(findAttendanceSession(data, { ...scope, preferredSessionId: "physics-yesterday" })?.id).toBe("physics-today");
-    expect(findAttendanceSession(data, { ...scope, subjectId: "name:Physics", day: yesterday })?.id).toBe("physics-yesterday");
-    expect(findAttendanceSession(data, { ...scope, batchId: "batch-b" })?.id).toBe("physics-b-today");
-    expect(findAttendanceSession(data, { ...scope, day: "2026-12-11" })).toBeUndefined();
+    expect(findAttendanceSession(data, scope)).toBeUndefined();
+    expect(findAttendanceSession(data, { ...scope, editSessionId: "physics-yesterday" })).toBeUndefined();
+    expect(findAttendanceSession(data, { ...scope, editSessionId: "physics-b-today" })).toBeUndefined();
+    expect(findAttendanceSession(data, { ...scope, editSessionId: "other-teacher-today" })).toBeUndefined();
+    expect(findAttendanceSession(data, { ...scope, editSessionId: "chemistry-today" })).toBeUndefined();
+    expect(findAttendanceSession(data, { ...scope, editSessionId: "physics-today" })?.id).toBe("physics-today");
+    expect(findAttendanceSession(data, { ...scope, subjectId: "name:Physics", day: yesterday, editSessionId: "revision" })?.id).toBe("revision");
   });
 
   it("locks completed items and carries unfinished items only within the selected scope", () => {

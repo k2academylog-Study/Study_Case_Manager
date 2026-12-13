@@ -374,14 +374,16 @@ test.describe("Mobile attendance editor", () => {
     const saved = await page.evaluate(({ studentId, gradedId, sessionId, assignmentId }) => {
       const data = JSON.parse(localStorage.getItem("study-case-manager-demo-v1")!);
       return {
+        sessions: data.class_sessions.length,
         attendance: data.attendance_records.find((row: { session_id: string; student_id: string }) =>
-          row.session_id === sessionId && row.student_id === studentId),
+          row.session_id !== sessionId && row.student_id === studentId && data.class_sessions.some((s: {id:string}) => s.id === row.session_id)),
         submission: data.assignment_submissions.find((row: { assignment_id: string; student_id: string }) =>
           row.assignment_id === assignmentId && row.student_id === studentId),
         graded: data.assignment_submissions.find((row: { assignment_id: string; student_id: string }) =>
           row.assignment_id === assignmentId && row.student_id === gradedId),
       };
     }, { studentId: student.id, gradedId: gradedStudent.id, sessionId: session.id, assignmentId: assignment.id });
+    expect(saved.sessions).toBe(2);
     expect(saved.attendance).toMatchObject({ status: "present", assignment_submitted: true });
     expect(saved.submission).toMatchObject({ status: "submitted" });
     expect(saved.graded).toMatchObject({ status: "evaluated", marks: 18, feedback: "Good work" });
