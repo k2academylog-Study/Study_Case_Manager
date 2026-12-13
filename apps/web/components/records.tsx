@@ -10,6 +10,7 @@ import { academicDateTime, dateKey } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import { nextWorkingYmd, TIMETABLE_FIXED_SLOTS, timetableClassOptions, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { useScrollLock } from "@/lib/scroll-lock";
+import { admissionSequence, prepareStudentImport, studentTemplate } from "@/lib/student-import";
 import { downloadCsv, readSpreadsheet } from "@/lib/spreadsheet";
 import { parseStandardNumber } from "@/lib/practice-mode";
 import { schoolNameSuggestions } from "@/lib/exam-schedule";
@@ -108,19 +109,7 @@ export function StaffInvite({staff,base,run,entry,autoOpen=false,onClose}:{staff
 }
 const defaultChoice:Record<string,string>={academic_status:"enrolled",employment_status:"employed",status:"scheduled"};
 export function generateAdmissionNumber(data?: Data): string {
-  const students = data ? list(data, "students") : [];
-  let maxNum = 1000;
-  let prefix = "SCM-";
-  for (const s of students) {
-    const str = String(s.admission_number ?? "").trim();
-    const match = str.match(/^(.*?)(\d+)$/);
-    if (match) {
-      if (match[1]) prefix = match[1];
-      const num = parseInt(match[2], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    }
-  }
-  return `${prefix}${maxNum + 1}`;
+  return admissionSequence(data ?? {})();
 }
 function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?:Data,defaults?:Record<string,unknown>,module?:string){
   const defaultDay=nextWorkingYmd(dateKey(new Date(),timezone));
@@ -776,22 +765,34 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
     }),
     onDeleteSelected:()=>{setNotice({});setBulkDeleting(true);},
   }:undefined;
+  const [pendingImport,setPendingImport]=useState<ReturnType<typeof prepareStudentImport>|null>(null);
+  async function saveImport(rows:Record<string,unknown>[]){
+    await run({operation:"import",module:module as "students"|"staff"|"topics"|"subtopics",rows});
+    setNotice({success:rows.length+" records imported."});
+  }
   async function importRows(file?:File){
     if(!file)return;
     setBusy(true);setNotice({});
     try{
-      const sheet=await readSpreadsheet(file);
+      const source=await readSpreadsheet(file);
+      const sheet=module==="students"?source.filter(row=>Object.values(row).some(v=>v.trim())):source;
       if(!sheet.length || sheet.length>300)throw new Error("Import between 1 and 300 rows.");
+      if(module==="students" && !("class_id" in sheet[0])){
+        const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
+        const plan=prepareStudentImport(sheet,data,today);
+        if(plan.choices.length)setPendingImport(plan);
+        else await saveImport(plan.rows);
+        return;
+      }
       const rows=sheet.map(row=>Object.fromEntries((spec.fields??[]).map(field=>[field.key,importValue(field,row[field.key],data)])));
-      await run({operation:"import",module:module as "students"|"staff"|"topics"|"subtopics",rows});
-      setNotice({success:sheet.length+" records imported."});
+      await saveImport(rows);
     }catch(error){setNotice({error:(error as Error).message});}finally{setBusy(false);}
   }
   const syllabusTabs=module==="syllabus"&&base.endsWith("/admin");
   return <>
     <PageHeading title={spec.title} detail={spec.detail}>
       {module==="staff"&&editable&&<StaffInvite staff={allItems} base={base} run={run}/>}
-      {editable&&importable&&<><button type="button" className="button button-ghost" onClick={()=>downloadCsv(module+"-template",(spec.fields??[]).map(f=>f.key),[])}>CSV template</button><label className="button button-secondary upload-label"><Upload size={15}/>{busy?"Importing…":"Import"}<input aria-label={"Import "+module} disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{void importRows(e.target.files?.[0]);e.target.value="";}}/></label></>}
+      {editable&&importable&&<><button type="button" className="button button-ghost" onClick={()=>downloadCsv(module+"-template",module==="students"?studentTemplate:(spec.fields??[]).map(f=>f.key),[])}>CSV template</button><label className="button button-secondary upload-label"><Upload size={15}/>{busy?"Importing…":"Import"}<input aria-label={"Import "+module} disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{void importRows(e.target.files?.[0]);e.target.value="";}}/></label></>}
       {profile&&<button className="button button-secondary" onClick={()=>downloadCsv(module,spec.columns,items.map(row=>spec.columns.map(key=>row[key])))}><Download size={15}/> Export</button>}
       {module === "students" && editable && base.endsWith("/admin") && (
         <button
@@ -805,6 +806,27 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       )}
       {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":module==="exam-schedule"?"Add exams":"Add record"}</button>)}
     </PageHeading>
+    {pendingImport&&<Modal title="Choose student batches" close={()=>{if(!busy)setPendingImport(null);}}>
+      <form className="panel-stack" onSubmit={async event=>{
+        event.preventDefault();
+        const form=new FormData(event.currentTarget);
+        setBusy(true);
+        try{
+          await saveImport(pendingImport.rows.map(row=>({...row,batch_id:row.batch_id||String(form.get(row.class_id))})));
+        }catch(error){setNotice({error:(error as Error).message});}
+        finally{setBusy(false);setPendingImport(null);}
+      }}>
+        <p>Choose one batch per class. To split a class across batches, import separate files.</p>
+        {pendingImport.choices.map(({group,batches,count})=><label key={group.id}>
+          {String(group.name)} ({count} {count===1?"student":"students"})
+          <select name={group.id} required defaultValue="">
+            <option value="">Select batch</option>
+            {batches.map(b=><option key={b.id} value={b.id}>{String(b.name)} - {rowName(data,"academic_years",b.academic_year_id)}</option>)}
+          </select>
+        </label>)}
+        <button className="button button-primary" disabled={busy}>{busy?"Importing...":"Import "+pendingImport.rows.length+" students"}</button>
+      </form>
+    </Modal>}
     {syllabusTabs&&<div className="section-tabs">{["curricula","chapters","topics","subtopics","syllabus-targets"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
     {base.endsWith("/admin")&&(module==="staff"||module==="staff-permissions")&&<StaffSubNav base={base} active={module==="staff"?"staff":"permissions"}/>}
     {module==="settings"&&<div className="section-tabs">{["academic-years","academic-terms","class-subjects","teaching-assignments","staff-permissions","report-templates"].map(key=><Link key={key} href={base+"/"+key}>{modules[key].title}</Link>)}</div>}
