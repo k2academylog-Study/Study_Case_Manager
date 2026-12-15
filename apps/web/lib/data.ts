@@ -3,6 +3,7 @@ import { actor, type Portal } from "./db";
 import { modules, list, type Data, type Item } from "./catalog";
 import { computeAttendanceStreaks, resolveAbsenceStreakRules, type AbsenceEventRecord } from "./attendance-streaks";
 import { execWithContext } from "./neon-client";
+import { scopeDataForStaff } from "./staff-subjects";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
 
@@ -443,7 +444,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
       : alerts;
   }
   if (user.role === "staff") {
-    data.staff = list(data, "staff").filter(row => row.id === user.staff_id);
+    Object.assign(data, scopeDataForStaff(data, user.staff_id));
     if ("timetable_entries" in data) {
       data.timetable_entries = filterTimetableEntriesForStaff(data, user.staff_id);
     }

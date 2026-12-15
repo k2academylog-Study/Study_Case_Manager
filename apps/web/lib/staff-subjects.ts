@@ -127,3 +127,118 @@ export function resolveStaffSubjectScope(
     otherSubjects,
   };
 }
+
+/**
+ * Restricts staff-owned academic records in a workspace dataset to a single staff member
+ * so one teacher's assignments, attendance sessions, marks, and observations never leak to another.
+ */
+export function scopeDataForStaff(data: Data, staffId: string | null | undefined): Data {
+  const sid = staffId ? String(staffId) : "";
+  const next: Data = { ...data };
+
+  next.staff = sid ? list(data, "staff").filter(row => String(row.id) === sid) : [];
+  if ("staff_assignments" in data) {
+    next.staff_assignments = sid
+      ? list(data, "staff_assignments").filter(row => String(row.staff_id ?? "") === sid)
+      : [];
+  }
+  const myAssignmentIds = new Set(list(next, "staff_assignments").map(row => String(row.id)));
+
+  if ("class_sessions" in data) {
+    next.class_sessions = sid
+      ? list(data, "class_sessions").filter(
+          row => myAssignmentIds.has(String(row.staff_assignment_id ?? "")) || String(row.staff_id ?? "") === sid
+        )
+      : [];
+  }
+  const mySessionIds = new Set(list(next, "class_sessions").map(row => String(row.id)));
+
+  if ("attendance_records" in data) {
+    next.attendance_records = list(data, "attendance_records").filter(row => mySessionIds.has(String(row.session_id ?? "")));
+  }
+  if ("session_topics" in data) {
+    next.session_topics = list(data, "session_topics").filter(row => mySessionIds.has(String(row.session_id ?? "")));
+  }
+  if ("session_subtopics" in data) {
+    next.session_subtopics = list(data, "session_subtopics").filter(row => mySessionIds.has(String(row.session_id ?? "")));
+  }
+
+  if ("assignments" in data) {
+    next.assignments = sid
+      ? list(data, "assignments").filter(
+          row => myAssignmentIds.has(String(row.staff_assignment_id ?? "")) || String(row.staff_id ?? "") === sid
+        )
+      : [];
+  }
+  const myWorkIds = new Set(list(next, "assignments").map(row => String(row.id)));
+  if ("assignment_submissions" in data) {
+    next.assignment_submissions = list(data, "assignment_submissions").filter(row =>
+      myWorkIds.has(String(row.assignment_id ?? ""))
+    );
+  }
+  if ("assignment_topics" in data) {
+    next.assignment_topics = list(data, "assignment_topics").filter(row => myWorkIds.has(String(row.assignment_id ?? "")));
+  }
+
+  if ("assessments" in data) {
+    next.assessments = sid
+      ? list(data, "assessments").filter(
+          row => myAssignmentIds.has(String(row.staff_assignment_id ?? "")) || String(row.staff_id ?? "") === sid
+        )
+      : [];
+  }
+  const myAssessmentIds = new Set(list(next, "assessments").map(row => String(row.id)));
+  if ("assessment_scores" in data) {
+    next.assessment_scores = list(data, "assessment_scores").filter(row =>
+      myAssessmentIds.has(String(row.assessment_id ?? ""))
+    );
+  }
+  if ("assessment_topics" in data) {
+    next.assessment_topics = list(data, "assessment_topics").filter(row =>
+      myAssessmentIds.has(String(row.assessment_id ?? ""))
+    );
+  }
+  if ("assessment_questions" in data) {
+    next.assessment_questions = list(data, "assessment_questions").filter(row =>
+      myAssessmentIds.has(String(row.assessment_id ?? ""))
+    );
+  }
+  const myQuestionIds = new Set(list(next, "assessment_questions").map(row => String(row.id)));
+  const myScoreIds = new Set(list(next, "assessment_scores").map(row => String(row.id)));
+  if ("assessment_question_scores" in data) {
+    next.assessment_question_scores = list(data, "assessment_question_scores").filter(
+      row =>
+        (row.question_id ? myQuestionIds.has(String(row.question_id)) : false) ||
+        (row.assessment_score_id ? myScoreIds.has(String(row.assessment_score_id)) : false) ||
+        (row.score_id ? myScoreIds.has(String(row.score_id)) : false)
+    );
+  }
+
+  if ("topic_progress" in data) {
+    next.topic_progress = list(data, "topic_progress").filter(row =>
+      myAssignmentIds.has(String(row.staff_assignment_id ?? ""))
+    );
+  }
+  if ("syllabus_targets" in data) {
+    next.syllabus_targets = list(data, "syllabus_targets").filter(row =>
+      myAssignmentIds.has(String(row.staff_assignment_id ?? ""))
+    );
+  }
+  if ("syllabus_tracker_plans" in data) {
+    next.syllabus_tracker_plans = list(data, "syllabus_tracker_plans").filter(
+      row => !row.staff_assignment_id || myAssignmentIds.has(String(row.staff_assignment_id))
+    );
+  }
+
+  if ("student_observations" in data) {
+    next.student_observations = sid
+      ? list(data, "student_observations").filter(
+          row =>
+            String(row.staff_id ?? "") === sid ||
+            (row.session_id ? mySessionIds.has(String(row.session_id)) : false)
+        )
+      : [];
+  }
+
+  return next;
+}
