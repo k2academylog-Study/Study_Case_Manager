@@ -318,7 +318,7 @@ describe("Native Cloudflare AI backend", () => {
                               student_id: studentId,
                               summary: "Attendance is 0% across 2 sessions with 40% assessment score.",
                               recommendations: ["Schedule remedial Math review."],
-                              evidence_keys: ["attendance", "average_assessment"],
+                              evidence_keys: ["verified_evidence.attendance", "low_attendance", "decline_percentage_points", "average_assessment"],
                             },
                           ],
                         }),
@@ -341,7 +341,11 @@ describe("Native Cloudflare AI backend", () => {
     );
     expect(out.status).toBe("completed");
     expect(out.result?.id).toBe(analysisId);
-    expect((out.result as { findings: unknown[] }).findings).toHaveLength(1);
+    expect((out.result as { findings: Array<{ evidence_keys: string[] }> }).findings[0].evidence_keys).toEqual([
+      "attendance",
+      "flags",
+      "average_assessment",
+    ]);
     expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes("insert into public.ai_usage_logs"))).toBe(true);
   });
 

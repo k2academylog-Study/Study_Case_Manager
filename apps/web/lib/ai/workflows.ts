@@ -201,19 +201,69 @@ export async function runPerformanceWorkflow(actor: AiActor, input: AnalyzeInput
         usage
       );
 
+      const flagNames = new Set([
+        "low_attendance",
+        "low_assessment_average",
+        "assessment_decline",
+        "pending_assignments",
+        "consecutive_absences",
+      ]);
+      const keyAliases: Record<string, string> = {
+        attendance_rate: "attendance",
+        assessment_average: "average_assessment",
+        consecutive_absences: "consecutive_missed_sessions",
+      };
+      const normalizeEvidenceKeys = (rawKeys: string[], studentEvidence: Record<string, unknown>, sid: string): string[] => {
+        const resolved: string[] = [];
+        const addKey = (candidate: string) => {
+          if (
+            candidate in studentEvidence &&
+            studentEvidence[candidate] !== null &&
+            studentEvidence[candidate] !== undefined &&
+            !resolved.includes(candidate)
+          ) {
+            resolved.push(candidate);
+          }
+        };
+        for (const raw of rawKeys) {
+          const trimmed = String(raw ?? "").trim();
+          if (!trimmed) continue;
+          const stripped = trimmed
+            .replace(/^verified_evidence\./, "")
+            .replace(new RegExp(`^${sid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.`), "");
+          const topKey = stripped.split(".")[0];
+          if (trimmed in studentEvidence) {
+            addKey(trimmed);
+          } else if (topKey in studentEvidence) {
+            addKey(topKey);
+          } else if (flagNames.has(topKey) || stripped.startsWith("flags.")) {
+            addKey("flags");
+          } else if (keyAliases[topKey]) {
+            addKey(keyAliases[topKey]);
+          }
+        }
+        if (resolved.length === 0 && "flags" in studentEvidence) {
+          resolved.push("flags");
+        }
+        return resolved.slice(0, 12);
+      };
+
       const seen = new Set<string>();
       for (const finding of answer.findings) {
         const sid = String(finding.student_id);
         const studentEvidence = batchPayload[sid] as Record<string, unknown> | undefined;
-        if (
-          !studentEvidence ||
-          seen.has(sid) ||
-          finding.evidence_keys.some(k => !(k in studentEvidence) || studentEvidence[k] === null || studentEvidence[k] === undefined)
-        ) {
+        if (!studentEvidence || seen.has(sid)) {
+          throw new Error("AI returned an unsupported evidence reference.");
+        }
+        const normalizedKeys = normalizeEvidenceKeys(finding.evidence_keys, studentEvidence, sid);
+        if (normalizedKeys.length === 0) {
           throw new Error("AI returned an unsupported evidence reference.");
         }
         seen.add(sid);
-        findingBatches.push(finding);
+        findingBatches.push({
+          ...finding,
+          evidence_keys: normalizedKeys,
+        });
       }
 
       for (const sid of Object.keys(batchPayload)) {
