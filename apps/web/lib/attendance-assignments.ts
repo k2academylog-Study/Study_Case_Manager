@@ -2,6 +2,27 @@ import { list, type Data, type Item } from "./catalog";
 
 export const MAX_ATTENDANCE_ASSIGNMENTS = 2;
 
+export function eligibleAssignmentStudentIdSet(
+  data: Data,
+  assignment: Item | null | undefined,
+  fallbackBatchId?: string
+): Set<string> {
+  if (!assignment) return new Set<string>();
+  const asgn = list(data, "staff_assignments").find(a => a.id === assignment.staff_assignment_id);
+  const batchId = String(asgn?.batch_id || fallbackBatchId || "");
+  const assignedDay = String(assignment.assigned_on ?? "").slice(0, 10);
+  if (!batchId || !assignedDay) return new Set<string>();
+  return new Set(
+    list(data, "student_enrollments")
+      .filter(e =>
+        String(e.batch_id) === batchId &&
+        String(e.starts_on) <= assignedDay &&
+        (!e.ends_on || String(e.ends_on) >= assignedDay)
+      )
+      .map(e => String(e.student_id))
+  );
+}
+
 export type AssignmentType = "written_assignment" | "seminar" | "quiz" | "project" | "homework";
 
 /** Returns true when an assignment submission status counts as submitted. */

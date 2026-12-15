@@ -705,7 +705,7 @@ export function RecordTable({data,items,columns,renderAction,person,filter=true,
     const isStudentRow="admission_number" in row || "batch_id" in row;
     const alert=isStudentRow?absenceAlerts.get(String(row.id)):undefined;
     const meta=alert?formatAbsenceAlert(alert):null;
-    return <span className="person-cell"><Initials name={String(row.name)}/><span className={meta?"absence-alert-name":undefined} title={meta?.title}>{String(row.name)}</span>{meta&&<span className="absence-alert-badge" title={meta.title}>{meta.badge}</span>}</span>;
+    return <span className="person-cell"><Initials name={String(row.name)}/><span className={meta?"absence-alert-name":undefined} title={meta?.title}>{String(row.name)}</span></span>;
   }
   function cellText(row:Item,column:string){
     const rawVal=column==="class_id"?(row[column]??list(data,"batches").find(b=>b.id===row.batch_id)?.class_id):column==="stream"?(row.stream??(row.batch_id&&!/\b(11|12)\b/.test(String(list(data,"classes").find(c=>c.id===list(data,"batches").find(b=>b.id===row.batch_id)?.class_id)?.name??""))?"Common":"")):column==="handled_subjects"?(row.handled_subjects??""):row[column];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Data, Item } from "../../lib/catalog";
-import { countSubmittedAssignmentsByStudent, selectAttendanceAssignments } from "../../lib/attendance-assignments";
+import { countSubmittedAssignmentsByStudent, eligibleAssignmentStudentIdSet, selectAttendanceAssignments } from "../../lib/attendance-assignments";
 
 function makeData(assignments: Item[]): Data {
   return {
@@ -80,5 +80,20 @@ describe("Mark Attendance assignment slot window", () => {
       a2: { "st-1": "not_submitted" },
     });
     expect(withUndo.get("st-1") ?? 0).toBe(0);
+  });
+
+  it("includes only students enrolled on or before assignment.assigned_on in eligible roster", () => {
+    const a1: Item = { id: "a1", staff_assignment_id: "sa-phy", title: "Week 1", assigned_on: "2026-12-05", due_on: "2026-12-12" };
+    const data: Data = {
+      ...makeData([a1]),
+      student_enrollments: [
+        { id: "e1", student_id: "st-before", batch_id: "batch-1", starts_on: "2026-12-01", ends_on: null },
+        { id: "e2", student_id: "st-later", batch_id: "batch-1", starts_on: "2026-12-10", ends_on: null },
+        { id: "e3", student_id: "st-left", batch_id: "batch-1", starts_on: "2026-11-01", ends_on: "2026-12-04" },
+      ],
+    };
+
+    const eligible = eligibleAssignmentStudentIdSet(data, a1, "batch-1");
+    expect([...eligible]).toEqual(["st-before"]);
   });
 });

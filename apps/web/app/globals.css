@@ -235,8 +235,8 @@ main [id] { scroll-margin-top:24px; }
 .auth-links a { display:flex; align-items:center; gap:5px; }
 .workspace { display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100dvh; transition:grid-template-columns var(--dur-drawer) var(--ease-smooth); }
 .workspace-right { min-width:0; }
-.sidebar { background:linear-gradient(180deg, var(--navy) 0%, #102a63 100%); color:var(--cobalt-tint); height:100dvh; position:sticky; top:0; display:flex; flex-direction:column; min-height:0; z-index:4; }
-.sidebar-brand { padding:22px 17px 15px; display:flex; align-items:center; justify-content:space-between; }
+.sidebar { background:linear-gradient(180deg, var(--navy) 0%, #102a63 100%); color:var(--cobalt-tint); height:100dvh; position:sticky; top:0; display:flex; flex-direction:column; min-height:0; z-index:4; padding-top:16px; }
+.sidebar-brand { display:none; padding:12px 17px 6px; align-items:center; justify-content:flex-end; }
 .sidebar-brand .brand { font-size:.97rem; }
 .sidebar-brand .brand-icon { width:34px;height:34px;border-radius:9px; }
 .school-switch { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); border-radius:10px; margin:0 13px 18px; padding:9px; display:flex; align-items:center; gap:8px; transition:padding var(--dur-drawer) var(--ease-smooth), margin var(--dur-drawer) var(--ease-smooth), background-color var(--dur-hover) ease; }
@@ -320,7 +320,7 @@ main [id] { scroll-margin-top:24px; }
 .notification-popover-head strong { font-size:.9rem; color:var(--ink); }
 .notification-popover-count { font-size:.73rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#fee2e2; color:var(--crimson-dark); }
 .notification-popover-list { max-height:290px; overflow-y:auto; overscroll-behavior-y:contain; display:grid; }
-.notification-popover-item { display:grid; gap:3px; padding:11px 14px; border-bottom:1px solid #f1f5f9; text-align:left; transition:background-color var(--dur-hover) ease; }
+.notification-popover-item { display:grid; gap:3px; padding:11px 14px; border-bottom:1px solid #f1f5f9; text-align:left; overflow-wrap:anywhere; transition:background-color var(--dur-hover) ease; }
 .notification-popover-item:last-child { border-bottom:0; }
 .notification-popover-item:hover { background:var(--surface); }
 .notification-popover-item.is-unread { background:var(--cobalt-soft); }
@@ -743,6 +743,7 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   .feature-grid,.agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .workspace,.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
   .sidebar{position:fixed;inset:0 auto 0 0;width:min(84vw,316px);max-width:100vw;height:100vh;height:100dvh;transform:translateX(-100%);visibility:hidden;transition:transform var(--dur-drawer) var(--ease-smooth),visibility var(--dur-drawer);z-index:40;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overscroll-behavior-y:contain;box-shadow:0 24px 60px rgba(15,23,42,.45)}
+  .sidebar-brand{display:flex}
   .sidebar.sidebar-open{transform:translateX(0);visibility:visible}
   .mobile-menu,.sidebar-mobile-close{display:inline-grid;min-width:44px;min-height:44px;place-items:center}
   .sidebar-mobile-close{color:var(--line);border-radius:10px}
@@ -762,6 +763,25 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   .topbar .icon-button{min-width:44px;min-height:44px}
   .topbar-bell{min-width:44px;min-height:44px;padding:6px 9px}
   .topbar-bell-label{display:none}
+  .topbar-actions,.topbar-notification-wrap{position:static}
+  /* Keep notification actions above the floating app install controls. */
+  .workspace-right:not([inert]) .topbar:has(.notification-popover){z-index:46}
+  .notification-popover{
+    position:fixed;
+    top:calc(58px + env(safe-area-inset-top) + 6px);
+    left:max(12px,env(safe-area-inset-left));
+    right:max(12px,env(safe-area-inset-right));
+    width:auto;
+    max-width:420px;
+    margin-inline:auto;
+    max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+  }
+  .notification-popover-head,.notification-popover-foot{flex:none;flex-wrap:wrap}
+  .notification-popover-list,.notification-popover-empty{min-height:0;overflow-y:auto}
+  .notification-popover-foot{padding-block:2px}
+  .notification-popover-foot .text-link{display:inline-flex;align-items:center;min-height:44px}
   .account{padding-left:6px}
   input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}
   .dashboard-grid{grid-template-columns:minmax(0,1fr)}

@@ -6,6 +6,7 @@ import { label, list, rowName, type Data, type Item, type Role } from "@/lib/cat
 import { attendanceStatuses, attentiveness, participation, scoreStatuses, understanding, workStatuses } from "@/lib/command";
 import {
   countSubmittedAssignmentsByStudent,
+  eligibleAssignmentStudentIdSet,
   isSubmittedAssignmentStatus as isSubmittedAssignment,
   parseAssignmentMeta,
   selectAttendanceAssignments,
@@ -842,6 +843,10 @@ export function AttendanceEditor({
       .filter(submission => submission.assignment_id === selectedAssignmentId)
       .map(submission => [String(submission.student_id), submission])
   ), [data, selectedAssignmentId]);
+  const eligibleAssignmentStudentIds = useMemo(
+    () => eligibleAssignmentStudentIdSet(data, selectedAssignment, selectedBatch),
+    [data, selectedAssignment, selectedBatch]
+  );
   const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
   const [submissionEdits, setSubmissionEdits] = useState<Record<string, Record<string, SubmissionStatus>>>({});
   const editedSubmissions = submissionEdits[selectedAssignmentId];
@@ -986,10 +991,12 @@ export function AttendanceEditor({
 
   const markAssignmentSubmissions = (studentIds: string[], submitted: boolean) => {
     if (!selectedAssignmentId) return;
+    const eligibleIds = studentIds.filter(id => eligibleAssignmentStudentIds.has(String(id)));
+    if (eligibleIds.length === 0) return;
     const status = submitted ? (isCurrentAssignmentPastDue ? "late" : "submitted") : "not_submitted";
     setSubmissionEdits(prev => {
       const edits = { ...prev[selectedAssignmentId] };
-      for (const studentId of studentIds) {
+      for (const studentId of eligibleIds) {
         const saved = savedSubmissions.get(studentId)?.status ?? "not_submitted";
         if (isSubmittedAssignment(edits[studentId] ?? saved) === submitted) continue;
         if (saved === status) delete edits[studentId];
@@ -1121,6 +1128,7 @@ export function AttendanceEditor({
       attendanceSaved = true;
 
       const submissionRows = students.flatMap(student => {
+        if (!eligibleAssignmentStudentIds.has(String(student.id))) return [];
         const status = editedSubmissions?.[student.id];
         const saved = savedSubmissions.get(student.id);
         if (!status || status === saved?.status) return [];
@@ -1167,7 +1175,6 @@ export function AttendanceEditor({
   const filteredStudents = query.trim()
     ? students.filter(s => String(s.name).toLowerCase().includes(query.toLowerCase()) || String(s.admission_number ?? "").toLowerCase().includes(query.toLowerCase()))
     : students;
-  const flaggedRosterCount = filteredStudents.filter(student => absenceAlerts.has(String(student.id))).length;
 
   const durationOptions = [30, 45, 60, 90, 120];
 
@@ -2254,16 +2261,6 @@ export function AttendanceEditor({
               </div>
             </div>
 
-            {flaggedRosterCount > 0 && (
-              <div className="absence-alert-banner" role="status">
-                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span>
-                  <strong>{flaggedRosterCount}</strong>{" "}
-                  {flaggedRosterCount === 1 ? "student has" : "students have"} 3+ continuous absences across classes or in a subject (highlighted in red below).
-                </span>
-              </div>
-            )}
-
             {/* Attendance Table (EXACT Match to Image 2) */}
             <div className="attendance-roster-box" style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
               {/* Table Header */}
@@ -2342,40 +2339,34 @@ export function AttendanceEditor({
                   const studentSubmittedCount = studentSubmittedCounts.get(String(student.id)) ?? 0;
                   const studentAlert = absenceAlerts.get(String(student.id));
                   const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, selectedSubject) : null;
+                  const showAbsenceAlert = Boolean(alertMeta) && currentStatus !== "present";
 
                   return (
                     <div
                       key={student.id}
-                      className={"attendance-roster-row" + (alertMeta ? " absence-alert-row" : "")}
+                      className={"attendance-roster-row" + (showAbsenceAlert ? " absence-alert-row" : "")}
                       style={{
                         borderBottom: "1px solid #f1f5f9",
-                        background: alertMeta ? "#fef2f2" : idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
-                        boxShadow: alertMeta ? "inset 4px 0 0 #dc2626" : undefined,
+                        background: showAbsenceAlert ? "#fef2f2" : idx % 2 === 0 ? "#ffffff" : "#fbfcfe",
+                        boxShadow: showAbsenceAlert ? "inset 4px 0 0 #dc2626" : undefined,
                         transition: "background 0.15s ease"
                       }}
                     >
                       {/* Student info */}
                       <div className="attendance-student-cell">
-                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "var(--cobalt)" : alertMeta ? "#fca5a5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: 5, background: currentStatus ? "var(--cobalt)" : showAbsenceAlert ? "#fca5a5" : "#e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
                           {currentStatus ? <Check size={14} strokeWidth={3} /> : null}
                         </div>
-                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: alertMeta ? "#b91c1c" : "#64748b", minWidth: 64 }}>
+                        <span style={{ fontSize: ".85rem", fontWeight: 600, color: showAbsenceAlert ? "#b91c1c" : "#64748b", minWidth: 64 }}>
                           {String(rollCode)}
                         </span>
-                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, flex: "1 1 auto", minWidth: 0 }}>
-                          <strong
-                            className={alertMeta ? "absence-alert-name" : undefined}
-                            style={{ fontSize: ".92rem", color: alertMeta ? "#b91c1c" : "#0f172a", overflowWrap: "anywhere" }}
-                            title={alertMeta?.title}
-                          >
-                            {String(student.name)}
-                          </strong>
-                          {alertMeta && (
-                            <span className="absence-alert-badge" title={alertMeta.title}>
-                              {alertMeta.badge}
-                            </span>
-                          )}
-                        </div>
+                        <strong
+                          className={showAbsenceAlert ? "absence-alert-name" : undefined}
+                          style={{ fontSize: ".92rem", color: showAbsenceAlert ? "#b91c1c" : "#0f172a", overflowWrap: "anywhere", flex: "1 1 auto", minWidth: 0 }}
+                          title={showAbsenceAlert ? alertMeta?.title : undefined}
+                        >
+                          {String(student.name)}
+                        </strong>
                         <span
                             title={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} recent assignments`}
                             aria-label={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} assignments`}
@@ -2522,6 +2513,30 @@ export function AttendanceEditor({
                             }}
                           >
                             <Square size={13} /> Locked
+                          </button>
+                        ) : !eligibleAssignmentStudentIds.has(String(student.id)) ? (
+                          <button
+                            type="button"
+                            disabled={true}
+                            title={`Student enrolled after this assignment date (${String(selectedAssignment?.assigned_on ?? "").slice(0, 10)})`}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 4,
+                              padding: "5px 10px",
+                              borderRadius: 6,
+                              border: "1.5px dashed #cbd5e1",
+                              background: "#f8fafc",
+                              color: "#94a3b8",
+                              fontSize: ".75rem",
+                              fontWeight: 600,
+                              cursor: "not-allowed",
+                              opacity: 0.75,
+                              userSelect: "none"
+                            }}
+                          >
+                            Not enrolled
                           </button>
                         ) : (
                           <div className="attendance-submission-controls">
@@ -5326,16 +5341,14 @@ export function SessionsPage({
                       const isLate = s.status === "late";
                       const studentAlert = absenceAlerts.get(s.studentId);
                       const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, inspectSession?.subjectId) : null;
+                      const showAbsenceAlert = Boolean(alertMeta) && !isPresent;
 
                       return (
-                        <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9", background: alertMeta ? "#fef2f2" : undefined }}>
+                        <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9", background: showAbsenceAlert ? "#fef2f2" : undefined }}>
                           <td style={{ padding: "8px 12px", fontSize: ".8rem", color: "#94a3b8" }}>{s.index}</td>
-                          <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: alertMeta ? "#b91c1c" : "#64748b" }}>{s.admissionNumber}</td>
+                          <td style={{ padding: "8px 12px", fontSize: ".82rem", fontWeight: 600, color: showAbsenceAlert ? "#b91c1c" : "#64748b" }}>{s.admissionNumber}</td>
                           <td style={{ padding: "8px 12px", fontSize: ".86rem", fontWeight: 600, color: "#0f172a" }}>
-                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                              <span className={alertMeta ? "absence-alert-name" : undefined} title={alertMeta?.title}>{s.name}</span>
-                              {alertMeta && <span className="absence-alert-badge" title={alertMeta.title}>{alertMeta.badge}</span>}
-                            </div>
+                            <span className={showAbsenceAlert ? "absence-alert-name" : undefined} title={showAbsenceAlert ? alertMeta?.title : undefined}>{s.name}</span>
                           </td>
 
                           <td style={{ padding: "8px 12px", textAlign: "center" }}>

@@ -673,10 +673,56 @@ export async function POST(request: Request) {
         );
         if (!allowed) return fail("You can only upload marks for your assigned subjects.", 403);
       }
-      const { error } = marks
-        ? await client.rpc("save_assessment_roster", { p_parent: cmd.parent, p_rows: cmd.rows, p_draft: cmd.draft })
-        : await client.from("assignment_submissions").upsert(cmd.rows.map(({ student_id, status, marks, feedback }) => ({ student_id, status, marks, feedback, assignment_id: cmd.parent, institution_id })), { onConflict: "assignment_id,student_id" });
-      return error ? databaseError(error) : NextResponse.json({ count: cmd.rows.length });
+      if (marks) {
+        const { error } = await client.rpc("save_assessment_roster", { p_parent: cmd.parent, p_rows: cmd.rows, p_draft: cmd.draft });
+        return error ? databaseError(error) : NextResponse.json({ count: cmd.rows.length });
+      }
+
+      const service = serviceDb();
+      const { data: assignmentRow } = await service
+        .from("assignments")
+        .select("staff_assignment_id, assigned_on")
+        .eq("id", cmd.parent)
+        .eq("institution_id", institution_id)
+        .maybeSingle();
+      let rowsToSave = cmd.rows;
+      if (assignmentRow?.staff_assignment_id && assignmentRow.assigned_on) {
+        const { data: teachingRow } = await service
+          .from("staff_assignments")
+          .select("batch_id")
+          .eq("id", assignmentRow.staff_assignment_id)
+          .maybeSingle();
+        if (teachingRow?.batch_id) {
+          const { data: enrollments } = await service
+            .from("student_enrollments")
+            .select("student_id, starts_on, ends_on")
+            .eq("batch_id", teachingRow.batch_id);
+          const assignedDay = String(assignmentRow.assigned_on).slice(0, 10);
+          const eligibleIds = new Set(
+            (enrollments ?? [])
+              .filter(e => String(e.starts_on) <= assignedDay && (!e.ends_on || String(e.ends_on) >= assignedDay))
+              .map(e => String(e.student_id))
+          );
+          rowsToSave = cmd.rows.filter(r => eligibleIds.has(String(r.student_id)));
+          if (rowsToSave.length === 0) {
+            return fail("No selected students were enrolled in this batch on the assignment date.");
+          }
+        }
+      }
+      const { error } = await client
+        .from("assignment_submissions")
+        .upsert(
+          rowsToSave.map(({ student_id, status, marks, feedback }) => ({
+            student_id,
+            status,
+            marks,
+            feedback,
+            assignment_id: cmd.parent,
+            institution_id,
+          })),
+          { onConflict: "assignment_id,student_id" }
+        );
+      return error ? databaseError(error) : NextResponse.json({ count: rowsToSave.length });
     }
     if (cmd.operation === "delete-batch") {
       if (!admin) return fail("Administrator access is required.", 403);

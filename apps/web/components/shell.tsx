@@ -32,7 +32,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Brand } from "./brand";
 import { AnimatedAccordion } from "./motion";
 import { Initials } from "./ui";
 import { SessionKeeper } from "./session-keeper";
@@ -347,7 +346,6 @@ export function Shell({
         aria-label={mobile ? "Workspace navigation drawer" : undefined}
       >
         <div className="sidebar-brand">
-          <Brand dark compact={collapsed} />
           <button
             ref={closeButtonRef}
             type="button"
