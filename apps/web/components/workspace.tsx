@@ -11,6 +11,7 @@ import { MotionConfig } from "framer-motion";
 import { AnimatedToast, PageTransition, SkeletonLoader } from "./motion";
 import { list, modules, type ActorRole, type Data, type Item, type Role } from "@/lib/catalog";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
+import { hasTamilSubjectAccess } from "@/lib/tamil-i18n";
 import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
 import { applyDemo } from "@/lib/demo-command";
@@ -325,6 +326,36 @@ export function Workspace({
     !demo && settingsRow?.logo_path
       ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}&portal=${encodeURIComponent(role)}`
       : undefined;
+  const hasTamilAccess = useMemo(
+    () =>
+      hasTamilSubjectAccess({
+        role: effectiveRole,
+        staffId,
+        assignments: list(data, "staff_assignments"),
+        subjects: list(data, "subjects"),
+      }),
+    [data, effectiveRole, staffId]
+  );
+  const tamilLangKey = `scm:staff-lang:${demo ? "demo" : staffId ?? accountId}`;
+  const [tamilEnabled, setTamilEnabled] = useState(true);
+  useEffect(() => {
+    if (!hasTamilAccess) return;
+    try {
+      const saved = window.localStorage.getItem(tamilLangKey);
+      setTamilEnabled(saved !== "en");
+    } catch {
+      setTamilEnabled(true);
+    }
+  }, [hasTamilAccess, tamilLangKey]);
+  const toggleTamil = useCallback(() => {
+    setTamilEnabled(prev => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(tamilLangKey, next ? "ta" : "en");
+      } catch {}
+      return next;
+    });
+  }, [tamilLangKey]);
   const notificationReadKey = `scm:user:notification-reads:${effectiveRole}:${demo ? "demo" : accountId}`;
   const [cachedReads, setCachedReads] = useState<{ key: string; ids: string[] } | null>(null);
   const markingNotifications = useRef(false);
@@ -809,6 +840,9 @@ export function Workspace({
       notificationsPreview={notificationsPreview}
       onMarkNotificationsRead={markNotificationsSeen}
       name={name}
+      tamilAccess={hasTamilAccess}
+      tamilEnabled={hasTamilAccess && tamilEnabled}
+      onToggleTamil={toggleTamil}
     >
       <MotionConfig reducedMotion="user">
         <PageTransition routeKey={route}>

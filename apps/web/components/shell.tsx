@@ -35,6 +35,7 @@ import {
 import { AnimatedAccordion } from "./motion";
 import { Initials } from "./ui";
 import { SessionKeeper } from "./session-keeper";
+import { TamilTranslator } from "./tamil-translator";
 import { clearScmUserStorage } from "@/lib/scm-browser";
 import { signOut } from "@/app/auth/actions";
 import type { ActorRole, Role } from "@/lib/catalog";
@@ -136,6 +137,9 @@ export function Shell({
   notificationsPreview = [],
   onMarkNotificationsRead,
   name,
+  tamilAccess = false,
+  tamilEnabled = false,
+  onToggleTamil,
   children,
 }: {
   role: Role;
@@ -148,6 +152,9 @@ export function Shell({
   notificationsPreview?: ShellNotification[];
   onMarkNotificationsRead?: () => void;
   name: string;
+  tamilAccess?: boolean;
+  tamilEnabled?: boolean;
+  onToggleTamil?: () => void;
   children: ReactNode;
 }) {
   const effectiveRole: ActorRole = actorRole ?? role;
@@ -160,6 +167,7 @@ export function Shell({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const bellWrapRef = useRef<HTMLDivElement>(null);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -327,7 +335,8 @@ export function Shell({
         : "Teaching staff";
 
   return (
-    <div className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
+    <div ref={workspaceRef} className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
+      <TamilTranslator enabled={Boolean(tamilEnabled)} rootRef={workspaceRef} />
       <SessionKeeper demo={demo} portal={role} />
       {mobile && (
         <button
@@ -438,6 +447,19 @@ export function Shell({
             <strong>{activeTitle}</strong>
           </div>
           <div className="topbar-actions">
+            {tamilAccess && onToggleTamil && (
+              <button
+                type="button"
+                data-no-translate="true"
+                className="button button-secondary"
+                style={{ padding: "5px 10px", fontSize: ".75rem", minHeight: 32, borderRadius: 999 }}
+                onClick={onToggleTamil}
+                title={tamilEnabled ? "Switch to English" : "தமிழுக்கு மாற்று"}
+                aria-label={tamilEnabled ? "Switch to English" : "Switch to Tamil"}
+              >
+                {tamilEnabled ? "தமிழ்" : "EN"}
+              </button>
+            )}
             {demo && (
               <>
                 <span className="demo-badge">Demo workspace</span>
