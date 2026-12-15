@@ -58,8 +58,8 @@ export function resolveStaffSubjectScope(
 
   const staff =
     (staffId ? allStaff.find(s => s.id === staffId) : undefined) ??
-    (fallbackUserName ? allStaff.find(s => s.name === fallbackUserName || s.email === fallbackUserName) : undefined) ??
-    allStaff[0];
+    (!staffId && fallbackUserName ? allStaff.find(s => s.name === fallbackUserName || s.email === fallbackUserName) : undefined) ??
+    (!staffId && !fallbackUserName ? allStaff[0] : undefined);
 
   const assignments = staff
     ? list(data, "staff_assignments").filter(a => a.staff_id === staff.id && a.active !== false)

@@ -331,10 +331,12 @@ export function Workspace({
       hasTamilSubjectAccess({
         role: effectiveRole,
         staffId,
+        userName: name,
+        staffList: list(data, "staff"),
         assignments: list(data, "staff_assignments"),
         subjects: list(data, "subjects"),
       }),
-    [data, effectiveRole, staffId]
+    [data, effectiveRole, name, staffId]
   );
   const tamilLangKey = `scm:staff-lang:${demo ? "demo" : staffId ?? accountId}`;
   const [tamilEnabled, setTamilEnabled] = useState(true);
@@ -708,7 +710,7 @@ export function Workspace({
         </>
       );
     } else page = entry ? <PersonPage module={first} entry={entry} data={data} base={base} demo={demo} run={run} /> : <div className="panel"><Empty title="Profile not found" /></div>;
-  } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} />;
+  } else if (first === "calendar" || first === "timetable") page = <CalendarPage data={data} role={role} base={base} timetable={first === "timetable"} run={run} staffId={staffId} />;
   else if (first === "class-sessions" || first === "attendance") page = <SessionsPage data={data} attendance={first === "attendance"} run={run} create={create} editable={role === "admin" ? false : first === "class-sessions" ? true : permitted("record_sessions")} role={role} staffId={staffId} userName={name} />;
   else if (role === "admin" && first === "syllabus-tracker") page = <SyllabusTracker data={data} run={run} />;
   else if (role === "staff" && route === "student-observations") page = <StudentObservationsPage data={data} base={base} staffId={staffId} userName={name} run={run} create={create} />;
@@ -784,6 +786,8 @@ export function Workspace({
           editable={editable}
           run={run}
           create={create}
+          staffId={staffId}
+          userName={name}
           openTopics={editable && (route === "assignments" || route === "assessments") ? entry => setWorkTopics({ kind: route, entry }) : undefined}
           openRoster={
             rosterKind && (rosterKind === "student" || permitted(rosterKind === "marks" ? "assessments" : "assignments"))

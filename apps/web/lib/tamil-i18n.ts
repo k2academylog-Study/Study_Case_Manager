@@ -1,6 +1,15 @@
 export type StaffAssignmentRef = {
   staff_id?: unknown;
   subject_id?: unknown;
+  active?: unknown;
+  [key: string]: unknown;
+};
+
+export type StaffMemberRef = {
+  id?: unknown;
+  name?: unknown;
+  email?: unknown;
+  handled_subjects?: unknown;
   [key: string]: unknown;
 };
 
@@ -11,39 +20,63 @@ export type SubjectRef = {
   [key: string]: unknown;
 };
 
+function isTamilLabel(value: unknown): boolean {
+  const text = String(value ?? "").trim().toLowerCase();
+  return text.includes("tamil") || text.includes("தமிழ்");
+}
+
+function isTamilSubject(subject: SubjectRef | undefined): boolean {
+  if (!subject) return false;
+  if (isTamilLabel(subject.name)) return true;
+  const code = String(subject.code ?? "").trim().toLowerCase();
+  return code === "tam" || code.startsWith("tam");
+}
+
 /**
  * Returns true when a teaching staff member has access to a Tamil subject
- * via their assigned subjects (`staff_assignments` -> `subjects`).
+ * via their staff profile (`handled_subjects`) or active `staff_assignments`.
  */
 export function hasTamilSubjectAccess({
   role,
   staffId,
+  userName,
+  staffList = [],
   assignments,
   subjects,
 }: {
   role: string;
   staffId?: string | null;
+  userName?: string | null;
+  staffList?: StaffMemberRef[];
   assignments: StaffAssignmentRef[];
   subjects: SubjectRef[];
 }): boolean {
   if (role !== "staff") return false;
+
+  const matchedStaff =
+    (staffId ? staffList.find(s => String(s.id ?? "") === String(staffId)) : undefined) ??
+    (!staffId && userName ? staffList.find(s => s.name === userName || s.email === userName) : undefined);
+
+  if (matchedStaff && typeof matchedStaff.handled_subjects === "string") {
+    const handled = matchedStaff.handled_subjects.split(",").map(part => part.trim()).filter(Boolean);
+    if (handled.some(isTamilLabel)) return true;
+  }
+
+  const effectiveStaffId = matchedStaff?.id != null ? String(matchedStaff.id) : staffId ? String(staffId) : null;
   const subjectsById = new Map<string, SubjectRef>();
   for (const subject of subjects) {
     if (subject?.id != null) {
       subjectsById.set(String(subject.id), subject);
     }
   }
-  const relevantAssignments = staffId
-    ? assignments.filter(a => String(a.staff_id ?? "") === String(staffId))
-    : assignments;
 
-  return relevantAssignments.some(assignment => {
-    const subject = subjectsById.get(String(assignment.subject_id ?? ""));
-    if (!subject) return false;
-    const name = String(subject.name ?? "").trim().toLowerCase();
-    const code = String(subject.code ?? "").trim().toLowerCase();
-    return name.includes("tamil") || name.includes("தமிழ்") || code === "tam" || code.startsWith("tam");
+  const relevantAssignments = assignments.filter(a => {
+    if (a.active === false) return false;
+    if (effectiveStaffId) return String(a.staff_id ?? "") === effectiveStaffId;
+    return staffList.length === 0;
   });
+
+  return relevantAssignments.some(assignment => isTamilSubject(subjectsById.get(String(assignment.subject_id ?? ""))));
 }
 
 // Comprehensive English -> Tamil UI & academic dictionary for the Staff Portal.

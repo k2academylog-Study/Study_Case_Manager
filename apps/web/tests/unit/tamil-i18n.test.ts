@@ -36,6 +36,33 @@ describe("hasTamilSubjectAccess", () => {
     ).toBe(false);
   });
 
+  it("returns true when Tamil is in staff handled_subjects even without staff_assignments", () => {
+    expect(
+      hasTamilSubjectAccess({
+        role: "staff",
+        staffId: "staff-3",
+        staffList: [
+          { id: "staff-1", name: "Other Staff", handled_subjects: "Physics" },
+          { id: "staff-3", name: "Tamil Teacher", handled_subjects: "Tamil" },
+        ],
+        assignments: [],
+        subjects,
+      })
+    ).toBe(true);
+  });
+
+  it("ignores inactive Tamil assignments", () => {
+    expect(
+      hasTamilSubjectAccess({
+        role: "staff",
+        staffId: "staff-2",
+        staffList: [{ id: "staff-2", name: "Physics Staff", handled_subjects: "Physics" }],
+        assignments: [{ staff_id: "staff-2", subject_id: "sub-tam", active: false }],
+        subjects,
+      })
+    ).toBe(false);
+  });
+
   it("returns false for admin or psychologist roles", () => {
     expect(
       hasTamilSubjectAccess({

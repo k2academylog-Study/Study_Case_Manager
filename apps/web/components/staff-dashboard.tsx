@@ -19,7 +19,8 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
   const settings = list(data, "institution_settings")[0];
   const timezone = String(settings?.timezone ?? "Asia/Kolkata");
   const today = dateKey(new Date(), timezone);
-  const scoped = scope(data, filters), current = scope(data, { ...filters, from: today, to: today });
+  const effectiveFilters: Filters = { ...filters, staffId: staffId ?? filters.staffId };
+  const scoped = scope(data, effectiveFilters), current = scope(data, { ...effectiveFilters, from: today, to: today });
   const subjects = subjectBreakdown(data, scoped);
   const handled = resolveStaffSubjectScope(data, staffId, name).handledSubjects;
   const targets = list(data, "syllabus_targets");

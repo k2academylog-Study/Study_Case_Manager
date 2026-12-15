@@ -78,12 +78,14 @@ export function CalendarPage({
   base,
   timetable,
   run,
+  staffId,
 }: {
   data: Data;
   role: Role;
   base: string;
   timetable: boolean;
   run: RunCommand;
+  staffId?: string | null;
 }) {
   const zone = String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata");
   const today = dateKey(new Date(), zone);
@@ -115,7 +117,7 @@ export function CalendarPage({
   ) ?? (timetable ? classOptions[0] : undefined);
   const effectiveFilters: Filters = { ...filters, classId: selectedClassOption?.value };
   const scoped = scope(data, effectiveFilters);
-  const currentStaffId = role === "staff" ? (list(data, "staff")[0]?.id ?? null) : null;
+  const currentStaffId = role === "staff" ? (staffId ?? list(data, "staff")[0]?.id ?? null) : null;
   const teacherSubjects =
     role === "staff" && currentStaffId ? teacherSubjectScope(data, currentStaffId).displayNames : [];
   const displayedScheduled =

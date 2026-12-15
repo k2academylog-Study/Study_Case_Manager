@@ -740,7 +740,7 @@ export function RecordTable({data,items,columns,renderAction,person,filter=true,
     <div className="table-pagination"><span>{shown*20+1}–{Math.min((shown+1)*20,sorted.length)} of {sorted.length} records</span><div><button type="button" className="button button-ghost" onClick={()=>setPage(shown-1)} disabled={shown===0}>Previous</button><button type="button" className="button button-ghost" onClick={()=>setPage(shown+1)} disabled={shown+1===pages}>Next</button></div></div></>:<Empty title={query?"No matching records":"No records yet"} text={query?"Try a different search.":"Add records to start tracking this area."}/>}
   </div>;
 }
-export function ModulePage({module,data,base,editable,run,create=false,openRoster,openTopics}:{module:string;data:Data;base:string;editable:boolean;run:RunCommand;create?:boolean;openRoster?:(row:Item)=>void;openTopics?:(row:Item)=>void}){
+export function ModulePage({module,data,base,editable,run,create=false,openRoster,openTopics,staffId,userName}:{module:string;data:Data;base:string;editable:boolean;run:RunCommand;create?:boolean;openRoster?:(row:Item)=>void;openTopics?:(row:Item)=>void;staffId?:string|null;userName?:string}){
   const spec=modules[module];
   const [editing,setEditing]=useState<Item|true|null>(create&&editable?true:null);
   const [deletingItem,setDeletingItem]=useState<Item|null>(null);
@@ -752,9 +752,12 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const [busy,setBusy]=useState(false);
   const [batch,setBatch]=useState("");
   const [state,setState]=useState("");
-  const allItems=module==="exam-schedule"
+  const rawItems=module==="exam-schedule"
     ?list(data,spec.table).toSorted((a,b)=>String(a.exam_on).localeCompare(String(b.exam_on)) || String(a.exam_time??"").localeCompare(String(b.exam_time??"")))
     :list(data,spec.table);
+  const allItems=module==="profile"
+    ?rawItems.filter(row=>staffId?String(row.id)===String(staffId):userName?row.name===userName||row.email===userName:false)
+    :rawItems;
   const statusColumn=spec.columns.find(c=>["status","academic_status","employment_status"].includes(c));
   const states=statusColumn?[...new Set(allItems.map(row=>String(row[statusColumn]??"")).filter(Boolean))].sort():[];
   const items=allItems.filter(row=>(!batch||row.batch_id===batch)&&(!state||row[statusColumn??""]===state));
