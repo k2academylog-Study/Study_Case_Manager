@@ -420,6 +420,7 @@ export function Shell({
         </div>
       </aside>
       <div className="workspace-right" inert={mobile ? true : undefined}>
+        <div className="workspace-watermark" aria-hidden="true" />
         <header className="topbar">
           <div className="topbar-path">
             <button
