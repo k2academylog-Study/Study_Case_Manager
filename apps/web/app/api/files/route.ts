@@ -8,13 +8,16 @@ const failure = (message: string, status: number) => NextResponse.json({ error: 
 
 export async function GET(request: NextRequest) {
   const parsed = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
-  const user = await actor();
+  const portalParam = request.nextUrl.searchParams.get("portal");
+  const portal = portalParam === "admin" || portalParam === "staff" ? portalParam : undefined;
+  const user = await actor(portal);
   if (!user) return failure("Sign in to access this file.", 401);
   if (!parsed.success) return failure("Invalid file.", 400);
   const { type, id } = parsed.data;
 
   if (type === "institution") {
-    const { data: settingsRow } = await user.client
+    const service = serviceDb();
+    const { data: settingsRow } = await service
       .from("institution_settings")
       .select("logo_path")
       .eq("id", id)
@@ -22,7 +25,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
     const logoPath = settingsRow?.logo_path;
     if (typeof logoPath !== "string" || !logoPath) return failure("This file is unavailable.", 404);
-    const { data: file } = await serviceDb().storage.from("academic-files").download(logoPath);
+    const { data: file } = await service.storage.from("academic-files").download(logoPath);
     if (!file) return failure("This file is unavailable.", 404);
     return new NextResponse(new Uint8Array(file.buffer), {
       status: 200,

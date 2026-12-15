@@ -323,7 +323,7 @@ export function Workspace({
   const settingsRow = list(data, "institution_settings")[0];
   const logoUrl =
     !demo && settingsRow?.logo_path
-      ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}`
+      ? `/scm/api/files?type=institution&id=${encodeURIComponent(String(settingsRow.id))}&v=${encodeURIComponent(String(settingsRow.logo_path))}&portal=${encodeURIComponent(role)}`
       : undefined;
   const notificationReadKey = `scm:user:notification-reads:${effectiveRole}:${demo ? "demo" : accountId}`;
   const [cachedReads, setCachedReads] = useState<{ key: string; ids: string[] } | null>(null);
