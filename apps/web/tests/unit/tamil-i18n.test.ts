@@ -76,25 +76,31 @@ describe("hasTamilSubjectAccess", () => {
 });
 
 describe("Tamil translation and student name transliteration", () => {
-  it("translates portal UI labels and dynamic academic patterns", () => {
+  it("translates portal UI labels, dashboard sentences, dates, and compound labels accurately", () => {
     expect(translateStaffTextToTamil("Staff portal")).toBe("ஆசிரியர் தளம்");
     expect(translateStaffTextToTamil("Attendance")).toBe("வருகைப் பதிவு");
     expect(translateStaffTextToTamil("Practice Mode")).toBe("பயிற்சி முறை");
-    expect(translateStaffTextToTamil("Class 10")).toBe("வகுப்பு 10");
-    expect(translateStaffTextToTamil("Section A")).toBe("பிரிவு A");
+    expect(translateStaffTextToTamil("YOUR TEACHING WORKSPACE")).toBe("உங்கள் கற்பித்தல் பணியிடம்");
+    expect(translateStaffTextToTamil("Welcome back, Karthik. Here’s your teaching day at a glance.")).toBe(
+      "நல்வரவு, கார்த்திக். இன்றைய உங்கள் கற்பித்தல் சுருக்கம் இங்கே."
+    );
+    expect(translateStaffTextToTamil("3 topics past target")).toBe("இலக்கைத் தாண்டிய தலைப்புகள்: 3");
+    expect(translateStaffTextToTamil("Tuesday, 15 December 2026")).toBe("செவ்வாய், 15 டிசம்பர் 2026");
+    expect(translateStaffTextToTamil("Class 10 · Batch A · Tamil")).toBe("வகுப்பு 10 · பிரிவு A · தமிழ்");
     expect(translateStaffTextToTamil("1–5 of 12 records")).toBe("12 பதிவுகளில் 1–5");
     expect(translateStaffTextToTamil("12.5% syllabus")).toBe("12.5% பாடத்திட்டம்");
+    expect(translateStaffTextToTamil("— syllabus")).toBe("— பாடத்திட்டம்");
   });
 
-  it("transliterates student names into Tamil while preserving codes and emails", () => {
-    const hassan = transliterateEnglishToTamil("Hassan");
-    const karthik = transliterateEnglishToTamil("Karthik");
-    const priya = transliterateEnglishToTamil("Priya");
-
-    expect(hassan).toMatch(/[\u0B80-\u0BFF]/);
-    expect(karthik).toMatch(/[\u0B80-\u0BFF]/);
-    expect(priya).toMatch(/[\u0B80-\u0BFF]/);
+  it("transliterates student names accurately without mangling unmapped English sentences", () => {
+    expect(transliterateEnglishToTamil("Hassan")).toBe("ஹசன்");
+    expect(transliterateEnglishToTamil("Karthik")).toBe("கார்த்திக்");
+    expect(transliterateEnglishToTamil("Suresh")).toBe("சுரேஷ்");
+    expect(transliterateEnglishToTamil("Priya")).toBe("பிரியா");
     expect(translateStaffTextToTamil("staff@k2academy.in")).toBe("staff@k2academy.in");
     expect(translateStaffTextToTamil("ADM-001")).toBe("ADM-001");
+    expect(translateStaffTextToTamil("Please check your pending details before leaving.")).toBe(
+      "Please check your pending details before leaving."
+    );
   });
 });

@@ -335,7 +335,7 @@ export function Shell({
         : "Teaching staff";
 
   return (
-    <div ref={workspaceRef} className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
+    <div ref={workspaceRef} lang={tamilEnabled ? "ta" : undefined} className={"workspace " + (collapsed ? "sidebar-collapsed" : "")}>
       <TamilTranslator enabled={Boolean(tamilEnabled)} rootRef={workspaceRef} />
       <SessionKeeper demo={demo} portal={role} />
       {mobile && (
