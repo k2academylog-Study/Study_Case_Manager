@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Data } from "../../lib/catalog";
-import { demoSchoolExamSchedule, examsMatchClass, examSubjectsForClass, upcomingSchoolExams } from "../../lib/exam-schedule";
+import { demoSchoolExamSchedule, examsMatchClass, examSubjectsForClass, scheduledSchoolExams, upcomingSchoolExams } from "../../lib/exam-schedule";
 
 it("uses common subjects through Class 10 and senior subjects in Classes 11 and 12", () => {
   for (const grade of ["Class 6", "Standard VII", "Class VIII", "9", "Class 10"]) {
@@ -46,5 +46,11 @@ it("shows enrolled students' school exams for the right classes starting two day
     { id: "today", when: "Today" },
     { id: "tomorrow", when: "Tomorrow" },
     { id: "physics", when: "Day after tomorrow", time: "09:15" },
+  ]);
+  expect(scheduledSchoolExams({ school_exam_schedule: visible }, "2026-12-30", 60)).toMatchObject([
+    { id: "today", when: "Today" },
+    { id: "tomorrow", when: "Tomorrow" },
+    { id: "physics", when: "Day after tomorrow", time: "09:15" },
+    { id: "later", when: "Upcoming", examOn: "2027-01-02" },
   ]);
 });

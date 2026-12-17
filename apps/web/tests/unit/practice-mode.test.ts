@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   attendanceRemarks,
+  CLASS_TYPE_OPTIONS,
+  extractClassTypeFromNotes,
   extractPracticeActivitiesFromNotes,
+  formatClassTypeSummary,
   formatPracticeModeSummary,
   parseStandardNumber,
   practiceActivitiesForClass,
@@ -30,6 +33,21 @@ describe("Manual attendance remarks", () => {
     const manual = "Kinematics: Vectors — revise tomorrow";
     expect(attendanceRemarks(manual, topics)).toBe(manual);
     expect(attendanceRemarks(summary, [])).toBe(summary);
+  });
+
+  it("extracts and strips Class Type summary cleanly from session notes", () => {
+    expect(CLASS_TYPE_OPTIONS.map(o => o.label)).toEqual([
+      "Lecture",
+      "Numerical Problem",
+      "Activity",
+      "Self Study",
+    ]);
+    const formatted = [formatClassTypeSummary("numerical_problem"), "Practice Mode: Problem Solving", "Ch 2"].join(" — ");
+    expect(extractClassTypeFromNotes(formatted)).toEqual({
+      classType: "numerical_problem",
+      cleanNotes: "Practice Mode: Problem Solving — Ch 2",
+    });
+    expect(attendanceRemarks(formatted, topics)).toBe("Ch 2");
   });
 });
 

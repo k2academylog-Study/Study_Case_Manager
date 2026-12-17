@@ -195,6 +195,29 @@ export function CalendarPage({
       color: "#b36a10",
       extendedProps: { module: "assignment", row },
     }));
+  const schoolExams = list(data, "school_exam_schedule")
+    .filter(row => {
+      if (!selectedClassOption) return true;
+      if (selectedClassOption.value.startsWith("class:")) {
+        return rowName(data, "classes", row.class_id) === selectedClassOption.label;
+      }
+      return String(row.class_id ?? "") === selectedClassOption.value;
+    })
+    .map(row => {
+      const clsLabel = rowName(data, "classes", row.class_id);
+      const timePart = typeof row.exam_time === "string" && row.exam_time.trim() ? row.exam_time.trim().slice(0, 5) : "";
+      return {
+        id: `school-exam-${row.id}`,
+        title: `${String(row.subject_name)} Exam · ${String(row.school_name)}${clsLabel !== "—" ? ` (${clsLabel})` : ""}`,
+        start: timePart ? `${String(row.exam_on)}T${timePart}:00` : String(row.exam_on),
+        allDay: !timePart,
+        color: "#7c3aed",
+        backgroundColor: "#7c3aed",
+        borderColor: "#6d28d9",
+        textColor: "#ffffff",
+        extendedProps: { module: "exam-schedule", row },
+      };
+    });
 
   const delayed = scoped.progress.filter(row => row.target_on && String(row.target_on) < today && Number(row.completion) < 100);
   function progressFor(id: unknown) {
@@ -430,6 +453,28 @@ export function CalendarPage({
       )}
 
       <section className="panel padded-panel">
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px 16px", alignItems: "center", marginBottom: 12, fontSize: ".78rem", color: "var(--muted)" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: "var(--cobalt)", display: "inline-block" }} aria-hidden="true" />
+            Class schedule
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: "#bf3d54", display: "inline-block" }} aria-hidden="true" />
+            Holiday
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: "#167e63", display: "inline-block" }} aria-hidden="true" />
+            Assessment
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: "#b36a10", display: "inline-block" }} aria-hidden="true" />
+            Assignment due
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#5b21b6", fontWeight: 700, background: "#f3e8ff", border: "1px solid #d8b4fe", padding: "2px 9px", borderRadius: 999 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: "#7c3aed", display: "inline-block" }} aria-hidden="true" />
+            School exam
+          </span>
+        </div>
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
@@ -450,7 +495,7 @@ export function CalendarPage({
           buttonText={{ today: "Today", month: "Month", week: "Week", day: "Day" }}
           height="auto"
           dayMaxEvents={compactMobile ? 2 : 3}
-          events={timetable ? schedule : [...schedule, ...general, ...assessments, ...deadlines]}
+          events={timetable ? schedule : [...schedule, ...general, ...assessments, ...deadlines, ...schoolExams]}
           eventClick={event => {
             const { module, row } = event.event.extendedProps as { module: string; row: Item };
             setSelection({ module, entry: row });
@@ -459,7 +504,7 @@ export function CalendarPage({
       </section>
 
       {(() => {
-        const allEvents = (timetable ? schedule : [...schedule, ...general, ...assessments, ...deadlines])
+        const allEvents = (timetable ? schedule : [...schedule, ...general, ...assessments, ...deadlines, ...schoolExams])
           .slice()
           .sort((a, b) => String(a.start).localeCompare(String(b.start)))
           .slice(0, 12);
@@ -525,24 +570,43 @@ export function CalendarPage({
       {selection &&
         (() => {
           const entry = selection.entry;
+          const isSchoolExam = selection.module === "exam-schedule";
           const clsLabel = entryClassName(entry);
+          const modalTitle = isSchoolExam
+            ? `${String(entry.subject_name ?? "Subject")} exam`
+            : String(entry.title ?? "");
           return (
-            <Modal title={String(entry.title)} close={() => setSelection(null)}>
+            <Modal title={modalTitle} close={() => setSelection(null)}>
               <div className="record-form">
                 {clsLabel && (
                   <p>
                     <strong>{clsLabel}</strong>
                   </p>
                 )}
-                <p>
-                  {entry.staff_assignment_id
-                    ? rowName(data, "staff_assignments", entry.staff_assignment_id)
-                    : entry.event_type
-                      ? String(entry.event_type)
-                      : entry.batch_id ? rowName(data,"batches",entry.batch_id) : "All batches"}
-                </p>
-                <p>{String(entry.starts_at ?? entry.assessment_on ?? entry.due_on ?? "")}</p>
-                {entry.status != null && <Status value={entry.status} />}
+                {isSchoolExam ? (
+                  <>
+                    <p>
+                      {String(entry.school_name ?? "")}
+                    </p>
+                    <p>
+                      {String(entry.exam_on ?? "")}
+                      {typeof entry.exam_time === "string" && entry.exam_time ? ` · ${entry.exam_time.slice(0, 5)}` : ""}
+                    </p>
+                    <Status value="school_exam" />
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {entry.staff_assignment_id
+                        ? rowName(data, "staff_assignments", entry.staff_assignment_id)
+                        : entry.event_type
+                          ? String(entry.event_type)
+                          : entry.batch_id ? rowName(data,"batches",entry.batch_id) : "All batches"}
+                    </p>
+                    <p>{String(entry.starts_at ?? entry.assessment_on ?? entry.due_on ?? "")}</p>
+                    {entry.status != null && <Status value={entry.status} />}
+                  </>
+                )}
                 <div className="form-actions">
                   <button type="button" className="button button-secondary" onClick={() => setSelection(null)}>
                     Close

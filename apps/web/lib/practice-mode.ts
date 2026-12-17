@@ -1,3 +1,41 @@
+export const CLASS_TYPE_OPTIONS = [
+  { value: "lecture", label: "Lecture" },
+  { value: "numerical_problem", label: "Numerical Problem" },
+  { value: "activity", label: "Activity" },
+  { value: "self_study", label: "Self Study" },
+] as const;
+
+export type ClassType = (typeof CLASS_TYPE_OPTIONS)[number]["value"];
+
+const CLASS_TYPE_TAG_PREFIX = "Class Type:";
+
+export function formatClassTypeSummary(classType: ClassType | ""): string {
+  const matched = CLASS_TYPE_OPTIONS.find(option => option.value === classType);
+  return matched ? `${CLASS_TYPE_TAG_PREFIX} ${matched.label}` : "";
+}
+
+export function extractClassTypeFromNotes(rawNotes: unknown): {
+  classType: ClassType | "";
+  cleanNotes: string;
+} {
+  const text = String(rawNotes ?? "").trim();
+  if (!text) return { classType: "", cleanNotes: "" };
+
+  const match = text.match(/(?:^|\s—\s)Class Type:\s*([^—]+)(?=$|\s—\s)/i);
+  if (!match) return { classType: "", cleanNotes: text };
+
+  const rawLabel = match[1].trim().toLowerCase();
+  const matched = CLASS_TYPE_OPTIONS.find(
+    opt => opt.label.toLowerCase() === rawLabel || opt.value === rawLabel
+  );
+  const cleanNotes = text
+    .replace(match[0], "")
+    .replace(/^\s*—\s*|\s*—\s*$/g, "")
+    .trim();
+
+  return { classType: matched?.value ?? "", cleanNotes };
+}
+
 export const SENIOR_PRACTICE_ACTIVITIES = [
   "Problem Solving",
   "Activity",
@@ -106,7 +144,8 @@ export function extractPracticeActivitiesFromNotes(rawNotes: unknown): {
 
 // Older sessions prefixed manual remarks with one or more generated topic summaries.
 export function attendanceRemarks(raw: unknown, recorded: { chapter: string; topic: string }[]) {
-  let { cleanNotes } = extractPracticeActivitiesFromNotes(raw);
+  const { cleanNotes: withoutClassType } = extractClassTypeFromNotes(raw);
+  let { cleanNotes } = extractPracticeActivitiesFromNotes(withoutClassType);
   while (cleanNotes) {
     let rest = cleanNotes;
     let chapter: string | undefined;

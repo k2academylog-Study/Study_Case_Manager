@@ -265,7 +265,9 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     tables.add("psychologist_student_assignments");
     tables.add("profiles");
   }
-  if (user.role === "staff" && root === "dashboard") tables.add("school_exam_schedule");
+  if (["dashboard", "calendar", "timetable"].includes(root) && (user.role === "staff" || user.role === "admin")) {
+    tables.add("school_exam_schedule");
+  }
   if (user.role === "staff" && (root === "dashboard" || root === "syllabus")) {
     tables.add("syllabus_tracker_plans");
   }
@@ -317,10 +319,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
     if (studentId && table === "students") query = query.eq("id", studentId);
     if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
-    if (table === "school_exam_schedule" && user.role === "staff") {
-      // Include the complete two-day notice window for any institution time zone.
+    if (table === "school_exam_schedule" && user.role === "staff" && root === "dashboard") {
+      // Include upcoming scheduled school exams across the dashboard horizon for any institution time zone.
       const utcToday = dateKey(new Date(), "UTC");
-      query = query.gte("exam_on", relativeDate(utcToday, -1)).lte("exam_on", relativeDate(utcToday, 3));
+      query = query.gte("exam_on", relativeDate(utcToday, -1)).lte("exam_on", relativeDate(utcToday, 61));
     }
     if (range) {
       const key = (range.parent ? range.parent + "." : "") + range.field;
@@ -433,6 +435,26 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   );
 
   const data = Object.fromEntries([...batchEntries, ...nonBatchEntries]);
+  const visibleStudents = list(data, "students");
+  if (
+    visibleStudents.length > 0 &&
+    ["upload-marks", "marks", "assessments", "assignments", "class-sessions", "attendance", "student-performance", "reports", "reporting", "dashboard"].includes(root)
+  ) {
+    const studentIds = visibleStudents.map(s => String(s.id));
+    const schoolRows = await execWithContext<{ id: string; school_name: string | null }>(
+      { asService: true },
+      "SELECT id::text AS id, school_name FROM public.students WHERE institution_id = $1 AND id = ANY($2::uuid[])",
+      [user.institution_id, studentIds]
+    )
+      .then(r => r.rows)
+      .catch(() => null);
+    if (Array.isArray(schoolRows) && schoolRows.length > 0) {
+      const byId = new Map(schoolRows.map(r => [r.id, r.school_name]));
+      data.students = visibleStudents.map(s =>
+        byId.has(String(s.id)) ? { ...s, school_name: byId.get(String(s.id)) ?? null } : s
+      );
+    }
+  }
   if (root === "exam-schedule" && user.role === "admin") data.exam_schedule_schools = examSchools;
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (Array.isArray(streakEvents)) {

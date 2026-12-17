@@ -16,9 +16,13 @@ import { dateKey, relativeDate } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import {
   attendanceRemarks,
+  CLASS_TYPE_OPTIONS,
+  extractClassTypeFromNotes,
+  formatClassTypeSummary,
   formatPracticeModeSummary,
   practiceActivitiesForClass,
   type ChapterPractice,
+  type ClassType,
   type PracticeActivity,
 } from "@/lib/practice-mode";
 import { chaptersForPractice, indexPracticeSessionChapters, recordedChapterPractice } from "@/lib/practice-coverage";
@@ -173,6 +177,7 @@ export function AttendanceEditor({
   });
   const [day, setDay] = useState(String(entry?.date ?? todaysDate));
   const [duration, setDuration] = useState<number>(Number(entry?.duration_minutes ?? 45));
+  const [classType, setClassType] = useState<ClassType | "">(() => extractClassTypeFromNotes(entry?.notes).classType);
 
   // Handler when subject is switched -> auto-select respective class and batch
   const handleSubjectChange = (newSubjectId: string, teacherId = currentStaff?.id) => {
@@ -887,6 +892,7 @@ export function AttendanceEditor({
         const recordedDuration = Number(editingSession.duration_minutes ?? duration);
         const recordedEnd = editingSession.actual_end ? extractTime(editingSession.actual_end) : getNowInTimezone();
         setDuration(recordedDuration);
+        setClassType(extractClassTypeFromNotes(editingSession.notes).classType);
         setNotes(attendanceRemarks(editingSession.notes, matchingChapters.flatMap(chapter =>
           (chapterTopicsMap[chapter.id] ?? []).filter(topic => sessionOwnTopicIds.has(topic.id))
             .map(topic => ({ chapter: String(chapter.name), topic: String(topic.name) }))
@@ -901,6 +907,7 @@ export function AttendanceEditor({
       } else {
         const nowTime = getNowInTimezone();
         setCurrentLocalTime(nowTime);
+        setClassType("");
         setNotes("");
         setPracticeEntries([]);
         setUnlinkedPractice([]);
@@ -1042,6 +1049,10 @@ export function AttendanceEditor({
       setNotice("Please select a class and batch.");
       return;
     }
+    if (!classType) {
+      setNotice("Please select a Class Type before saving attendance.");
+      return;
+    }
     if (students.length === 0) {
       setNotice("No students found in this batch to mark attendance.");
       return;
@@ -1074,11 +1085,12 @@ export function AttendanceEditor({
       const actual_start = localTime(`${startDay}T${effectiveStart}`, timezone) || new Date(Date.now() - duration * 60000).toISOString();
       const actual_end = localTime(`${day}T${effectiveEnd}`, timezone) || new Date().toISOString();
 
+      const classTypeSummary = formatClassTypeSummary(classType);
       const activities = [...new Set([...practiceEntries.flatMap(entry => entry.activities), ...unlinkedPractice])];
       const practiceSummary = formatPracticeModeSummary(activities);
       const savePractice = practiceEdited.current ||
         (!Array.isArray(editingSession?.practice_entries) && validPracticeEntries.length > 0);
-      const noteParts = [practiceSummary, notes.trim()].filter(Boolean);
+      const noteParts = [classTypeSummary, practiceSummary, notes.trim()].filter(Boolean);
       const finalNotes = noteParts.length > 0 ? noteParts.join(" — ") : null;
       let requestId = editingSession?.request_id ? String(editingSession.request_id) : attendanceRequestIds.current.get(attendanceScope);
       if (!requestId) {
@@ -1399,6 +1411,66 @@ export function AttendanceEditor({
             </label>
           </div>
         </div>
+      </div>
+
+      {/* Mandatory Class Type Section above Chapters & Topics Taught */}
+      <div style={{
+        background: "#ffffff",
+        border: "1px solid #e2e8f0",
+        borderRadius: 10,
+        padding: "12px 14px",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            background: "var(--cobalt-tint)",
+            color: "var(--cobalt)",
+          }}>
+            <Presentation size={15} />
+          </span>
+          <div>
+            <label htmlFor="attendance-class-type" style={{ fontWeight: 700, fontSize: ".9rem", color: "#0f172a", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Class Type
+              <span style={{ color: "#dc2626", fontSize: ".75rem", fontWeight: 700 }}>* Required</span>
+            </label>
+            <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
+              Select the teaching mode conducted in this session
+            </small>
+          </div>
+        </div>
+        <select
+          id="attendance-class-type"
+          aria-label="Class Type"
+          required
+          value={classType}
+          onChange={e => setClassType(e.target.value as ClassType | "")}
+          style={{
+            minWidth: 220,
+            padding: "7px 10px",
+            borderRadius: 8,
+            border: !classType ? "1px solid #fca5a5" : "1px solid #cbd5e1",
+            background: "#fff",
+            fontSize: ".85rem",
+            fontWeight: 600,
+            color: "#0f172a",
+          }}
+        >
+          <option value="">Select class type…</option>
+          {CLASS_TYPE_OPTIONS.map(opt => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
       </div>
 
       {/* Taught Topics & Syllabus Coverage Section with Tick Boxes */}
@@ -5694,6 +5766,18 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
   })));
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [schoolFilter, setSchoolFilter] = useState("");
+  const studentSchool = (student: Item) =>
+    typeof student.school_name === "string" && student.school_name.trim() ? student.school_name.trim() : null;
+  const schools = [...new Set(students.map(studentSchool).filter((name): name is string => Boolean(name)))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const hasMissingSchool = students.some(student => studentSchool(student) === null);
+  const visibleStudents = students.filter(
+    student =>
+      !schoolFilter ||
+      (schoolFilter === "missing" ? studentSchool(student) === null : studentSchool(student) === schoolFilter.slice(7))
+  );
   function change(id: string, field: "status" | "marks" | "feedback", value: string) {
     setRows(prev => {
       const current = prev[id];
@@ -5762,10 +5846,19 @@ export function WorkRoster({ kind, parent, data, demo, run, close }: { kind: "ma
   return <Modal title={(marks ? "Marks · " : "Assignment Marks & Submissions · ") + parent.title} close={close}>
     <div className="record-form">
       {!marks && !demo && <RecordFile type="assignment" id={parent.id} exists={Boolean(list(data, "assignments").find(row => row.id === parent.id)?.attachment_path)} />}
-      <p>{parent.max_marks != null ? "Maximum score " + parent.max_marks + ". " : ""}{students.length} eligible students.</p>
-      <div className="row-field">{marks ? <label className="button button-secondary upload-label"><Upload size={15} /> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e => void importMarks(e.target.files?.[0])} /></label> : <KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value => { if (value) setRows(old => Object.fromEntries(Object.entries(old).map(([id, row]) => [id, { ...row, status: value }]))); }} />}</div>
+      <p>{parent.max_marks != null ? "Maximum score " + parent.max_marks + ". " : ""}{schoolFilter ? `${visibleStudents.length} of ${students.length}` : students.length} eligible students.</p>
+      <div className="row-field">
+        {marks ? <label className="button button-secondary upload-label"><Upload size={15} /> Import scores<input aria-label="Import scores" type="file" accept=".csv,.xlsx" onChange={e => void importMarks(e.target.files?.[0])} /></label> : <KindSelect name="Set all submission statuses" blank="Set all statuses" options={statuses} onChange={value => { if (value) setRows(old => Object.fromEntries(Object.entries(old).map(([id, row]) => [id, { ...row, status: value }]))); }} />}
+        {(schools.length > 0 || hasMissingSchool) && (
+          <select aria-label="Filter by school" value={schoolFilter} onChange={e => setSchoolFilter(e.target.value)}>
+            <option value="">All schools</option>
+            {schools.map(name => <option key={name} value={`school:${name}`}>{name}</option>)}
+            {hasMissingSchool && <option value="missing">School not recorded</option>}
+          </select>
+        )}
+      </div>
       {questions.length > 0 && <label className="checkbox-field"><input type="checkbox" checked={showQuestions} onChange={e => setShowQuestions(e.target.checked)} /> Enter question marks</label>}
-      {students.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{students.map(s => <tr key={s.id}><td data-label="Student">{String(s.name)}</td><td data-label="Status"><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td data-label="Marks"><input type="number" aria-label={"Marks for " + s.name} min="0" max={parent.max_marks != null ? Number(parent.max_marks) : undefined} step="any" disabled={marks ? rows[s.id].status === "absent" : rows[s.id].status === "excused"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td data-label="Feedback"><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id} data-label={`Q${q.question_number} / ${q.max_marks}`}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
+      {visibleStudents.length ? <div className="table-scroll roster-table"><table><thead><tr><th>Student</th><th>School</th><th>Status</th><th>Marks</th><th>Feedback</th>{showQuestions && questions.map(q => <th key={q.id}>Q{String(q.question_number)} / {String(q.max_marks)}</th>)}</tr></thead><tbody>{visibleStudents.map(s => <tr key={s.id}><td data-label="Student">{String(s.name)}</td><td data-label="School">{studentSchool(s) ?? "School not recorded"}</td><td data-label="Status"><KindSelect name={"Status for " + s.name} options={statuses} value={rows[s.id]?.status} onChange={value => { if (value) change(s.id, "status", value); }} /></td><td data-label="Marks"><input type="number" aria-label={"Marks for " + s.name} min="0" max={parent.max_marks != null ? Number(parent.max_marks) : undefined} step="any" disabled={marks ? rows[s.id].status === "absent" : rows[s.id].status === "excused"} value={rows[s.id]?.marks ?? ""} onChange={e => change(s.id, "marks", e.target.value)} /></td><td data-label="Feedback"><input aria-label={"Feedback for " + s.name} value={rows[s.id]?.feedback ?? ""} onChange={e => change(s.id, "feedback", e.target.value)} /></td>{showQuestions && questions.map(q => <td key={q.id} data-label={`Q${q.question_number} / ${q.max_marks}`}><input aria-label={"Question " + q.question_number + " marks for " + s.name} type="number" min="0" max={Number(q.max_marks)} step="any" disabled={rows[s.id].status !== "evaluated"} value={questionMarks[s.id]?.[q.id] ?? ""} onChange={e => setQuestionMarks(old => ({ ...old, [s.id]: { ...old[s.id], [q.id]: e.target.value } }))} /></td>)}</tr>)}</tbody></table></div> : <Empty title="No eligible students" />}
       {notice && <Notice type="error">{notice}</Notice>}
       <div className="form-actions"><button className="button button-secondary" onClick={close}>Close</button>{marks && !previous.some(row => row.draft === false) && <button className="button button-secondary" disabled={busy || !students.length} onClick={() => save(true)}>Save draft</button>}<button className="button button-primary" disabled={busy || !students.length} onClick={() => save(false)}>{marks ? "Submit final marks" : "Save marks & submissions"}</button></div>
     </div>

@@ -140,9 +140,13 @@ function SchoolMarksEditor({ sheet, exam, grade, today, batchId, run, onSaved }:
   const [notice, setNotice] = useState<{ error?: string; success?: string }>({});
   const [busy, setBusy] = useState(false);
   const originalMarks = new Map(sheet.marks.map(mark => [schoolMarkKey(mark.student_id, mark.subject), String(mark.marks)]));
-  const schools = [...new Set(sheet.students.flatMap(student => student.school_name ? [student.school_name] : []))].sort();
+  const cleanSchool = (value: string | null | undefined) => {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    return trimmed || null;
+  };
+  const schools = [...new Set(sheet.students.map(student => cleanSchool(student.school_name)).filter((name): name is string => Boolean(name)))].sort((a, b) => a.localeCompare(b));
   const students = sheet.students.filter(student =>
-    !school || (school === "missing" ? student.school_name === null : student.school_name === school.slice(7))
+    !school || (school === "missing" ? cleanSchool(student.school_name) === null : cleanSchool(student.school_name) === school.slice(7))
   );
   const seniorSubjects = new Map(sheet.students.flatMap(student => student.subjects.map(name => [schoolSubjectKey(name), name])));
   const subjects = grade <= 10 ? commonSchoolSubjects : [...seniorSubjects.values()].sort((a, b) => a.localeCompare(b));
@@ -233,12 +237,12 @@ function SchoolMarksEditor({ sheet, exam, grade, today, batchId, run, onSaved }:
             <select value={school} onChange={event => setSchool(event.target.value)}>
               <option value="">All schools</option>
               {schools.map(name => <option key={name} value={`school:${name}`}>{name}</option>)}
-              {sheet.students.some(student => !student.school_name) && <option value="missing">School not recorded</option>}
+              {sheet.students.some(student => cleanSchool(student.school_name) === null) && <option value="missing">School not recorded</option>}
             </select>
           </label>
           <button type="button" className="button button-secondary" disabled={busy || !canEnterMarks} onClick={() =>
             downloadCsv("school-marks-template", ["Admission number", "Student", "School", ...subjects],
-              students.map(student => [student.admission_number, student.name, student.school_name]))}>
+              students.map(student => [student.admission_number, student.name, cleanSchool(student.school_name) ?? ""]))}>
             <Download size={16} /> CSV template
           </button>
           <label className="button button-secondary upload-label" aria-disabled={busy || !canEnterMarks}>
@@ -260,7 +264,7 @@ function SchoolMarksEditor({ sheet, exam, grade, today, batchId, run, onSaved }:
               const eligible = new Set(student.subjects.map(schoolSubjectKey));
               return <tr key={student.id}>
                 <th scope="row">{student.name}<small>{student.admission_number}</small></th>
-                <td>{student.school_name ?? "School not recorded"}</td>
+                <td>{cleanSchool(student.school_name) ?? "School not recorded"}</td>
                 {eligible.size === 0 ? <td colSpan={Math.max(1, subjects.length)}>No subjects recorded</td> :
                   subjects.map(subject => {
                     const key = schoolMarkKey(student.id, subject);

@@ -14,6 +14,7 @@ test("staff can mark twice on one day and edit a single session", async ({ page 
   for (const text of ["First lesson", "Second lesson"]) {
     await page.getByRole("button", { name: "Mark attendance", exact: true }).click();
     await expect(notes).toHaveValue("");
+    await dialog.getByLabel("Class Type").selectOption("lecture");
     await dialog.getByText("Mark all present", { exact: true }).click();
     await notes.fill(text);
     await dialog.getByRole("button", { name: "Save Attendance" }).click();
@@ -119,6 +120,7 @@ test("class attendance practice activities update chapter gaps in admin staff an
   for (const activity of ["Problem Solving", "Activity", "Self Study", "Class Test", "Library", "Handwriting"]) {
     await activities.getByRole("button", { name: activity, exact: true }).click();
   }
+  await dialog.getByLabel("Class Type").selectOption("activity");
   await dialog.getByText("Mark all present", { exact: true }).click();
   await dialog.getByRole("button", { name: "Save Attendance" }).click();
   await expect(dialog).toBeHidden();
@@ -323,6 +325,7 @@ test("staff marks attendance and reviews completed records",async({page})=>{
   await page.goto("/scm/demo/staff/attendance?create=1");
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByRole("heading",{name:"Mark Attendance"})).toBeVisible();
+  await dialog.getByLabel("Class Type").selectOption("lecture");
   await dialog.getByText("Mark all present",{exact:true}).click();
   await dialog.getByRole("button",{name:"Save Attendance",exact:true}).click();
   await expect(dialog).not.toBeVisible();

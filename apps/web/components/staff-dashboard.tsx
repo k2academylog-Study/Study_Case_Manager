@@ -5,7 +5,7 @@ import { ArrowUpRight, BookOpen, CalendarDays, CalendarClock, ChartNoAxesCombine
 import { list, rowName, type Data } from "@/lib/catalog";
 import { academicDate, academicDateTime, attendance, average, dateKey, inRange, relativeDate, scope, subjectBreakdown, syllabusProgress, type Filters } from "@/lib/metrics";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
-import { upcomingSchoolExams } from "@/lib/exam-schedule";
+import { scheduledSchoolExams } from "@/lib/exam-schedule";
 import { AnimatedProgressBar } from "./motion";
 import { StaffSyllabusTargets } from "./staff-syllabus-targets";
 import { Empty, Status } from "./ui";
@@ -34,7 +34,7 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
   const scheduled = current.scheduled.filter(row => row.status !== "cancelled");
   const pending = scoped.scheduled.filter(row => row.status !== "cancelled" && String(row.starts_at).slice(0, 10) <= today && !scoped.sessions.some(session => session.timetable_id === row.id));
   const events = [...list(data, "calendar_events"), ...scoped.scheduled.filter(row => row.status !== "cancelled").map(row => ({ ...row, event_type: "class", title: row.title, starts_at: row.starts_at }))].filter(row => inRange(row.starts_at, today, relativeDate(today, 60))).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))).slice(0, 5);
-  const schoolExams = upcomingSchoolExams(data, today);
+  const schoolExams = scheduledSchoolExams(data, today, 60);
   const actions = [
     { title: "Attendance", detail: "Mark your class", href: "attendance", Icon: ClipboardCheck },
     { title: "Class session", detail: "Record the lesson", href: "class-sessions", Icon: ClipboardList },
@@ -65,13 +65,13 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
           <Link className="text-link" href={`${base}/calendar`}>Calendar<ArrowUpRight size={14} /></Link>
         </div>
         {schoolExams.length || events.length ? <div className="event-rows">
-          {schoolExams.map(exam => <div key={`school-exam/${exam.id}`}>
-            <span className="small-icon crimson"><CalendarClock size={17} /></span>
+          {schoolExams.map(exam => <div key={`school-exam/${exam.id}`} className="sd-exam-highlight">
+            <span className="small-icon sd-exam-icon"><CalendarClock size={17} /></span>
             <div>
               <strong>{exam.when} · {exam.subject} exam</strong>
               <small>{exam.school} · {rowName(data, "classes", exam.classId)} · {academicDate(new Date(exam.examOn + "T12:00:00Z"), "UTC")}{exam.time && ` · ${exam.time}`}</small>
             </div>
-            <Status value="school_exam" />
+            <span className="sd-exam-badge">School exam</span>
           </div>)}
           {events.map(row => <div key={row.id}>
             <span className="small-icon cobalt"><CalendarDays size={17} /></span>

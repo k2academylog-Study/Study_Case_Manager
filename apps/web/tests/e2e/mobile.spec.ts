@@ -111,6 +111,46 @@ test.describe("Mobile navigation drawer & scroll locking", () => {
   });
 });
 
+test.describe("Mobile notification preview", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 640 } });
+
+  test("fits narrow screens and keeps inbox actions reachable on short screens", async ({ page }) => {
+    const data = demoData();
+    data.notifications = Array.from({ length: 5 }, (_, index) => ({
+      id: `mobile-message-${index}`,
+      title: `Update ${index + 1} ${"LongNotificationTitle".repeat(8)}`,
+      body: "Review the latest schedule and share it with your class before the next session.",
+      published_at: `2026-12-0${5 - index}`,
+    }));
+    await page.addInitScript(demo => {
+      localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(demo));
+    }, data);
+
+    await page.goto("/scm/demo/staff/dashboard", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Notifications/ }).tap();
+    const preview = page.getByRole("dialog", { name: "Notifications preview" });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    const list = preview.locator(".notification-popover-list");
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    await page.setViewportSize({ width: 640, height: 300 });
+    const markRead = preview.getByRole("button", { name: "Mark as read" });
+    const inbox = preview.getByRole("link", { name: "Open inbox" });
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    await expect(markRead).toBeInViewport({ ratio: 1 });
+    await expect(inbox).toBeInViewport({ ratio: 1 });
+    expect(await list.evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop;
+    })).toBeGreaterThan(0);
+    await expect(preview.getByRole("link", { name: /^Update 5 / })).toBeInViewport();
+    await markRead.tap();
+    await expect(preview.getByText("All caught up")).toBeVisible();
+    await inbox.tap();
+    await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
+  });
+});
+
 test.describe("Mobile attendance editor", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 700 } });
 
@@ -255,6 +295,7 @@ test.describe("Mobile attendance editor", () => {
     await dialog.getByRole("button", { name: "Expand All" }).click();
     await dialog.getByRole("checkbox", { name: String(completed.name), exact: true }).click();
     await dialog.getByRole("button", { name: `In Progress: ${unfinished.name}`, exact: true }).click();
+    await dialog.getByLabel("Class Type").selectOption("lecture");
     await dialog.getByText("Mark all present", { exact: true }).click();
     await dialog.getByRole("button", { name: "Save Attendance", exact: true }).click();
     await expect(dialog).toBeHidden();
@@ -368,6 +409,7 @@ test.describe("Mobile attendance editor", () => {
     await expect(notSubmitted).toBeVisible();
     await notSubmitted.tap();
 
+    await dialog.getByLabel("Class Type").selectOption("lecture");
     await dialog.getByRole("button", { name: "Mark all present" }).tap();
     await dialog.getByRole("button", { name: "Save Attendance" }).tap();
     await expect(dialog).toBeHidden();
