@@ -3616,6 +3616,8 @@ interface ClassBatchSession {
   attentiveCount: number;
   submittedCount: number;
   attendanceRate: number | null;
+  classTypeLabel?: string;
+  practiceItems: Array<{ chapterName?: string; activities: PracticeActivity[] }>;
   completedTopicLabels: string[];
   inProgressLabels: string[];
   records: Item[];
@@ -3713,6 +3715,7 @@ export function SessionsPage({
     const sessionSubtopicsList = list(data, "session_subtopics");
     const allTopics = list(data, "topics");
     const allSubtopics = list(data, "subtopics");
+    const practiceChaptersIndex = indexPracticeSessionChapters(data);
 
     return sessions
       .map(session => {
@@ -3762,6 +3765,17 @@ export function SessionsPage({
           }
         }
 
+        const { classType } = extractClassTypeFromNotes(session.notes);
+        const classTypeLabel = CLASS_TYPE_OPTIONS.find(opt => opt.value === classType)?.label;
+        const recordedPractice = recordedChapterPractice(session, practiceChaptersIndex.get(String(session.id)));
+        const practiceItems: Array<{ chapterName?: string; activities: PracticeActivity[] }> = [
+          ...recordedPractice.entries.map(entry => ({
+            chapterName: rowName(data, "chapters", entry.chapter_id),
+            activities: entry.activities,
+          })),
+          ...(recordedPractice.unlinked.length ? [{ activities: recordedPractice.unlinked }] : []),
+        ];
+
         return {
           id: String(session.id),
           session,
@@ -3785,6 +3799,8 @@ export function SessionsPage({
           attentiveCount,
           submittedCount,
           attendanceRate,
+          classTypeLabel,
+          practiceItems,
           completedTopicLabels: [...new Set(completedTopicLabels)],
           inProgressLabels: [...new Set(inProgressLabels)],
           records: sessionRecords
@@ -5321,6 +5337,11 @@ export function SessionsPage({
                   <span style={{ fontSize: ".8rem", fontWeight: 700, color: "var(--cobalt-dark)", background: "var(--cobalt-soft)", padding: "1px 7px", borderRadius: 4 }}>
                     {inspectSession.subjectName}
                   </span>
+                  {inspectSession.classTypeLabel && (
+                    <span style={{ fontSize: ".8rem", fontWeight: 700, color: "#4338ca", background: "#eef2ff", border: "1px solid #c7d2fe", padding: "1px 8px", borderRadius: 4 }}>
+                      {inspectSession.classTypeLabel}
+                    </span>
+                  )}
                   <span style={{ fontSize: ".8rem", color: "#475569" }}>
                     Teacher: <strong>{inspectSession.staffName}</strong>
                   </span>
@@ -5344,6 +5365,30 @@ export function SessionsPage({
                 </span>
               </div>
             </div>
+
+            {(inspectSession.classTypeLabel || inspectSession.practiceItems.length > 0) && (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "10px 14px", background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: 8 }}>
+                {inspectSession.classTypeLabel && (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <strong style={{ fontSize: ".8rem", color: "#4c1d95" }}>Class Type:</strong>
+                    <span style={{ padding: "2px 9px", borderRadius: 999, background: "#ede9fe", color: "#5b21b6", border: "1px solid #c4b5fd", fontSize: ".76rem", fontWeight: 700 }}>
+                      {inspectSession.classTypeLabel}
+                    </span>
+                  </div>
+                )}
+                {inspectSession.practiceItems.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                    <strong style={{ fontSize: ".8rem", color: "#0f766e" }}>Practice Mode:</strong>
+                    {inspectSession.practiceItems.map((item, idx) => (
+                      <span key={idx} style={{ padding: "2px 9px", borderRadius: 999, background: "#ccfbf1", color: "#115e59", border: "1px solid #99f6e4", fontSize: ".76rem", fontWeight: 700 }}>
+                        {item.chapterName && item.chapterName !== "—" ? `${item.chapterName}: ` : ""}
+                        {item.activities.join(", ")}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {(inspectSession.inProgressLabels.length > 0 || inspectSession.completedTopicLabels.length > 0) && (
               <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 14px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8 }}>

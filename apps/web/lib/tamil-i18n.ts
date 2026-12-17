@@ -328,6 +328,8 @@ const EXACT_PHRASES: Record<string, string> = {
   "Chapters & Topics Taught": "நடத்தப்பட்ட அத்தியாயங்கள் & தலைப்புகள்",
   "Tick the chapter, topic, and subtopics covered in this session": "இந்த அமர்வில் நடத்தப்பட்ட அத்தியாயம், தலைப்பு மற்றும் துணைத் தலைப்புகளைத் தேர்ந்தெடுக்கவும்",
   "Class Type": "வகுப்பு வகை",
+  "Class Type:": "வகுப்பு வகை:",
+  "Practice Mode:": "பயிற்சி முறை:",
   "Select class type…": "வகுப்பு வகையைத் தேர்ந்தெடுக்கவும்…",
   "Select the teaching mode conducted in this session": "இந்த அமர்வில் நடைபெற்ற கற்பித்தல் வகையைத் தேர்ந்தெடுக்கவும்",
   "Lecture": "விரிவுரை",

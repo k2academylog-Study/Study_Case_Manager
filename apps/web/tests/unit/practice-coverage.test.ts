@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { Data } from "../../lib/catalog";
-import { practiceCoverage } from "../../lib/practice-coverage";
+import { practiceCoverage, practiceModeTracker } from "../../lib/practice-coverage";
+import { buildSyllabusTrackerData } from "../../lib/syllabus-tracker";
 import { formatPracticeModeSummary, MIDDLE_PRACTICE_ACTIVITIES, SENIOR_PRACTICE_ACTIVITIES } from "../../lib/practice-mode";
 
 it("shows missing practice by staff, batch, subject, and chapter through the report date", () => {
@@ -67,4 +68,46 @@ it("shows missing practice by staff, batch, subject, and chapter through the rep
     { staffId: "b", chapterName: "Motion", missing: MIDDLE_PRACTICE_ACTIVITIES },
   ]);
   expect(practiceCoverage(data, { staffId: "b" }, "2026-12-10").gaps).toHaveLength(1);
+
+  const tracker = practiceModeTracker(data, {}, "2026-12-10");
+  const wavesRow = tracker.rows.find(r => r.chapterId === "waves");
+  expect(wavesRow).toMatchObject({
+    className: "Class 10",
+    batchName: "Batch A",
+    subjectName: "Science",
+    allConducted: true,
+    missing: [],
+  });
+  const forcesTeacherA = tracker.rows.find(r => r.chapterId === "forces" && r.staffId === "a");
+  expect(forcesTeacherA).toMatchObject({
+    allConducted: false,
+    conducted: ["Problem Solving", "Activity", "Revision", "Library"],
+    missing: ["Self Study", "Class Test", "Handwriting"],
+  });
+
+  const syllabusData = buildSyllabusTrackerData(
+    {
+      ...data,
+      topics: [
+        { id: "force-topic", name: "Newton's Laws", chapter_id: "forces" },
+        { id: "motion-topic", name: "Velocity", chapter_id: "motion" },
+      ],
+      subtopics: [{ id: "force-subtopic", name: "First Law", topic_id: "force-topic" }],
+      topic_progress: [
+        { id: "tp-1", staff_assignment_id: "a-middle", topic_id: "force-topic", subtopic_id: "force-subtopic", status: "completed" },
+      ],
+    },
+    { period: "month", anchorDate: "2026-12-01", classId: "middle", batchId: "middle-a", subjectId: "science", staffId: "a" }
+  );
+  expect(syllabusData.completedSyllabus).toEqual([
+    expect.objectContaining({
+      className: "Class 6",
+      batchName: "Batch A",
+      subjectName: "Science",
+      chapterName: "Forces",
+      chapterCompleted: true,
+      completedTopicNames: ["Newton's Laws"],
+      completedSubtopicNames: ["Newton's Laws → First Law"],
+    }),
+  ]);
 });

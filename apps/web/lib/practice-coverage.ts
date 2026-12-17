@@ -54,7 +54,11 @@ export function recordedChapterPractice(session: Item | undefined, chapters?: Se
   return { entries: [], unlinked: activities };
 }
 
-export function practiceCoverage(data: Data, filters: Pick<Filters, "staffId" | "classId" | "batchId" | "subjectId">, through: string) {
+function collectChapterPracticeState(
+  data: Data,
+  filters: Pick<Filters, "staffId" | "classId" | "batchId" | "subjectId">,
+  through: string
+) {
   const staff = new Set(list(data, "staff").filter(item => item.active !== false).map(item => item.id));
   const batches = new Map(list(data, "batches").map(batch => [batch.id, batch]));
   const chaptersByScope = new Map<string, Item[]>();
@@ -73,7 +77,7 @@ export function practiceCoverage(data: Data, filters: Pick<Filters, "staffId" | 
     chaptersByScope.set(key, chapters);
     const className = rowName(data, "classes", batch.class_id);
     return [{
-      id: assignment.id, staffId, batchId, subjectId, chapters, className,
+      id: assignment.id, staffId, batchId, subjectId, classId: String(batch.class_id), chapters, className,
       staffName: rowName(data, "staff", staffId), batchName: String(batch.name),
       subjectName: rowName(data, "subjects", subjectId),
       required: practiceActivitiesForClass(className).activities,
@@ -99,6 +103,11 @@ export function practiceCoverage(data: Data, filters: Pick<Filters, "staffId" | 
       recorded.set(key, activities);
     }
   }
+  return { assignments, recorded, unlinkedSessions };
+}
+
+export function practiceCoverage(data: Data, filters: Pick<Filters, "staffId" | "classId" | "batchId" | "subjectId">, through: string) {
+  const { assignments, recorded, unlinkedSessions } = collectChapterPracticeState(data, filters, through);
 
   const gaps = assignments.flatMap(({ chapters, required, ...assignment }) => chapters.flatMap(chapter => {
     const key = assignment.id + "/" + chapter.id;
@@ -109,4 +118,79 @@ export function practiceCoverage(data: Data, filters: Pick<Filters, "staffId" | 
     || a.batchName.localeCompare(b.batchName) || a.subjectName.localeCompare(b.subjectName));
 
   return { gaps, unlinkedSessions, chapterCount: assignments.reduce((count, row) => count + row.chapters.length, 0) };
+}
+
+export type ModeTrackerRow = {
+  key: string;
+  assignmentId: string;
+  staffId: string;
+  staffName: string;
+  classId: string;
+  className: string;
+  batchId: string;
+  batchName: string;
+  subjectId: string;
+  subjectName: string;
+  chapterId: string;
+  chapterName: string;
+  required: readonly PracticeActivity[];
+  conducted: PracticeActivity[];
+  missing: PracticeActivity[];
+  allConducted: boolean;
+};
+
+export function practiceModeTracker(
+  data: Data,
+  filters: Pick<Filters, "staffId" | "classId" | "batchId" | "subjectId"> & { search?: string },
+  through: string
+): { rows: ModeTrackerRow[]; unlinkedSessions: number } {
+  const { assignments, recorded, unlinkedSessions } = collectChapterPracticeState(data, filters, through);
+  const q = (filters.search ?? "").trim().toLowerCase();
+
+  const rows: ModeTrackerRow[] = assignments.flatMap(({ chapters, required, ...assignment }) =>
+    chapters.flatMap(chapter => {
+      const key = assignment.id + "/" + chapter.id;
+      const activities = recorded.get(key);
+      const conducted = required.filter(activity => activities?.has(activity));
+      const missing = required.filter(activity => !activities?.has(activity));
+      const chapterName = String(chapter.name ?? "");
+      if (q) {
+        const hay = [
+          assignment.className,
+          assignment.batchName,
+          assignment.subjectName,
+          assignment.staffName,
+          chapterName,
+          ...conducted,
+          ...missing,
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return [];
+      }
+      return [{
+        key,
+        assignmentId: String(assignment.id),
+        staffId: assignment.staffId,
+        staffName: assignment.staffName,
+        classId: assignment.classId,
+        className: assignment.className,
+        batchId: assignment.batchId,
+        batchName: assignment.batchName,
+        subjectId: assignment.subjectId,
+        subjectName: assignment.subjectName,
+        chapterId: String(chapter.id),
+        chapterName,
+        required,
+        conducted,
+        missing,
+        allConducted: required.length > 0 && missing.length === 0,
+      }];
+    })
+  ).sort((a, b) =>
+    a.className.localeCompare(b.className, undefined, { numeric: true }) ||
+    a.batchName.localeCompare(b.batchName) ||
+    a.subjectName.localeCompare(b.subjectName) ||
+    a.chapterName.localeCompare(b.chapterName, undefined, { numeric: true })
+  );
+
+  return { rows, unlinkedSessions };
 }

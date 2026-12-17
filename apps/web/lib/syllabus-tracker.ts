@@ -1,6 +1,6 @@
 import { list, type Data, type Item } from "./catalog";
 import { academicDate, inRange, relativeDate, syllabusProgress } from "./metrics";
-import { deriveChapterStatus, deriveTopicStatus } from "./syllabus-attendance";
+import { deriveChapterStatus, deriveTopicStatus, matchesSyllabusSubject } from "./syllabus-attendance";
 
 export type TrackerPeriod = "day" | "week" | "month";
 
@@ -63,11 +63,32 @@ export type TrackerAssignmentSummary = {
   sessionsInPeriod: number;
 };
 
+export type CompletedSyllabusItem = {
+  key: string;
+  assignmentId: string;
+  classId: string;
+  className: string;
+  batchId: string;
+  batchName: string;
+  subjectId: string;
+  subjectName: string;
+  staffId: string;
+  staffName: string;
+  chapterId: string;
+  chapterName: string;
+  chapterCompleted: boolean;
+  totalTopics: number;
+  completedTopicsCount: number;
+  completedTopicNames: string[];
+  completedSubtopicNames: string[];
+};
+
 export type SyllabusTrackerResult = {
   range: { from: string; to: string; label: string };
   entries: TrackerSessionEntry[];
   dayGroups: TrackerDayGroup[];
   summaries: TrackerAssignmentSummary[];
+  completedSyllabus: CompletedSyllabusItem[];
   kpis: {
     sessionsLogged: number;
     activeTeachers: number;
@@ -315,17 +336,27 @@ export function buildSyllabusTrackerData(
     return true;
   });
 
+  const completedSyllabus: CompletedSyllabusItem[] = [];
+
   const summaries: TrackerAssignmentSummary[] = scopedAssignments.map(a => {
     const batch = batchMap.get(String(a.batch_id));
     const classId = String(batch?.class_id ?? "");
+    const className = String(classMap.get(classId)?.name ?? "Class");
+    const batchName = String(batch?.name ?? "Batch");
+    const subjectName = String(subjectMap.get(String(a.subject_id))?.name ?? "Subject");
+    const staffName = String(staffMap.get(String(a.staff_id))?.name ?? "Staff");
+
     const syllabusRows = syllabi.filter(
       s =>
         s.class_id === classId &&
-        s.subject_id === a.subject_id &&
+        matchesSyllabusSubject(data, String(a.subject_id ?? ""), String(s.subject_id ?? "")) &&
         (!batch?.academic_year_id || s.academic_year_id === batch.academic_year_id)
     );
     const syllabusIds = new Set(syllabusRows.map(s => String(s.id)));
-    const matchingChapters = chapters.filter(c => syllabusIds.has(String(c.syllabus_id)));
+    const matchingChapters = chapters
+      .filter(c => syllabusIds.has(String(c.syllabus_id)))
+      .slice()
+      .sort((x, y) => Number(x.position ?? 1) - Number(y.position ?? 1) || String(x.name ?? "").localeCompare(String(y.name ?? "")));
     const chapterIds = new Set(matchingChapters.map(c => String(c.id)));
     const matchingTopics = topics.filter(t => chapterIds.has(String(t.chapter_id)));
 
@@ -358,6 +389,61 @@ export function buildSyllabusTrackerData(
         inProgTopicsNoSub
       );
       if (chState.status === "completed") completedChapters++;
+
+      const chCompletedTopics: string[] = [];
+      const chCompletedSubtopics: string[] = [];
+      for (const tp of chTopics) {
+        const tid = String(tp.id);
+        const tpSubs = subtopicsByTopic[tid] ?? [];
+        const tState = deriveTopicStatus(
+          tid,
+          tpSubs,
+          doneSubs,
+          inProgSubs,
+          doneTopicsNoSub,
+          inProgTopicsNoSub
+        );
+        if (tState === "completed") chCompletedTopics.push(String(tp.name));
+        for (const sub of tpSubs) {
+          if (doneSubs.has(String(sub.id))) {
+            chCompletedSubtopics.push(`${tp.name} → ${sub.name}`);
+          }
+        }
+      }
+
+      if (chState.status === "completed" || chCompletedTopics.length > 0 || chCompletedSubtopics.length > 0) {
+        const chapterName = String(ch.name ?? "Chapter");
+        const hay = [
+          className,
+          batchName,
+          subjectName,
+          staffName,
+          chapterName,
+          ...chCompletedTopics,
+          ...chCompletedSubtopics,
+        ].join(" ").toLowerCase();
+        if (!q || hay.includes(q)) {
+          completedSyllabus.push({
+            key: `${a.id}/${ch.id}`,
+            assignmentId: String(a.id),
+            classId,
+            className,
+            batchId: String(a.batch_id),
+            batchName,
+            subjectId: String(a.subject_id),
+            subjectName,
+            staffId: String(a.staff_id),
+            staffName,
+            chapterId: String(ch.id),
+            chapterName,
+            chapterCompleted: chState.status === "completed",
+            totalTopics: chTopics.length,
+            completedTopicsCount: chCompletedTopics.length,
+            completedTopicNames: chCompletedTopics,
+            completedSubtopicNames: chCompletedSubtopics,
+          });
+        }
+      }
     }
 
     for (const tp of matchingTopics) {
@@ -381,13 +467,13 @@ export function buildSyllabusTrackerData(
     return {
       assignmentId: String(a.id),
       staffId: String(a.staff_id),
-      staffName: String(staffMap.get(String(a.staff_id))?.name ?? "Staff"),
+      staffName,
       classId,
-      className: String(classMap.get(classId)?.name ?? "Class"),
+      className,
       batchId: String(a.batch_id),
-      batchName: String(batch?.name ?? "Batch"),
+      batchName,
       subjectId: String(a.subject_id),
-      subjectName: String(subjectMap.get(String(a.subject_id))?.name ?? "Subject"),
+      subjectName,
       totalChapters: matchingChapters.length,
       completedChapters,
       totalTopics: matchingTopics.length,
@@ -397,6 +483,15 @@ export function buildSyllabusTrackerData(
       sessionsInPeriod,
     };
   });
+
+  completedSyllabus.sort(
+    (a, b) =>
+      a.className.localeCompare(b.className, undefined, { numeric: true }) ||
+      a.batchName.localeCompare(b.batchName) ||
+      a.subjectName.localeCompare(b.subjectName) ||
+      Number(b.chapterCompleted) - Number(a.chapterCompleted) ||
+      a.chapterName.localeCompare(b.chapterName, undefined, { numeric: true })
+  );
 
   summaries.sort(
     (a, b) => b.sessionsInPeriod - a.sessionsInPeriod || a.staffName.localeCompare(b.staffName) || a.className.localeCompare(b.className)
@@ -408,6 +503,7 @@ export function buildSyllabusTrackerData(
     entries,
     dayGroups,
     summaries,
+    completedSyllabus,
     kpis: {
       sessionsLogged: entries.length,
       activeTeachers: new Set(entries.map(e => e.staffId).filter(Boolean)).size,
