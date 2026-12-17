@@ -29,12 +29,17 @@ export function useSharedGuidance(portal: Portal, enabled: boolean, studentId?: 
 
   useEffect(() => {
     if (!url) return;
+    let lastRefreshAt = Date.now();
     const refreshVisible = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastRefreshAt < 45_000) return;
+      lastRefreshAt = now;
+      refresh();
     };
     window.addEventListener("focus", refreshVisible);
     document.addEventListener("visibilitychange", refreshVisible);
-    const interval = window.setInterval(refreshVisible, 15_000);
+    const interval = window.setInterval(refreshVisible, 120_000);
     return () => {
       window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);

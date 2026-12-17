@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { actor, db, configured, type Portal } from "@/lib/db";
+import { actor, configured, type Portal } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +17,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ authenticated: false }, { status: 401 });
     }
 
-    // Refresh and ensure active session with Neon auth
-    try {
-      const client = await db(portal);
-      await client.auth.getUser();
-    } catch {}
-
     return NextResponse.json({
       authenticated: true,
       userId: user.userId,
@@ -30,7 +24,7 @@ export async function GET(request: NextRequest) {
       name: user.display_name,
     }, {
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "private, no-store, max-age=0",
       },
     });
   } catch (err) {

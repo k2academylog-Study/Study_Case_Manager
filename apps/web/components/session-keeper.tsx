@@ -19,6 +19,7 @@ export function SessionKeeper({ demo = false, portal }: { demo?: boolean; portal
     let active = true;
 
     const pingSession = async () => {
+      if (!active || document.visibilityState !== "visible") return;
       try {
         lastPingRef.current = Date.now();
         await scmFetch(portal ? `/api/auth/session?portal=${portal}` : "/api/auth/session", {
@@ -27,29 +28,21 @@ export function SessionKeeper({ demo = false, portal }: { demo?: boolean; portal
           credentials: "same-origin",
         });
       } catch {
-        // Network blips are ignored; the next interval or event will retry
+        // Network blips are ignored; the next activity or visibility event will retry
       }
     };
 
-    // 1. Periodic background refresh every 4 minutes
-    const interval = setInterval(() => {
-      if (active) void pingSession();
-    }, 4 * 60 * 1000);
-
-    // 2. Refresh immediately when tab becomes visible (e.g. laptop wake, tab switch)
+    // Refresh only on tab return or genuine user interaction after >= 15 minutes,
+    // allowing Neon PostgreSQL to scale cleanly to zero during idle periods.
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        // If it's been more than 2 minutes since last ping, refresh now
-        if (Date.now() - lastPingRef.current > 2 * 60 * 1000) {
-          void pingSession();
-        }
+      if (document.visibilityState === "visible" && Date.now() - lastPingRef.current > 15 * 60 * 1000) {
+        void pingSession();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
-    // 3. User interaction listener (mouse/keyboard activity after idle period)
     const handleActivity = () => {
-      if (Date.now() - lastPingRef.current > 3 * 60 * 1000) {
+      if (Date.now() - lastPingRef.current > 15 * 60 * 1000) {
         void pingSession();
       }
     };
@@ -58,12 +51,11 @@ export function SessionKeeper({ demo = false, portal }: { demo?: boolean; portal
 
     return () => {
       active = false;
-      clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("mousedown", handleActivity);
       window.removeEventListener("keydown", handleActivity);
     };
-  }, [demo]);
+  }, [demo, portal]);
 
   return null;
 }

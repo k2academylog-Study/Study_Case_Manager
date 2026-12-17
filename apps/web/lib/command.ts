@@ -124,6 +124,11 @@ const schema=z.discriminatedUnion("operation",[
       target_batch_name: z.string().max(100).optional()
     })).min(1).max(5000)
   }),
+  z.object({
+    operation: z.literal("purge-academic-year"),
+    academicYearId: id,
+    confirmYearName: z.string().trim().min(1).max(120),
+  }),
 ]);
 export type Command = z.infer<typeof schema>;
 export const parseCommand = (input:unknown) => schema.safeParse(input);

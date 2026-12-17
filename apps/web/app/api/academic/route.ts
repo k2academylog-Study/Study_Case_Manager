@@ -4,6 +4,8 @@ import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib
 import { TIMETABLE_FIXED_SLOTS, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
+import { getPool } from "@/lib/neon-client";
+import { AcademicYearPurgeError, purgeAcademicYearData } from "@/lib/academic-year-purge";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 import { resolvePortalFromRequestParts } from "@/lib/portal";
@@ -920,8 +922,8 @@ export async function POST(request: Request) {
         }
       }
 
-      let promotedCount = 0;
-      let graduatedCount = 0;
+      const graduateIds: string[] = [];
+      const promoteByBatch = new Map<string, string[]>();
       let retainedCount = 0;
 
       for (const item of cmd.promotions) {
@@ -929,29 +931,18 @@ export async function POST(request: Request) {
           retainedCount++;
           continue;
         }
-
         if (item.action === "graduate") {
-          const { error: gradErr } = await service
-            .from("students")
-            .update({ academic_status: "graduated", active: false })
-            .eq("id", item.student_id)
-            .eq("institution_id", institution_id);
-          if (gradErr) return databaseError(gradErr);
-          graduatedCount++;
+          graduateIds.push(item.student_id);
           continue;
         }
-
         if (item.action === "promote") {
           let targetBatchId = item.target_batch_id ? String(item.target_batch_id) : null;
-
-          // If no specific target_batch_id, resolve or create via target_class_id and target_batch_name
           if (!targetBatchId && item.target_class_id) {
             const batchName = (item.target_batch_name?.trim() || "A").toUpperCase();
             const key = `${item.target_class_id}:${batchName}`;
             if (batchMap.has(key)) {
               targetBatchId = batchMap.get(key)!;
             } else {
-              // Create the batch under target_class_id
               const newBatchId = crypto.randomUUID();
               const { error: batchErr } = await service
                 .from("batches")
@@ -960,34 +951,48 @@ export async function POST(request: Request) {
                   institution_id,
                   class_id: item.target_class_id,
                   academic_year_id: targetYearId,
-                  name: batchName
+                  name: batchName,
                 });
               if (batchErr) return databaseError(batchErr);
               batchMap.set(key, newBatchId);
               targetBatchId = newBatchId;
             }
           }
-
           if (!targetBatchId) {
             return fail("Target batch could not be resolved for student promotion.");
           }
-
-          // Update student batch_id (trigger sync_enrollment handles student_enrollments automatically)
-          const { error: promoErr } = await service
-            .from("students")
-            .update({
-              batch_id: targetBatchId,
-              class_id: null,
-              academic_status: "enrolled",
-              active: true
-            })
-            .eq("id", item.student_id)
-            .eq("institution_id", institution_id);
-
-          if (promoErr) return databaseError(promoErr);
-          promotedCount++;
+          const group = promoteByBatch.get(targetBatchId) ?? [];
+          group.push(item.student_id);
+          promoteByBatch.set(targetBatchId, group);
         }
       }
+
+      // Execute bulk updates per outcome/batch instead of N+1 sequential per-student updates
+      if (graduateIds.length > 0) {
+        const { error: gradErr } = await service
+          .from("students")
+          .update({ academic_status: "graduated", active: false })
+          .in("id", graduateIds)
+          .eq("institution_id", institution_id);
+        if (gradErr) return databaseError(gradErr);
+      }
+
+      let promotedCount = 0;
+      for (const [targetBatchId, studentIds] of promoteByBatch.entries()) {
+        const { error: promoErr } = await service
+          .from("students")
+          .update({
+            batch_id: targetBatchId,
+            class_id: null,
+            academic_status: "enrolled",
+            active: true,
+          })
+          .in("id", studentIds)
+          .eq("institution_id", institution_id);
+        if (promoErr) return databaseError(promoErr);
+        promotedCount += studentIds.length;
+      }
+      const graduatedCount = graduateIds.length;
 
       return NextResponse.json({
         success: true,
@@ -996,6 +1001,22 @@ export async function POST(request: Request) {
         retained: retainedCount,
         total: promotedCount + graduatedCount + retainedCount
       });
+    }
+    if (cmd.operation === "purge-academic-year") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      try {
+        const result = await purgeAcademicYearData(getPool(), {
+          institutionId: institution_id,
+          academicYearId: cmd.academicYearId,
+          confirmYearName: cmd.confirmYearName,
+        });
+        return NextResponse.json({ success: true, ...result });
+      } catch (err) {
+        if (err instanceof AcademicYearPurgeError) {
+          return fail(err.message, err.status);
+        }
+        throw err;
+      }
     }
     if (!admin) return fail("Administrator access is required.", 403);
     const { data: staff } = await client.from("staff").select("id,email,name,active").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();

@@ -78,6 +78,14 @@ describe("SCM update handoff", () => {
     expect(replacement.postMessage).toHaveBeenCalledWith({ type: "SCM_SKIP_WAITING" });
     f.updater.dispose();
   });
+  it("detects missed activation events within 120ms without waiting for the 8s fallback", () => {
+    vi.useFakeTimers(); const f = setup(); f.updater.request();
+    f.worker.state = "activated";
+    vi.advanceTimersByTime(120);
+    expect(f.reload).toHaveBeenCalledOnce();
+    expect(f.state()).toEqual({ available: false, applying: false, busy: false, error: "" });
+    f.updater.dispose(); expect(vi.getTimerCount()).toBe(0);
+  });
   it("cleans up listeners and timers when the component unmounts", () => {
     vi.useFakeTimers(); const f = setup(); f.updater.request(); f.updater.dispose();
     f.claim(); f.worker.transition("activated"); vi.advanceTimersByTime(20000);

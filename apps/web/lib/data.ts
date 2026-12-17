@@ -234,14 +234,17 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     return data;
   }
 
+  const dashboardRecords = records.filter(
+    t => !["student_observations", "session_topics", "session_subtopics"].includes(t)
+  );
   const everything =
-    ["dashboard", "reporting", "reports", "analytics", "student-performance"].includes(root) ||
+    ["reporting", "reports", "analytics", "student-performance"].includes(root) ||
     /^students\/[^/]+$/.test(route) ||
     /^staff\/[^/]+$/.test(route);
 
   const tables = new Set([
     ...base,
-    ...(everything ? records : usages[route] ?? usages[root] ?? []),
+    ...(root === "dashboard" ? dashboardRecords : everything ? records : usages[route] ?? usages[root] ?? []),
     ...(root === "reports" || root === "analytics"
       ? [
           "generated_reports",
@@ -345,8 +348,12 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     }
   }
 
-  const streakRoutes = new Set(["dashboard", "attendance", "class-sessions", "students", "student-performance", "analytics", "reports", "reporting"]);
-  const needsStreaks = streakRoutes.has(root);
+  // Admin already loads full attendance_records on dashboard/attendance/class-sessions/student-performance;
+  // only query cross-subject streak events via SQL when records are omitted (admin students list) or staff-scoped.
+  const staffStreakRoutes = new Set(["dashboard", "attendance", "class-sessions", "student-performance"]);
+  const needsStreaks =
+    (user.role === "staff" && staffStreakRoutes.has(root)) ||
+    (user.role === "admin" && root === "students");
   const streakEventsPromise = needsStreaks
     ? execWithContext<AbsenceEventRecord>(
         { asService: true },

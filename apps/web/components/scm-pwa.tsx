@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Download, RefreshCw, X } from "lucide-react";
 import { getScmPendingWrites } from "@/lib/scm-browser";
@@ -19,7 +20,16 @@ export function ScmPwa() {
   useEffect(() => {
     if (!window.location.pathname.startsWith(SCM_SCOPE) || !("serviceWorker" in navigator) || !window.isSecureContext) return;
     let alive = true, registration: ServiceWorkerRegistration | undefined;
-    const updates = createScmUpdater(navigator.serviceWorker, getScmPendingWrites, setUpdate, () => window.location.reload());
+    const updates = createScmUpdater(
+      navigator.serviceWorker,
+      getScmPendingWrites,
+      setUpdate,
+      () => {
+        // Commit the dismissed banner synchronously before reloading so it vanishes at once.
+        try { flushSync(() => setUpdate({ available: false, applying: false, busy: false, error: "" })); } catch {}
+        window.location.reload();
+      },
+    );
     updater.current = updates;
     const standalone = window.matchMedia("(display-mode: standalone)");
     const runningStandalone = () => standalone.matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
@@ -32,6 +42,7 @@ export function ScmPwa() {
     const onInstall = (event: Event) => { event.preventDefault(); setInstall(event as InstallEvent); setInstalled(runningStandalone()); };
     const onInstalled = () => { setInstalled(true); setInstall(null); setInstructions(false); };
     const onEdit = (event: Event) => { if ((event.target as Element)?.closest?.("form,dialog,[role=dialog]")) dirty.current = true; };
+    const onSubmit = () => { dirty.current = false; };
     const checkBusy = () => updates.checkBusy();
     const external = (event: MouseEvent) => {
       if (!runningStandalone()) return;
@@ -41,7 +52,7 @@ export function ScmPwa() {
       if (["https:", "http:"].includes(url.protocol) && (url.origin !== location.origin || !url.pathname.startsWith(SCM_SCOPE))) { link.target = "_blank"; link.rel = "noopener noreferrer"; }
     };
     window.addEventListener("beforeinstallprompt", onInstall); window.addEventListener("appinstalled", onInstalled);
-    window.addEventListener("scm:pending-writes", checkBusy); document.addEventListener("input", onEdit, true); document.addEventListener("change", onEdit, true); document.addEventListener("click", external, true);
+    window.addEventListener("scm:pending-writes", checkBusy); document.addEventListener("input", onEdit, true); document.addEventListener("change", onEdit, true); document.addEventListener("submit", onSubmit, true); document.addEventListener("click", external, true);
     const interval = window.setInterval(checkBusy, 500);
     const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     setIos(apple);
@@ -65,7 +76,7 @@ export function ScmPwa() {
       window.removeEventListener("focus", checkUpdates); window.removeEventListener("online", checkUpdates);
       window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("pageshow", restored);
       standalone.removeEventListener("change", checkMode); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("appinstalled", onInstalled); window.removeEventListener("scm:pending-writes", checkBusy);
-      document.removeEventListener("input", onEdit, true); document.removeEventListener("change", onEdit, true); document.removeEventListener("click", external, true); document.removeEventListener("visibilitychange", checkUpdates);
+      document.removeEventListener("input", onEdit, true); document.removeEventListener("change", onEdit, true); document.removeEventListener("submit", onSubmit, true); document.removeEventListener("click", external, true); document.removeEventListener("visibilitychange", checkUpdates);
     };
   }, []);
   useEffect(() => {

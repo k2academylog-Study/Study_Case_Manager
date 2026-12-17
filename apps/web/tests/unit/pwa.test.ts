@@ -28,7 +28,8 @@ describe("SCM path and service-worker boundaries", () => {
     const handlers: Record<string, (event: any) => void> = {};
     const stores = new Map<string, Map<string, Response>>();
     const network: { url: string; cache?: string; credentials?: string }[] = [];
-    const self = { location: { origin: "https://academy.example" }, clients: { claim: async () => {} }, addEventListener: (type: string, handler: (event: any) => void) => { handlers[type] = handler; } };
+    let skipped = 0;
+    const self = { location: { origin: "https://academy.example" }, clients: { claim: async () => {} }, skipWaiting: async () => { skipped++; }, addEventListener: (type: string, handler: (event: any) => void) => { handlers[type] = handler; } };
     const caches = {
       open: async (name: string) => { const data = stores.get(name) || new Map(); stores.set(name, data); return { put: async (key: string, value: Response) => { data.set(key, value); }, match: async (key: string) => data.get(key) }; },
       keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name),
@@ -52,5 +53,11 @@ describe("SCM path and service-worker boundaries", () => {
     stores.set("public-website-cache", new Map()); stores.set("scm-pwa-static-obsolete", new Map());
     handlers.activate({ waitUntil: (promise: Promise<unknown>) => { installed = promise; } }); await installed;
     expect(stores.has("public-website-cache")).toBe(true); expect(stores.has("scm-pwa-static-obsolete")).toBe(false);
+    handlers.message({ data: { type: "SCM_SKIP_WAITING" }, origin: "https://evil.example", waitUntil: () => {} });
+    handlers.message({ data: { type: "SCM_SKIP_WAITING" }, source: { url: "https://academy.example/about" }, waitUntil: () => {} });
+    expect(skipped).toBe(0);
+    handlers.message({ data: { type: "SCM_SKIP_WAITING" }, source: { url: "https://academy.example/scm/staff/attendance" }, waitUntil: () => {} });
+    handlers.message({ data: { type: "SCM_SKIP_WAITING" }, origin: "https://academy.example", waitUntil: () => {} });
+    expect(skipped).toBe(2);
   });
 });

@@ -5,8 +5,10 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardCheck,
   Clock,
   Download,
@@ -41,6 +43,8 @@ export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) 
   const [subjectId, setSubjectId] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [modeFilter, setModeFilter] = useState<"all" | "pending" | "completed">("all");
+  const [completedCollapsed, setCompletedCollapsed] = useState<boolean>(false);
+  const [modeTrackerCollapsed, setModeTrackerCollapsed] = useState<boolean>(false);
 
   const classes = useMemo(
     () => list(data, "classes").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })),
@@ -690,7 +694,7 @@ export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) 
 
       {/* Completed Syllabus by Class, Batch & Subject */}
       <section className="panel padded-panel" aria-labelledby="completed-syllabus-heading">
-        <div className="panel-head" style={{ marginBottom: 12 }}>
+        <div className="panel-head" style={{ marginBottom: completedCollapsed ? 0 : 12, flexWrap: "wrap", gap: 10 }}>
           <div>
             <h2 id="completed-syllabus-heading">Completed syllabus</h2>
             <p>Completed chapters, topics, and subtopics grouped by Class, Batch, and Subject</p>
@@ -702,106 +706,127 @@ export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) 
             <span style={{ fontSize: ".78rem", fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }}>
               {completedTopicsTotal} {completedTopicsTotal === 1 ? "topic" : "topics"} completed
             </span>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={!completedCollapsed}
+              aria-controls="completed-syllabus-body"
+              onClick={() => setCompletedCollapsed(prev => !prev)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 11px",
+                fontSize: ".8rem",
+              }}
+            >
+              {completedCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+              {completedCollapsed ? "Expand" : "Collapse"}
+            </button>
           </div>
         </div>
 
-        {tracker.completedSyllabus.length > 0 ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Class &amp; Batch</th>
-                  <th>Subject</th>
-                  <th>Staff member</th>
-                  <th>Chapter</th>
-                  <th>Completed items</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tracker.completedSyllabus.map(row => (
-                  <tr key={row.key}>
-                    <td>
-                      <strong>{row.className}</strong> · {row.batchName}
-                    </td>
-                    <td>
-                      <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".8rem" }}>
-                        {row.subjectName}
-                      </span>
-                    </td>
-                    <td>{row.staffName}</td>
-                    <td>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                        <strong style={{ color: "#0f172a" }}>{row.chapterName}</strong>
-                        <span
-                          style={{
-                            alignSelf: "flex-start",
-                            fontSize: ".72rem",
-                            fontWeight: 700,
-                            padding: "2px 8px",
-                            borderRadius: 999,
-                            background: row.chapterCompleted ? "#dcfce7" : "#eff6ff",
-                            color: row.chapterCompleted ? "#15803d" : "#1d4ed8",
-                            border: row.chapterCompleted ? "1px solid #86efac" : "1px solid #bfdbfe",
-                          }}
-                        >
-                          {row.chapterCompleted
-                            ? "Chapter completed"
-                            : `${row.completedTopicsCount} / ${row.totalTopics} topics completed`}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                        {row.completedTopicNames.map(topicName => (
-                          <span
-                            key={`t-${topicName}`}
-                            style={{
-                              fontSize: ".75rem",
-                              fontWeight: 600,
-                              padding: "2px 8px",
-                              borderRadius: 999,
-                              background: "#dcfce7",
-                              color: "#166534",
-                              border: "1px solid #bbf7d0",
-                            }}
-                          >
-                            {topicName}
+        {!completedCollapsed && (
+          <div id="completed-syllabus-body">
+            {tracker.completedSyllabus.length > 0 ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Class &amp; Batch</th>
+                      <th>Subject</th>
+                      <th>Staff member</th>
+                      <th>Chapter</th>
+                      <th>Completed items</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tracker.completedSyllabus.map(row => (
+                      <tr key={row.key}>
+                        <td>
+                          <strong>{row.className}</strong> · {row.batchName}
+                        </td>
+                        <td>
+                          <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".8rem" }}>
+                            {row.subjectName}
                           </span>
-                        ))}
-                        {row.completedSubtopicNames.map(subName => (
-                          <span
-                            key={`s-${subName}`}
-                            style={{
-                              fontSize: ".75rem",
-                              fontWeight: 600,
-                              padding: "2px 8px",
-                              borderRadius: 999,
-                              background: "#ecfdf5",
-                              color: "#047857",
-                              border: "1px solid #a7f3d0",
-                            }}
-                          >
-                            {subName}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        </td>
+                        <td>{row.staffName}</td>
+                        <td>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            <strong style={{ color: "#0f172a" }}>{row.chapterName}</strong>
+                            <span
+                              style={{
+                                alignSelf: "flex-start",
+                                fontSize: ".72rem",
+                                fontWeight: 700,
+                                padding: "2px 8px",
+                                borderRadius: 999,
+                                background: row.chapterCompleted ? "#dcfce7" : "#eff6ff",
+                                color: row.chapterCompleted ? "#15803d" : "#1d4ed8",
+                                border: row.chapterCompleted ? "1px solid #86efac" : "1px solid #bfdbfe",
+                              }}
+                            >
+                              {row.chapterCompleted
+                                ? "Chapter completed"
+                                : `${row.completedTopicsCount} / ${row.totalTopics} topics completed`}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                            {row.completedTopicNames.map(topicName => (
+                              <span
+                                key={`t-${topicName}`}
+                                style={{
+                                  fontSize: ".75rem",
+                                  fontWeight: 600,
+                                  padding: "2px 8px",
+                                  borderRadius: 999,
+                                  background: "#dcfce7",
+                                  color: "#166534",
+                                  border: "1px solid #bbf7d0",
+                                }}
+                              >
+                                {topicName}
+                              </span>
+                            ))}
+                            {row.completedSubtopicNames.map(subName => (
+                              <span
+                                key={`s-${subName}`}
+                                style={{
+                                  fontSize: ".75rem",
+                                  fontWeight: 600,
+                                  padding: "2px 8px",
+                                  borderRadius: 999,
+                                  background: "#ecfdf5",
+                                  color: "#047857",
+                                  border: "1px solid #a7f3d0",
+                                }}
+                              >
+                                {subName}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty
+                title="No completed syllabus items yet"
+                text="Completed chapters, topics, and subtopics will appear here by Class, Batch, and Subject once recorded."
+              />
+            )}
           </div>
-        ) : (
-          <Empty
-            title="No completed syllabus items yet"
-            text="Completed chapters, topics, and subtopics will appear here by Class, Batch, and Subject once recorded."
-          />
         )}
       </section>
 
       {/* Mode Tracker: Practice Modes Conducted per Chapter by Class, Batch & Subject */}
       <section className="panel padded-panel" aria-labelledby="mode-tracker-heading">
-        <div className="panel-head" style={{ marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
+        <div className="panel-head" style={{ marginBottom: modeTrackerCollapsed ? 0 : 12, flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span className="feature-icon amber"><ClipboardCheck size={18} /></span>
             <div>
@@ -810,155 +835,182 @@ export function SyllabusTracker({ data, run }: { data: Data; run: RunCommand }) 
             </div>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter mode tracker status"
-            style={{
-              display: "inline-flex",
-              background: "#f1f5f9",
-              padding: 3,
-              borderRadius: 8,
-              border: "1px solid #e2e8f0",
-            }}
-          >
-            {([
-              ["all", `All (${modeTracker.rows.length})`],
-              ["pending", `Pending (${modePendingCount})`],
-              ["completed", `All conducted (${modeCompletedCount})`],
-            ] as const).map(([key, label]) => {
-              const active = modeFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setModeFilter(key)}
-                  style={{
-                    padding: "5px 11px",
-                    borderRadius: 6,
-                    border: "none",
-                    fontSize: ".78rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    background: active ? "#ffffff" : "transparent",
-                    color: active ? "var(--cobalt-dark)" : "#64748b",
-                    boxShadow: active ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div
+              role="tablist"
+              aria-label="Filter mode tracker status"
+              style={{
+                display: "inline-flex",
+                background: "#f1f5f9",
+                padding: 3,
+                borderRadius: 8,
+                border: "1px solid #e2e8f0",
+              }}
+            >
+              {([
+                ["all", `All (${modeTracker.rows.length})`],
+                ["pending", `Pending (${modePendingCount})`],
+                ["completed", `All conducted (${modeCompletedCount})`],
+              ] as const).map(([key, label]) => {
+                const active = modeFilter === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setModeFilter(key);
+                      if (modeTrackerCollapsed) setModeTrackerCollapsed(false);
+                    }}
+                    style={{
+                      padding: "5px 11px",
+                      borderRadius: 6,
+                      border: "none",
+                      fontSize: ".78rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      background: active ? "#ffffff" : "transparent",
+                      color: active ? "var(--cobalt-dark)" : "#64748b",
+                      boxShadow: active ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-expanded={!modeTrackerCollapsed}
+              aria-controls="mode-tracker-body"
+              onClick={() => setModeTrackerCollapsed(prev => !prev)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 11px",
+                fontSize: ".8rem",
+              }}
+            >
+              {modeTrackerCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+              {modeTrackerCollapsed ? "Expand" : "Collapse"}
+            </button>
           </div>
         </div>
 
-        {modeTracker.unlinkedSessions > 0 && (
-          <Notice>
-            {modeTracker.unlinkedSessions === 1
-              ? "1 older practice session is not linked to a chapter."
-              : `${modeTracker.unlinkedSessions} older practice sessions are not linked to a chapter.`}
-            {" "}Open the attendance record to link its practice activities to a chapter.
-          </Notice>
-        )}
+        {!modeTrackerCollapsed && (
+          <div id="mode-tracker-body">
+            {modeTracker.unlinkedSessions > 0 && (
+              <Notice>
+                {modeTracker.unlinkedSessions === 1
+                  ? "1 older practice session is not linked to a chapter."
+                  : `${modeTracker.unlinkedSessions} older practice sessions are not linked to a chapter.`}
+                {" "}Open the attendance record to link its practice activities to a chapter.
+              </Notice>
+            )}
 
-        {visibleModeRows.length > 0 ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Class &amp; Batch</th>
-                  <th>Subject</th>
-                  <th>Staff member</th>
-                  <th>Chapter</th>
-                  <th>Practice modes</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleModeRows.map(row => {
-                  const conductedSet = new Set(row.conducted);
-                  return (
-                    <tr key={row.key}>
-                      <td>
-                        <strong>{row.className}</strong> · {row.batchName}
-                      </td>
-                      <td>
-                        <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".8rem" }}>
-                          {row.subjectName}
-                        </span>
-                      </td>
-                      <td>{row.staffName}</td>
-                      <td><strong>{row.chapterName}</strong></td>
-                      <td>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                          {row.required.map(mode => {
-                            const done = conductedSet.has(mode);
-                            return (
-                              <span
-                                key={mode}
-                                style={{
-                                  fontSize: ".73rem",
-                                  fontWeight: 700,
-                                  padding: "2px 8px",
-                                  borderRadius: 999,
-                                  background: done ? "#dcfce7" : "#fef2f2",
-                                  color: done ? "#15803d" : "#b91c1c",
-                                  border: done ? "1px solid #86efac" : "1px solid #fecaca",
-                                }}
-                              >
-                                {done ? "✓ " : "○ "}
-                                {mode}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            padding: "3px 10px",
-                            borderRadius: 999,
-                            fontSize: ".76rem",
-                            fontWeight: 700,
-                            whiteSpace: "nowrap",
-                            background: row.allConducted
-                              ? "#dcfce7"
-                              : row.conducted.length > 0
-                                ? "#fef3c7"
-                                : "#fef2f2",
-                            color: row.allConducted
-                              ? "#15803d"
-                              : row.conducted.length > 0
-                                ? "#b45309"
-                                : "#b91c1c",
-                            border: row.allConducted
-                              ? "1px solid #86efac"
-                              : row.conducted.length > 0
-                                ? "1px solid #fcd34d"
-                                : "1px solid #fecaca",
-                          }}
-                        >
-                          {row.allConducted
-                            ? `All conducted (${row.conducted.length}/${row.required.length})`
-                            : row.conducted.length > 0
-                              ? `Partial (${row.conducted.length}/${row.required.length})`
-                              : `Not started (0/${row.required.length})`}
-                        </span>
-                      </td>
+            {visibleModeRows.length > 0 ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Class &amp; Batch</th>
+                      <th>Subject</th>
+                      <th>Staff member</th>
+                      <th>Chapter</th>
+                      <th>Practice modes</th>
+                      <th>Status</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {visibleModeRows.map(row => {
+                      const conductedSet = new Set(row.conducted);
+                      return (
+                        <tr key={row.key}>
+                          <td>
+                            <strong>{row.className}</strong> · {row.batchName}
+                          </td>
+                          <td>
+                            <span style={{ padding: "2px 8px", borderRadius: 6, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", fontWeight: 700, fontSize: ".8rem" }}>
+                              {row.subjectName}
+                            </span>
+                          </td>
+                          <td>{row.staffName}</td>
+                          <td><strong>{row.chapterName}</strong></td>
+                          <td>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                              {row.required.map(mode => {
+                                const done = conductedSet.has(mode);
+                                return (
+                                  <span
+                                    key={mode}
+                                    style={{
+                                      fontSize: ".73rem",
+                                      fontWeight: 700,
+                                      padding: "2px 8px",
+                                      borderRadius: 999,
+                                      background: done ? "#dcfce7" : "#fef2f2",
+                                      color: done ? "#15803d" : "#b91c1c",
+                                      border: done ? "1px solid #86efac" : "1px solid #fecaca",
+                                    }}
+                                  >
+                                    {done ? "✓ " : "○ "}
+                                    {mode}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                padding: "3px 10px",
+                                borderRadius: 999,
+                                fontSize: ".76rem",
+                                fontWeight: 700,
+                                whiteSpace: "nowrap",
+                                background: row.allConducted
+                                  ? "#dcfce7"
+                                  : row.conducted.length > 0
+                                    ? "#fef3c7"
+                                    : "#fef2f2",
+                                color: row.allConducted
+                                  ? "#15803d"
+                                  : row.conducted.length > 0
+                                    ? "#b45309"
+                                    : "#b91c1c",
+                                border: row.allConducted
+                                  ? "1px solid #86efac"
+                                  : row.conducted.length > 0
+                                    ? "1px solid #fcd34d"
+                                    : "1px solid #fecaca",
+                              }}
+                            >
+                              {row.allConducted
+                                ? `All conducted (${row.conducted.length}/${row.required.length})`
+                                : row.conducted.length > 0
+                                  ? `Partial (${row.conducted.length}/${row.required.length})`
+                                  : `Not started (0/${row.required.length})`}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty
+                title="No chapter practice mode records in this scope"
+                text="Practice mode tracking appears for active teaching assignments with curriculum chapters."
+              />
+            )}
           </div>
-        ) : (
-          <Empty
-            title="No chapter practice mode records in this scope"
-            text="Practice mode tracking appears for active teaching assignments with curriculum chapters."
-          />
         )}
       </section>
     </div>

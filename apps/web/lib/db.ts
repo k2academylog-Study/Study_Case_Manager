@@ -431,67 +431,57 @@ export const actor = cache(async (portal?: Portal) => {
   let psychologistActive = true;
 
   try {
-    const service = serviceDb();
-    const [actorRpc, profileLookup, pwdLookup, psychLookup] = await Promise.all([
-      client.rpc("current_actor").maybeSingle().then(r => r.data).catch(() => null),
-      service
-        .from("profiles")
-        .select("institution_id, staff_id, display_name, active, user_roles(role), staff(active)")
-        .eq("user_id", userId)
-        .eq("active", true)
-        .maybeSingle(),
-      service
-        .from("profiles")
-        .select("must_change_password")
-        .eq("user_id", userId)
-        .maybeSingle()
-        .then(r => r.data)
-        .catch(() => null),
-      service
-        .from("psychologist_profiles")
-        .select("id, institution_id, account_status")
-        .eq("user_id", userId)
-        .then(r => r.data)
-        .catch(() => null),
-    ]);
-
-    if (actorRpc) {
-      membership = actorRpc as {
-        institution_id: string;
-        role: ActorRole;
-        staff_id: string | null;
-        display_name: string;
-      };
-    }
-
-    const profile = profileLookup.data;
-    if (profile) {
-      dbMustChange = Boolean((pwdLookup as { must_change_password?: boolean } | null)?.must_change_password);
-
-      if (!membership) {
-        const roles = Array.isArray(profile.user_roles) ? profile.user_roles : [profile.user_roles];
-        const role = roles?.[0]?.role as ActorRole | undefined;
-        const staffObj = Array.isArray(profile.staff) ? profile.staff[0] : profile.staff;
-        const staffActive = !profile.staff_id || staffObj?.active !== false;
-        if (role && (role === "admin" || (profile.staff_id && staffActive))) {
-          membership = {
-            institution_id: profile.institution_id,
-            role,
-            staff_id: profile.staff_id,
-            display_name: profile.display_name,
-          };
-        }
+    // Consolidate auth, role, staff-active, password-setup, and psychologist status into 1 SQL round-trip.
+    const { rows } = await execWithContext<{
+      institution_id: string;
+      role: ActorRole | null;
+      staff_id: string | null;
+      display_name: string;
+      must_change_password: boolean | null;
+      staff_active: boolean | null;
+      psychologist_id: string | null;
+      psychologist_status: string | null;
+    }>(
+      { asService: true },
+      `SELECT
+         p.institution_id::text AS institution_id,
+         ur.role::text AS role,
+         p.staff_id::text AS staff_id,
+         p.display_name,
+         p.must_change_password,
+         st.active AS staff_active,
+         pp.id::text AS psychologist_id,
+         pp.account_status AS psychologist_status
+       FROM public.profiles p
+       JOIN public.user_roles ur ON ur.profile_id = p.id
+       LEFT JOIN public.staff st ON st.id = p.staff_id
+       LEFT JOIN public.psychologist_profiles pp
+         ON pp.user_id = p.user_id AND pp.institution_id = p.institution_id
+       WHERE p.user_id = $1 AND p.active = true
+       ORDER BY p.created_at ASC
+       LIMIT 1`,
+      [userId]
+    );
+    const row = rows[0];
+    if (row) {
+      dbMustChange = Boolean(row.must_change_password);
+      const role = row.role;
+      const staffActive = !row.staff_id || row.staff_active !== false;
+      if (role && (role === "admin" || (row.staff_id && staffActive))) {
+        membership = {
+          institution_id: row.institution_id,
+          role,
+          staff_id: row.staff_id,
+          display_name: row.display_name,
+        };
       }
-    }
-
-    if (membership?.role === "psychologist") {
-      const rows = Array.isArray(psychLookup) ? (psychLookup as Array<{ id: string; institution_id: string; account_status: string }>) : [];
-      const psychProfile = rows.find(row => row.institution_id === membership?.institution_id);
-      if (psychProfile) {
-        psychologistId = psychProfile.id;
-        psychologistActive = psychProfile.account_status === "active";
-      } else {
-        psychologistActive = false;
+      if (membership?.role === "psychologist") {
+        if (row.psychologist_id) {
+          psychologistId = row.psychologist_id;
+          psychologistActive = row.psychologist_status === "active";
+        } else {
+          psychologistActive = false;
+        }
       }
     }
   } catch (e) {

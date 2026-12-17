@@ -3,6 +3,7 @@ import { z } from "zod";
 import { database } from "@/lib/db";
 import { adminSession, fullyAuthenticated, sameOrigin } from "@/lib/website-auth";
 import { homeSchema } from "@/lib/home-content";
+import { invalidatePublishedHomeCache } from "@/lib/home-store";
 export const runtime = "nodejs";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const inputSchema = z.object({ action: z.enum(["save", "publish", "discard", "restore"]), version: z.number().int().positive(), content: homeSchema.optional(), revisionId: z.uuid().optional() }).strict();
@@ -42,6 +43,9 @@ export async function POST(request: Request) {
     await client.query("INSERT INTO k2_website.audit_logs(admin_id,action,detail) VALUES($1,$2,$3)", [admin.id, `content_${input.action}`, `Website version ${input.version}`]);
     const state = await client.query("SELECT version,published_version,updated_at,published_at FROM k2_website.home_content WHERE id='home'");
     await client.query("COMMIT");
+    if (input.action === "publish") {
+      await invalidatePublishedHomeCache();
+    }
     return json({ ...state.rows[0], ok: true });
   } catch {
     await client?.query("ROLLBACK").catch(() => {});

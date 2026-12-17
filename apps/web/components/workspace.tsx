@@ -30,6 +30,7 @@ import { StudentObservationsPage } from "./student-observations";
 import { UploadMarksPage } from "./upload-marks";
 import { SchoolMarksPage } from "./school-marks";
 import { IntegrationCheck } from "./integration-check";
+import { AcademicYearReset } from "./academic-year-reset";
 import { WorkTopics } from "./work-topics";
 import { Shell, type ShellNotification } from "./shell";
 import { PsychologistManagement } from "./psychologist-admin";
@@ -289,11 +290,63 @@ export function Workspace({
 
   useEffect(() => {
     if (demo || (effectiveRole === "admin" && route !== "notifications")) return;
-    const feed = new EventSource(scmPath(`/api/academic/notifications?portal=${role}`));
-    feed.onopen = () => router.refresh();
-    feed.onmessage = () => router.refresh();
-    return () => feed.close();
-  }, [demo, effectiveRole, route, router]);
+    let active = true;
+    let baseline: string | null | undefined;
+    let lastCheckedAt = 0;
+    let lastActivityAt = Date.now();
+
+    const checkNotifications = async (force = false) => {
+      if (!active || document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 90_000) return;
+      lastCheckedAt = now;
+      try {
+        const res = await scmFetch(`/api/academic/notifications?portal=${role}`, { cache: "no-store" });
+        if (!res.ok || !active) return;
+        const payload = (await res.json().catch(() => null)) as { latest?: string | null } | null;
+        if (!payload || !active) return;
+        const nextLatest = payload.latest ?? null;
+        if (baseline === undefined) {
+          baseline = nextLatest;
+          return;
+        }
+        if (nextLatest !== baseline) {
+          baseline = nextLatest;
+          router.refresh();
+        }
+      } catch {}
+    };
+
+    const onActivity = () => {
+      lastActivityAt = Date.now();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void checkNotifications(false);
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      // Only poll while tab is visible AND user interacted within the last 5 minutes so Neon can scale to zero when idle.
+      if (document.visibilityState === "visible" && Date.now() - lastActivityAt <= 5 * 60 * 1000) {
+        void checkNotifications(true);
+      }
+    }, 120_000);
+
+    window.addEventListener("pointerdown", onActivity, { passive: true });
+    window.addEventListener("keydown", onActivity, { passive: true });
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [demo, effectiveRole, role, route, router]);
 
   const data = useMemo<Data>(() => {
     if (!demo) return source;
@@ -823,6 +876,13 @@ export function Workspace({
             </div>
             <IntegrationCheck online={online} />
           </section>
+        )}
+        {route === "settings" && effectiveRole === "admin" && (
+          <AcademicYearReset
+            academicYears={list(data, "academic_years")}
+            run={run}
+            onPurged={message => setFeedback(message)}
+          />
         )}
       </>
     ) : (

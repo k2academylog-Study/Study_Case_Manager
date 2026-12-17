@@ -135,10 +135,10 @@ async function finishRun(
     );
   }
 
-  for (const t of tools) {
+  if (tools.length > 0) {
     await pool.query(
-      "insert into public.ai_tool_execution_logs(institution_id, run_id, tool, result_count, status) values($1, $2, $3, $4, 'completed')",
-      [actor.institutionId, runId, t.tool, t.count]
+      "insert into public.ai_tool_execution_logs(institution_id, run_id, tool, result_count, status) select $1, $2, t, c, 'completed' from unnest($3::text[], $4::int[]) as u(t, c)",
+      [actor.institutionId, runId, tools.map(t => t.tool), tools.map(t => t.count)]
     );
   }
 }

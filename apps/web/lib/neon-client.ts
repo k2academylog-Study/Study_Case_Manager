@@ -73,7 +73,7 @@ export function getPool(): Pool {
     if (requestStore) {
       const existing = requestStore.pools.get(url);
       if (existing) return existing as Pool;
-      const requestPool = createPool(url, 5, 10_000);
+      const requestPool = createPool(url, 5, 5_000);
       requestStore.pools.set(url, requestPool);
       return requestPool;
     }
@@ -83,7 +83,7 @@ export function getPool(): Pool {
   if (globalForPg.__scmPgPool && globalForPg.__scmPgPoolUrl === url) {
     return globalForPg.__scmPgPool;
   }
-  const pool = createPool(url, 10, 20_000);
+  const pool = createPool(url, 10, 10_000);
   globalForPg.__scmPgPool = pool;
   globalForPg.__scmPgPoolUrl = url;
   return pool;

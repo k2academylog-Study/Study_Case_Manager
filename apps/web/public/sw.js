@@ -1,5 +1,5 @@
 /* SCM only. Bump this version when changing the offline assets or worker. */
-const VERSION = "v1-e582749fcd52cb01";
+const VERSION = "v1-f8d71688e014e84f";
 const CACHE_PREFIX = "scm-pwa-static-";
 const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE = "/scm/";
@@ -10,26 +10,29 @@ const allowed = new Set(ASSETS);
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    for (const path of ASSETS) {
+    await Promise.all(ASSETS.map(async path => {
       const response = await fetch(new Request(path, { cache: "no-store", credentials: "omit" }));
       if (!response.ok || response.redirected || response.type === "opaque") throw new Error("SCM offline assets unavailable");
       await cache.put(path, response);
-    }
+    }));
   })());
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    // Hand control to open SCM tabs immediately; remove old assets alongside it.
-    await Promise.all([
-      self.clients.claim(),
-      caches.keys().then(names => Promise.all(names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE).map(name => caches.delete(name)))),
-    ]);
+    // Hand control to open SCM tabs first, then remove obsolete caches.
+    await self.clients.claim();
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE).map(name => caches.delete(name)));
   })());
 });
 self.addEventListener("message", event => {
-  if (!event.source || !event.source.url) return;
-  const source = new URL(event.source.url);
-  if (source.origin === self.location.origin && source.pathname.startsWith(SCOPE) && event.data?.type === "SCM_SKIP_WAITING") event.waitUntil(self.skipWaiting());
+  if (event.data?.type !== "SCM_SKIP_WAITING") return;
+  if (event.origin && event.origin !== self.location.origin) return;
+  if (event.source && "url" in event.source && event.source.url) {
+    const source = new URL(event.source.url);
+    if (source.origin !== self.location.origin || !source.pathname.startsWith(SCOPE)) return;
+  }
+  event.waitUntil(self.skipWaiting());
 });
 self.addEventListener("fetch", event => {
   const request = event.request, url = new URL(request.url);

@@ -512,6 +512,80 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       }
     }
   }
+  if (command.operation === "purge-academic-year") {
+    const year = rows("academic_years").find(y => y.id === command.academicYearId);
+    if (!year) throw new Error("Selected academic year was not found.");
+    if (String(year.name ?? "").trim() !== command.confirmYearName.trim()) {
+      throw new Error(`Confirmation name did not match "${String(year.name ?? "")}".`);
+    }
+    const startsOn = String(year.starts_on ?? "").slice(0, 10);
+    const endsOn = String(year.ends_on ?? "").slice(0, 10);
+    const inRange = (raw: unknown) => {
+      const d = String(raw ?? "").slice(0, 10);
+      return Boolean(d && startsOn && endsOn && d >= startsOn && d <= endsOn);
+    };
+    const batchIds = new Set(
+      rows("batches").filter(b => b.academic_year_id === command.academicYearId).map(b => String(b.id)),
+    );
+    const saIds = new Set(
+      rows("staff_assignments").filter(a => batchIds.has(String(a.batch_id))).map(a => String(a.id)),
+    );
+    const removedTtIds = new Set(
+      rows("timetable_entries")
+        .filter(t => batchIds.has(String(t.batch_id)) || saIds.has(String(t.staff_assignment_id)) || inRange(t.starts_at))
+        .map(t => String(t.id)),
+    );
+    const removedSessionIds = new Set(
+      rows("class_sessions")
+        .filter(s => saIds.has(String(s.staff_assignment_id)) || removedTtIds.has(String(s.timetable_id)) || inRange(s.date))
+        .map(s => String(s.id)),
+    );
+    const removedProgressIds = new Set(
+      rows("topic_progress").filter(p => saIds.has(String(p.staff_assignment_id))).map(p => String(p.id)),
+    );
+    const removedAssessmentIds = new Set(
+      rows("assessments").filter(a => saIds.has(String(a.staff_assignment_id)) || inRange(a.assessment_on)).map(a => String(a.id)),
+    );
+    const removedAssignmentIds = new Set(
+      rows("assignments").filter(a => saIds.has(String(a.staff_assignment_id)) || inRange(a.assigned_on)).map(a => String(a.id)),
+    );
+    const removedExamIds = new Set(
+      rows("school_exams").filter(e => batchIds.has(String(e.batch_id)) || inRange(e.exam_on)).map(e => String(e.id)),
+    );
+    const removedInterventionIds = new Set(
+      rows("academic_interventions").filter(i => inRange(i.target_on ?? i.created_at)).map(i => String(i.id)),
+    );
+
+    next.attendance_records = rows("attendance_records").filter(r => !removedSessionIds.has(String(r.session_id)));
+    next.session_topics = rows("session_topics").filter(r => !removedSessionIds.has(String(r.session_id)));
+    next.session_subtopics = rows("session_subtopics").filter(r => !removedSessionIds.has(String(r.session_id)));
+    next.student_observations = rows("student_observations").filter(
+      r => !removedSessionIds.has(String(r.session_id)) && !( !r.session_id && inRange(r.observed_on ?? r.created_at) ),
+    );
+    next.class_sessions = rows("class_sessions").filter(r => !removedSessionIds.has(String(r.id)));
+    next.timetable_entries = rows("timetable_entries").filter(r => !removedTtIds.has(String(r.id)));
+    next.syllabus_progress_history = rows("syllabus_progress_history").filter(r => !removedProgressIds.has(String(r.progress_id)));
+    next.topic_progress = rows("topic_progress").filter(r => !removedProgressIds.has(String(r.id)));
+    next.syllabus_targets = rows("syllabus_targets").filter(r => !saIds.has(String(r.staff_assignment_id)));
+    next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(r => !batchIds.has(String(r.batch_id)) && !inRange(r.period_start));
+    next.chapter_practice_reminders = rows("chapter_practice_reminders").filter(r => !batchIds.has(String(r.batch_id)) && !inRange(r.due_on));
+    next.assessment_questions = rows("assessment_questions").filter(r => !removedAssessmentIds.has(String(r.assessment_id)));
+    next.assessment_scores = rows("assessment_scores").filter(r => !removedAssessmentIds.has(String(r.assessment_id)));
+    next.assessment_topics = rows("assessment_topics").filter(r => !removedAssessmentIds.has(String(r.assessment_id)));
+    next.assessments = rows("assessments").filter(r => !removedAssessmentIds.has(String(r.id)));
+    next.assignment_submissions = rows("assignment_submissions").filter(r => !removedAssignmentIds.has(String(r.assignment_id)));
+    next.assignment_topics = rows("assignment_topics").filter(r => !removedAssignmentIds.has(String(r.assignment_id)));
+    next.assignments = rows("assignments").filter(r => !removedAssignmentIds.has(String(r.id)));
+    next.school_marks = rows("school_marks").filter(r => !removedExamIds.has(String(r.exam_id)));
+    next.school_exams = rows("school_exams").filter(r => !removedExamIds.has(String(r.id)));
+    next.school_exam_schedule = rows("school_exam_schedule").filter(r => !inRange(r.exam_on));
+    next.calendar_events = rows("calendar_events").filter(r => !batchIds.has(String(r.batch_id)) && !(!r.batch_id && inRange(r.starts_at)));
+    next.intervention_followups = rows("intervention_followups").filter(r => !removedInterventionIds.has(String(r.intervention_id)));
+    next.academic_interventions = rows("academic_interventions").filter(r => !removedInterventionIds.has(String(r.id)));
+    next.notifications = rows("notifications").filter(r => !inRange(r.published_at ?? r.created_at));
+    next.generated_reports = rows("generated_reports").filter(r => !inRange(r.created_at));
+    return next;
+  }
   return next;
 }
 

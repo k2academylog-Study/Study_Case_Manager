@@ -14,15 +14,24 @@ export function createScmUpdater(
   let ready = false, applying = false, reloading = false, disposed = false;
   let error = "";
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let poll: ReturnType<typeof setInterval> | undefined;
   const watched = new Map<ServiceWorker, () => void>();
   const emit = () => {
     if (!disposed) changed({ available: Boolean(waiting || ready), applying, busy: pendingWrites() > 0, error });
   };
-  const clearTimer = () => { clearTimeout(timeout); timeout = undefined; };
+  const clearTimers = () => {
+    clearTimeout(timeout); timeout = undefined;
+    clearInterval(poll); poll = undefined;
+  };
+  const syncReady = () => {
+    if (target?.state === "activated" || (target && workers.controller === target) || workers.controller !== controller) {
+      ready = true;
+    }
+  };
   const finish = () => {
     if (!applying || !ready || reloading || disposed || pendingWrites() > 0) return;
     reloading = true; waiting = null; ready = false; applying = false; error = "";
-    clearTimer(); emit(); reload();
+    clearTimers(); emit(); reload();
   };
   const watch = (worker: ServiceWorker) => {
     if (watched.has(worker)) return;
@@ -30,13 +39,16 @@ export function createScmUpdater(
       if (disposed || reloading) return;
       if (worker.state === "installed" && workers.controller && worker !== workers.controller) {
         waiting = worker; error = "";
+      } else if (worker.state === "activating" && (worker === waiting || worker === target)) {
+        target = worker;
+        if (workers.controller === worker) ready = true;
       } else if (worker.state === "activated") {
         if (worker === waiting) { waiting = null; ready = true; }
         if (worker === target) ready = true;
       } else if (worker.state === "redundant") {
         if (waiting === worker) waiting = null;
         if (target === worker && applying && !ready) {
-          applying = false; clearTimer(); error = "The update was replaced. Check for the latest version and try again.";
+          applying = false; clearTimers(); error = "The update was replaced. Check for the latest version and try again.";
         }
       }
       finish(); emit();
@@ -60,6 +72,7 @@ export function createScmUpdater(
   const discover = () => {
     if (registration?.waiting) watch(registration.waiting);
     if (registration?.installing) watch(registration.installing);
+    if (registration?.active && registration.active.state === "activating") watch(registration.active);
   };
   return {
     attach(value: ServiceWorkerRegistration) {
@@ -79,21 +92,27 @@ export function createScmUpdater(
         return;
       }
       applying = true; error = ""; target = waiting;
+      syncReady();
       emit();
       if (ready) { finish(); return; }
+      poll = setInterval(() => {
+        syncReady();
+        if (ready) finish();
+      }, 120);
       // Show a retry rather than leaving an unresponsive button indefinitely.
       timeout = setTimeout(() => {
-        if (target?.state === "activated" || workers.controller !== controller) ready = true;
+        syncReady();
         if (ready) { finish(); emit(); return; }
+        clearTimers();
         applying = false;
         error = "The update is taking longer than expected. Please retry.";
         emit();
       }, 8000);
       try { target?.postMessage({ type: "SCM_SKIP_WAITING" }); }
-      catch { clearTimer(); applying = false; error = "Unable to apply the update. Please retry."; emit(); }
+      catch { clearTimers(); applying = false; error = "Unable to apply the update. Please retry."; emit(); }
     },
     dispose() {
-      disposed = true; clearTimer();
+      disposed = true; clearTimers();
       workers.removeEventListener("controllerchange", onController);
       registration?.removeEventListener("updatefound", discover);
       for (const [worker, handler] of watched) worker.removeEventListener("statechange", handler);
