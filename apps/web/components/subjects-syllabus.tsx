@@ -25,7 +25,14 @@ import { list, rowName, type Data, type Item } from "@/lib/catalog";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { StaffSyllabusTargets } from "./staff-syllabus-targets";
 import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
-import { downloadCsv, parseChapterImportRows, readSpreadsheet } from "@/lib/spreadsheet";
+import {
+  downloadCsv,
+  parseSyllabusImportRows,
+  readSpreadsheet,
+  syllabusImportTemplateColumns,
+  syllabusImportTemplateRows,
+  type SyllabusImportRow,
+} from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
 import { Modal, type RunCommand } from "./records";
 
@@ -179,7 +186,7 @@ export function SubjectsSyllabus({
   const [busy, setBusy] = useState(false);
 
   // Import modal states
-  const [importRows, setImportRows] = useState<{ name: string; position: number }[]>([]);
+  const [importRows, setImportRows] = useState<SyllabusImportRow[]>([]);
   const [importFileName, setImportFileName] = useState("");
   const [importError, setImportError] = useState("");
 
@@ -210,7 +217,7 @@ export function SubjectsSyllabus({
     try {
       const sheet = await readSpreadsheet(file);
       const nextPosition = currentChapters.reduce((max, row) => Math.max(max, Number(row.position ?? 0)), 0) + 1;
-      const parsed = parseChapterImportRows(sheet, nextPosition);
+      const parsed = parseSyllabusImportRows(sheet, nextPosition, currentChapters);
       setImportRows(parsed);
       setImportFileName(file.name);
     } catch (err) {
@@ -227,18 +234,17 @@ export function SubjectsSyllabus({
     setNotice({});
     try {
       const syllabusId = await ensureCurriculum();
-      await run({
-        operation: "import",
-        module: "chapters",
-        rows: importRows.map(row => ({
-          name: row.name,
-          syllabus_id: syllabusId,
-          position: row.position
-        }))
-      });
+      const res = (await run({
+        operation: "import-syllabus",
+        syllabusId,
+        rows: importRows,
+      })) as { created?: { chapters?: number; topics?: number; subtopics?: number } } | undefined;
+      const chCount = res?.created?.chapters ?? new Set(importRows.map(r => r.chapterName.toLowerCase())).size;
+      const topCount = res?.created?.topics ?? new Set(importRows.filter(r => r.topicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}`)).size;
+      const subCount = res?.created?.subtopics ?? new Set(importRows.filter(r => r.topicName && r.subtopicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}:${r.subtopicName!.toLowerCase()}`)).size;
       setModalType(null);
       setNotice({
-        success: `Imported ${importRows.length} ${importRows.length === 1 ? "chapter" : "chapters"} into ${String(currentSubject?.name ?? "subject")}.`
+        success: `Imported into ${String(currentSubject?.name ?? "subject")}: ${chCount} ${chCount === 1 ? "chapter" : "chapters"}, ${topCount} ${topCount === 1 ? "topic" : "topics"}, ${subCount} ${subCount === 1 ? "subtopic" : "subtopics"}.`
       });
       setImportRows([]);
       setImportFileName("");
@@ -1034,15 +1040,16 @@ export function SubjectsSyllabus({
 
       {/* ===================== MODALS ===================== */}
 
-      {/* Import Chapters Modal */}
+      {/* Import Syllabus Modal (Chapters, Topics & Subtopics) */}
       {modalType === "import-chapters" && (
         <Modal
-          title={`Import chapters · ${String(currentSubject?.name ?? "Subject")}`}
+          title={`Import chapters, topics & subtopics · ${String(currentSubject?.name ?? "Subject")}`}
           close={() => setModalType(null)}
+          style={{ maxWidth: 820, width: "min(820px, calc(100% - 20px))" }}
         >
           <div className="record-form">
             <Notice>
-              Upload a CSV or Excel (<code>.xlsx</code>) file with a <strong>name</strong> column (and optional <strong>position</strong> column). Up to 300 chapters per upload.
+              Upload a CSV or Excel (<code>.xlsx</code>) file using the template below (<code>chapter</code>, <code>chapter_order</code>, <code>topic</code>, <code>estimated_minutes</code>, <code>weight</code>, <code>subtopic</code>, <code>subtopic_minutes</code>). Existing chapters and topics with matching names are reused automatically without creating duplicates.
             </Notice>
             <div className="row-field">
               <button
@@ -1050,12 +1057,9 @@ export function SubjectsSyllabus({
                 className="button button-ghost"
                 onClick={() =>
                   downloadCsv(
-                    `${String(currentSubject?.name ?? "subject").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-chapters-template`,
-                    ["name", "position"],
-                    [
-                      ["Chapter 1: Foundations", 1],
-                      ["Chapter 2: Core Concepts", 2]
-                    ]
+                    `${String(currentSubject?.name ?? "subject").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-syllabus-template`,
+                    [...syllabusImportTemplateColumns],
+                    syllabusImportTemplateRows()
                   )
                 }
               >
@@ -1066,7 +1070,7 @@ export function SubjectsSyllabus({
                 <input
                   type="file"
                   accept=".csv,.xlsx"
-                  aria-label="Import chapters spreadsheet"
+                  aria-label="Import syllabus spreadsheet"
                   disabled={busy}
                   onChange={e => {
                     void handleChapterSpreadsheet(e.target.files?.[0]);
@@ -1077,26 +1081,60 @@ export function SubjectsSyllabus({
             </div>
             {importFileName && <small style={{ color: "var(--muted)" }}>Selected file: {importFileName}</small>}
             {importError && <Notice type="error">{importError}</Notice>}
-            {importRows.length > 0 && (
-              <div className="table-scroll" style={{ maxHeight: 240 }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Order</th>
-                      <th>Chapter name</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {importRows.map((row, idx) => (
-                      <tr key={idx}>
-                        <td>Chapter {row.position}</td>
-                        <td>{row.name}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {importRows.length > 0 && (() => {
+              const uniqueChapters = new Set(importRows.map(r => r.chapterName.toLowerCase())).size;
+              const uniqueTopics = new Set(importRows.filter(r => r.topicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}`)).size;
+              const uniqueSubtopics = new Set(importRows.filter(r => r.topicName && r.subtopicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}:${r.subtopicName!.toLowerCase()}`)).size;
+              return (
+                <>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <span className="tag">{uniqueChapters} {uniqueChapters === 1 ? "chapter" : "chapters"}</span>
+                    <span className="tag">{uniqueTopics} {uniqueTopics === 1 ? "topic" : "topics"}</span>
+                    <span className="tag">{uniqueSubtopics} {uniqueSubtopics === 1 ? "subtopic" : "subtopics"}</span>
+                  </div>
+                  <div className="table-scroll" style={{ maxHeight: 280 }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Order</th>
+                          <th>Chapter</th>
+                          <th>Topic</th>
+                          <th>Subtopic</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importRows.map((row, idx) => (
+                          <tr key={idx}>
+                            <td>Ch {row.chapterPosition}</td>
+                            <td><strong>{row.chapterName}</strong></td>
+                            <td>
+                              {row.topicName ? (
+                                <span>
+                                  {row.topicName}{" "}
+                                  <small style={{ color: "var(--muted)" }}>({row.estimatedMinutes}m · w{row.weight})</small>
+                                </span>
+                              ) : (
+                                <span style={{ color: "var(--muted)" }}>—</span>
+                              )}
+                            </td>
+                            <td>
+                              {row.subtopicName ? (
+                                <span>
+                                  {row.subtopicName}{" "}
+                                  <small style={{ color: "var(--muted)" }}>({row.subtopicMinutes}m)</small>
+                                </span>
+                              ) : (
+                                <span style={{ color: "var(--muted)" }}>—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
             <div className="form-actions">
               <button className="button button-secondary" type="button" onClick={() => setModalType(null)} disabled={busy}>
                 Cancel
@@ -1107,7 +1145,7 @@ export function SubjectsSyllabus({
                 disabled={busy || importRows.length === 0}
                 onClick={() => void handleImportChapters()}
               >
-                {busy ? "Importing…" : `Import ${importRows.length || ""} ${importRows.length === 1 ? "chapter" : "chapters"}`}
+                {busy ? "Importing…" : `Import ${importRows.length || ""} ${importRows.length === 1 ? "row" : "rows"}`}
               </button>
             </div>
           </div>

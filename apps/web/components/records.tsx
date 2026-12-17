@@ -786,7 +786,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
     setBusy(true);setNotice({});
     try{
       const source=await readSpreadsheet(file);
-      const sheet=module==="students"?source.filter(row=>Object.values(row).some(v=>v.trim())):source;
+      const sheet=source.filter(row=>Object.values(row).some(v=>String(v??"").trim()));
       if(!sheet.length || sheet.length>300)throw new Error("Import between 1 and 300 rows.");
       if(module==="students" && !("class_id" in sheet[0])){
         const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
@@ -795,15 +795,35 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
         else await saveImport(plan.rows);
         return;
       }
-      const rows=sheet.map(row=>Object.fromEntries((spec.fields??[]).map(field=>[field.key,importValue(field,row[field.key],data)])));
+      const rows=sheet.map(row=>Object.fromEntries((spec.fields??[]).map(field=>{
+        const raw=row[field.key] ?? row[field.label.toLowerCase()];
+        if(!raw && field.key==="estimated_minutes") return [field.key, module==="subtopics" ? 15 : 45];
+        if(!raw && (field.key==="weight" || field.key==="position")) return [field.key, 1];
+        return [field.key,importValue(field,raw,data)];
+      })));
       await saveImport(rows);
     }catch(error){setNotice({error:(error as Error).message});}finally{setBusy(false);}
   }
+  const templateRowsForModule = (): unknown[][] => {
+    if (module === "chapters") {
+      const sylName = String(list(data, "syllabi")[0]?.name ?? "Physics Curriculum - Class 11");
+      return [["Chapter 1: Foundations", sylName, 1]];
+    }
+    if (module === "topics") {
+      const chName = String(list(data, "chapters")[0]?.name ?? "Chapter 1: Foundations");
+      return [["Core Principles", chName, "Key concepts and formulas", 45, 1]];
+    }
+    if (module === "subtopics") {
+      const topName = String(list(data, "topics")[0]?.name ?? "Core Principles");
+      return [["Basic Terminology", topName, "Definitions and units", 15]];
+    }
+    return [];
+  };
   const syllabusTabs=module==="syllabus"&&base.endsWith("/admin");
   return <>
     <PageHeading title={spec.title} detail={spec.detail}>
       {module==="staff"&&editable&&<StaffInvite staff={allItems} base={base} run={run}/>}
-      {editable&&importable&&<><button type="button" className="button button-ghost" onClick={()=>downloadCsv(module+"-template",module==="students"?studentTemplate:(spec.fields??[]).map(f=>f.key),[])}>CSV template</button><label className="button button-secondary upload-label"><Upload size={15}/>{busy?"Importing…":"Import"}<input aria-label={"Import "+module} disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{void importRows(e.target.files?.[0]);e.target.value="";}}/></label></>}
+      {editable&&importable&&<><button type="button" className="button button-ghost" onClick={()=>downloadCsv(module+"-template",module==="students"?studentTemplate:(spec.fields??[]).map(f=>f.key),templateRowsForModule())}>CSV template</button><label className="button button-secondary upload-label"><Upload size={15}/>{busy?"Importing…":"Import"}<input aria-label={"Import "+module} disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{void importRows(e.target.files?.[0]);e.target.value="";}}/></label></>}
       {profile&&<button className="button button-secondary" onClick={()=>downloadCsv(module,spec.columns,items.map(row=>spec.columns.map(key=>row[key])))}><Download size={15}/> Export</button>}
       {module === "students" && editable && base.endsWith("/admin") && (
         <button

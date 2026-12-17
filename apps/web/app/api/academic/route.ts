@@ -6,6 +6,7 @@ import { modules } from "@/lib/catalog";
 import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { getPool } from "@/lib/neon-client";
 import { AcademicYearPurgeError, purgeAcademicYearData } from "@/lib/academic-year-purge";
+import { importSyllabusHierarchy, SyllabusImportError } from "@/lib/syllabus-import";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 import { resolvePortalFromRequestParts } from "@/lib/portal";
@@ -1050,6 +1051,22 @@ export async function POST(request: Request) {
         batchId: cmd.batchId,
         count: updatedRows.length,
       });
+    }
+    if (cmd.operation === "import-syllabus") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      try {
+        const result = await importSyllabusHierarchy(getPool(), {
+          institutionId: institution_id,
+          syllabusId: cmd.syllabusId,
+          rows: cmd.rows,
+        });
+        return NextResponse.json({ success: true, ...result });
+      } catch (err) {
+        if (err instanceof SyllabusImportError) {
+          return fail(err.message, err.status);
+        }
+        throw err;
+      }
     }
     if (!admin) return fail("Administrator access is required.", 403);
     const { data: staff } = await client.from("staff").select("id,email,name,active").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();

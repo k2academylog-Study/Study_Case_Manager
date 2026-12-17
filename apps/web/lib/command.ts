@@ -134,6 +134,21 @@ const schema=z.discriminatedUnion("operation",[
     batchId: id,
     studentIds: z.array(id).min(1).max(2000),
   }),
+  z.object({
+    operation: z.literal("import-syllabus"),
+    syllabusId: id,
+    rows: z.array(z.object({
+      chapterName: z.string().trim().min(1).max(250),
+      chapterPosition: z.number().int().min(1).max(1000),
+      topicName: z.string().trim().max(250).nullable().optional(),
+      topicDescription: z.string().trim().max(8000).nullable().optional(),
+      estimatedMinutes: z.number().int().min(1).max(10000).optional(),
+      weight: z.number().finite().min(1).max(1000).optional(),
+      subtopicName: z.string().trim().max(250).nullable().optional(),
+      subtopicMinutes: z.number().int().min(1).max(10000).optional(),
+      subtopicDescription: z.string().trim().max(8000).nullable().optional(),
+    })).min(1).max(300),
+  }),
 ]);
 export type Command = z.infer<typeof schema>;
 export const parseCommand = (input:unknown) => schema.safeParse(input);

@@ -60,3 +60,137 @@ export function parseChapterImportRows(rows:Record<string,string>[], startingPos
     return {name,position};
   });
 }
+
+export interface SyllabusImportRow {
+  chapterName: string;
+  chapterPosition: number;
+  topicName: string | null;
+  topicDescription: string | null;
+  estimatedMinutes: number;
+  weight: number;
+  subtopicName: string | null;
+  subtopicMinutes: number;
+  subtopicDescription: string | null;
+}
+
+export const syllabusImportTemplateColumns = [
+  "chapter",
+  "chapter_order",
+  "topic",
+  "estimated_minutes",
+  "weight",
+  "topic_description",
+  "subtopic",
+  "subtopic_minutes",
+  "subtopic_description",
+] as const;
+
+export function syllabusImportTemplateRows(): unknown[][] {
+  return [
+    ["Chapter 1: Foundations", 1, "Core Principles", 45, 1, "Overview and key definitions", "Basic Terminology", 20, "Essential terms and notation"],
+    ["Chapter 1: Foundations", 1, "Core Principles", 45, 1, "", "Worked Examples", 25, "Guided practice problems"],
+    ["Chapter 1: Foundations", 1, "Applications", 40, 2, "Problem-solving strategies", "", "", ""],
+    ["Chapter 2: Core Concepts", 2, "Laws & Formulas", 50, 1, "Derivations and standard formulas", "", "", ""],
+  ];
+}
+
+export function parseSyllabusImportRows(
+  rows: Record<string, string>[],
+  startingPosition = 1,
+  existingChapters: Array<Record<string, unknown>> = [],
+): SyllabusImportRow[] {
+  const nonEmpty = rows.filter(row => Object.values(row).some(v => String(v ?? "").trim()));
+  if (!nonEmpty.length) throw new Error("No syllabus rows found in the file.");
+  if (nonEmpty.length > 300) throw new Error("Import between 1 and 300 syllabus rows at a time.");
+
+  const chapterPositions = new Map<string, number>();
+  for (const ch of existingChapters) {
+    const key = String(ch.name ?? "").trim().toLowerCase();
+    const pos = Number(ch.position ?? 0);
+    if (key && Number.isInteger(pos) && pos >= 1 && !chapterPositions.has(key)) {
+      chapterPositions.set(key, pos);
+    }
+  }
+  let nextAutoPosition = Math.max(1, startingPosition);
+
+  return nonEmpty.map((row, index) => {
+    const rowLabel = `Row ${index + 2}`;
+    const rawChapter = row.chapter ?? row["chapter name"] ?? row.chapter_name ?? row.name ?? row.title ?? "";
+    const chapterName = String(rawChapter).trim();
+    if (!chapterName) throw new Error(`${rowLabel}: Chapter name is required.`);
+
+    const chapterKey = chapterName.toLowerCase();
+    const rawOrder =
+      row.chapter_order ?? row["chapter order"] ?? row.position ?? row.order ??
+      row["chapter position"] ?? row.chapter_position ?? row.number ?? row.no ?? row["#"] ?? "";
+    const orderText = String(rawOrder).trim();
+
+    let chapterPosition: number;
+    if (orderText) {
+      chapterPosition = Number(orderText);
+      if (!Number.isInteger(chapterPosition) || chapterPosition < 1 || chapterPosition > 1000) {
+        throw new Error(`${rowLabel}: Chapter order must be a whole number between 1 and 1000.`);
+      }
+      if (!chapterPositions.has(chapterKey)) {
+        chapterPositions.set(chapterKey, chapterPosition);
+        if (chapterPosition >= nextAutoPosition) nextAutoPosition = chapterPosition + 1;
+      }
+    } else if (chapterPositions.has(chapterKey)) {
+      chapterPosition = chapterPositions.get(chapterKey)!;
+    } else {
+      chapterPosition = nextAutoPosition++;
+      chapterPositions.set(chapterKey, chapterPosition);
+    }
+
+    const rawTopic = row.topic ?? row["topic name"] ?? row.topic_name ?? "";
+    const topicName = String(rawTopic).trim() || null;
+
+    const rawSubtopic = row.subtopic ?? row["subtopic name"] ?? row.subtopic_name ?? "";
+    const subtopicName = String(rawSubtopic).trim() || null;
+
+    if (subtopicName && !topicName) {
+      throw new Error(`${rowLabel}: Topic name is required whenever a subtopic is entered.`);
+    }
+
+    const rawMinutes =
+      row.estimated_minutes ?? row["estimated minutes"] ?? row.topic_minutes ?? row["topic minutes"] ?? row.minutes ?? "";
+    const minutesText = String(rawMinutes).trim();
+    const estimatedMinutes = minutesText ? Number(minutesText) : 45;
+    if (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 10000) {
+      throw new Error(`${rowLabel}: Estimated minutes must be a whole number starting from 1.`);
+    }
+
+    const rawWeight = row.weight ?? row.topic_weight ?? row["topic weight"] ?? "";
+    const weightText = String(rawWeight).trim();
+    const weight = weightText ? Number(weightText) : 1;
+    if (!Number.isFinite(weight) || weight < 1 || weight > 1000) {
+      throw new Error(`${rowLabel}: Weight must be a number of at least 1.`);
+    }
+
+    const rawSubMinutes =
+      row.subtopic_minutes ?? row["subtopic minutes"] ?? row.subtopic_estimated_minutes ?? "";
+    const subMinutesText = String(rawSubMinutes).trim();
+    const subtopicMinutes = subMinutesText ? Number(subMinutesText) : 15;
+    if (!Number.isInteger(subtopicMinutes) || subtopicMinutes < 1 || subtopicMinutes > 10000) {
+      throw new Error(`${rowLabel}: Subtopic minutes must be a whole number starting from 1.`);
+    }
+
+    const rawTopicDesc = row.topic_description ?? row["topic description"] ?? row.description ?? "";
+    const topicDescription = String(rawTopicDesc).trim() || null;
+
+    const rawSubDesc = row.subtopic_description ?? row["subtopic description"] ?? "";
+    const subtopicDescription = String(rawSubDesc).trim() || null;
+
+    return {
+      chapterName,
+      chapterPosition,
+      topicName,
+      topicDescription,
+      estimatedMinutes,
+      weight,
+      subtopicName,
+      subtopicMinutes,
+      subtopicDescription,
+    };
+  });
+}

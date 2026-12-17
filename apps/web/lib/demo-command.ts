@@ -600,6 +600,81 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     }
     return next;
   }
+  if (command.operation === "import-syllabus") {
+    const syl = rows("syllabi").find(s => s.id === command.syllabusId);
+    if (!syl) throw new Error("Selected curriculum was not found.");
+
+    const chapterMap = new Map<string, string>();
+    for (const ch of rows("chapters").filter(c => c.syllabus_id === command.syllabusId)) {
+      const key = String(ch.name ?? "").trim().toLowerCase();
+      if (key && !chapterMap.has(key)) chapterMap.set(key, String(ch.id));
+    }
+
+    const topicMap = new Map<string, string>();
+    for (const t of rows("topics")) {
+      const key = `${String(t.chapter_id)}:${String(t.name ?? "").trim().toLowerCase()}`;
+      if (!topicMap.has(key)) topicMap.set(key, String(t.id));
+    }
+
+    const subSet = new Set<string>();
+    for (const st of rows("subtopics")) {
+      subSet.add(`${String(st.topic_id)}:${String(st.name ?? "").trim().toLowerCase()}`);
+    }
+
+    for (const item of command.rows) {
+      const cleanChapter = item.chapterName.trim();
+      const chKey = cleanChapter.toLowerCase();
+      let chapterId = chapterMap.get(chKey);
+      if (!chapterId) {
+        chapterId = crypto.randomUUID();
+        rows("chapters").push({
+          ...stamp(),
+          id: chapterId,
+          syllabus_id: command.syllabusId,
+          name: cleanChapter,
+          position: item.chapterPosition,
+        });
+        chapterMap.set(chKey, chapterId);
+      }
+
+      const cleanTopic = item.topicName?.trim() || "";
+      if (!cleanTopic) continue;
+
+      const tKey = `${chapterId}:${cleanTopic.toLowerCase()}`;
+      let topicId = topicMap.get(tKey);
+      if (!topicId) {
+        topicId = crypto.randomUUID();
+        rows("topics").push({
+          ...stamp(),
+          id: topicId,
+          chapter_id: chapterId,
+          name: cleanTopic,
+          description: item.topicDescription?.trim() || null,
+          estimated_minutes: item.estimatedMinutes ?? 45,
+          weight: item.weight ?? 1,
+        });
+        topicMap.set(tKey, topicId);
+      }
+
+      const cleanSub = item.subtopicName?.trim() || "";
+      if (!cleanSub) continue;
+
+      const sKey = `${topicId}:${cleanSub.toLowerCase()}`;
+      if (!subSet.has(sKey)) {
+        rows("subtopics").push({
+          ...stamp(),
+          id: crypto.randomUUID(),
+          topic_id: topicId,
+          name: cleanSub,
+          description: item.subtopicDescription?.trim() || null,
+          estimated_minutes: item.subtopicMinutes ?? 15,
+          weight: 1,
+        });
+        subSet.add(sKey);
+      }
+    }
+    return next;
+  }
   return next;
 }
 
