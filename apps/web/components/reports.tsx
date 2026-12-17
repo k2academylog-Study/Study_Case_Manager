@@ -4,7 +4,7 @@ import { scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Award, BookOpen, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, FileCheck2, FileText, Printer, Trash2, UsersRound } from "lucide-react";
+import { Award, BookOpen, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Download, FileCheck2, FileText, Printer, Trash2, UsersRound } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { list, modules, rowName, type Data, type Item } from "@/lib/catalog";
 import { makeReport, reportTypes, type PieSlice, type ReportFilters } from "@/lib/report";
@@ -213,6 +213,7 @@ export function ReportPage({
   const [weekEnd, setWeekEnd] = useState(today);
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [filters, setFilters] = useState<Filters>(() => {
     if (initialMode === "day") return { from: today, to: today };
     if (initialMode === "week") return { from: relativeDate(today, -6), to: today };
@@ -308,90 +309,148 @@ export function ReportPage({
         </PageHeading>
       )}
 
-      {!embeddedAnalytics && (
-        <div className="row-field no-print">
-          {!personId && (
-            <>
-              <select aria-label="Report type" value={kind} onChange={e => { setKind(e.target.value); setPerson(""); setTemplate(""); }}>
-                {Object.entries(reportTypes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-              </select>
-              {people && (
-                <select aria-label="Report subject" value={person} onChange={e => setPerson(e.target.value)}>
-                  <option value="">Select {kind === "staff" ? "staff member" : "student"}</option>
-                  {list(data, people).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
-                </select>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {!embedded && !embeddedAnalytics && list(data, "report_templates").some(row => row.report_type === kind) && (
-        <div className="row-field no-print">
-          <select aria-label="Report template" value={template} onChange={e => setTemplate(e.target.value)}>
-            <option value="">Default report template</option>
-            {list(data, "report_templates").filter(row => row.report_type === kind).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
-          </select>
-        </div>
-      )}
-
-      {/* Day / Week / Month / All Period Controls */}
-      <div className="filter-bar no-print" style={{ justifyContent: "space-between" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569", marginRight: 4, display: "inline-flex", alignItems: "center", gap: 5 }}>
-            <Calendar size={14} /> Report period:
-          </span>
-          {(["day", "week", "month", "all"] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => applyPeriod(mode)}
-              className={"button " + (periodMode === mode ? "button-primary" : "button-secondary")}
-              style={{ padding: "6px 12px", fontSize: ".82rem", textTransform: "capitalize" }}
+      {(!embeddedAnalytics || !embedded) && (
+        <div
+          className="panel no-print"
+          style={{
+            padding: "14px 16px",
+            borderRadius: 13,
+            border: "1px solid #dbe4f3",
+            background: "linear-gradient(180deg, #fafcff 0%, #ffffff 100%)",
+            display: "grid",
+            gap: 12,
+          }}
+        >
+          {(!embeddedAnalytics && !personId) || (!embedded && !embeddedAnalytics && list(data, "report_templates").some(row => row.report_type === kind)) || true ? (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                paddingBottom: 12,
+                borderBottom: "1px solid #eef2f8",
+              }}
             >
-              {mode === "all" ? "All" : mode}
-            </button>
-          ))}
-        </div>
+              {!embeddedAnalytics && (
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                  {!personId && (
+                    <>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>
+                        <span>Report:</span>
+                        <select
+                          aria-label="Report type"
+                          value={kind}
+                          onChange={e => { setKind(e.target.value); setPerson(""); setTemplate(""); }}
+                          style={{
+                            height: 36,
+                            padding: "0 12px",
+                            borderRadius: 8,
+                            border: "1.5px solid var(--cobalt-line)",
+                            background: "var(--cobalt-soft)",
+                            color: "var(--cobalt-dark)",
+                            fontWeight: 700,
+                            fontSize: ".86rem",
+                          }}
+                        >
+                          {Object.entries(reportTypes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                        </select>
+                      </label>
+                      {people && (
+                        <select
+                          aria-label="Report subject"
+                          value={person}
+                          onChange={e => setPerson(e.target.value)}
+                          style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".86rem" }}
+                        >
+                          <option value="">Select {kind === "staff" ? "staff member" : "student"}</option>
+                          {list(data, people).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
+                        </select>
+                      )}
+                    </>
+                  )}
+                  {!embedded && list(data, "report_templates").some(row => row.report_type === kind) && (
+                    <select
+                      aria-label="Report template"
+                      value={template}
+                      onChange={e => setTemplate(e.target.value)}
+                      style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".86rem" }}
+                    >
+                      <option value="">Default report template</option>
+                      {list(data, "report_templates").filter(row => row.report_type === kind).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
+                    </select>
+                  )}
+                </div>
+              )}
 
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          {periodMode === "day" && (
-            <>
-              <button type="button" className="button button-secondary" aria-label="Previous day" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("day", relativeDate(selectedDay, -1))}><ChevronLeft size={15} /></button>
-              <input type="date" aria-label="Select report day" value={selectedDay} onChange={e => e.target.value && applyPeriod("day", e.target.value)} />
-              <button type="button" className="button button-secondary" aria-label="Next day" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("day", relativeDate(selectedDay, 1))}><ChevronRight size={15} /></button>
-            </>
-          )}
-          {periodMode === "week" && (
-            <>
-              <button type="button" className="button button-secondary" aria-label="Previous week" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("week", relativeDate(weekEnd, -7))}><ChevronLeft size={15} /></button>
-              <label style={{ fontSize: ".82rem" }}>
-                Week ending
-                <input type="date" aria-label="Week ending date" value={weekEnd} onChange={e => e.target.value && applyPeriod("week", e.target.value)} />
-              </label>
-              <button type="button" className="button button-secondary" aria-label="Next week" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("week", relativeDate(weekEnd, 7))}><ChevronRight size={15} /></button>
-            </>
-          )}
-          {periodMode === "month" && (
-            <>
-              <button type="button" className="button button-secondary" aria-label="Previous month" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("month", shiftMonth(selectedMonth, -1))}><ChevronLeft size={15} /></button>
-              <input type="month" aria-label="Select report month" value={selectedMonth} onChange={e => e.target.value && applyPeriod("month", e.target.value)} />
-              <button type="button" className="button button-secondary" aria-label="Next month" style={{ padding: "5px 8px" }} onClick={() => applyPeriod("month", shiftMonth(selectedMonth, 1))}><ChevronRight size={15} /></button>
-            </>
-          )}
-          {periodMode === "all" && (
-            <span style={{ fontSize: ".82rem", color: "#64748b", fontWeight: 600 }}>All dates included</span>
-          )}
-          {embeddedAnalytics && (
-            <div style={{ display: "inline-flex", gap: 6, marginLeft: 8 }}>
-              <button className="button button-secondary" disabled={!available} onClick={() => window.print()} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Printer size={15} /> Print</button>
-              <button className="button button-primary" disabled={busy || !available} onClick={download} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Download size={15} />{busy ? "Generating…" : "Download PDF"}</button>
+              {/* Day / Week / Month / All Period Controls */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, flex: embeddedAnalytics ? "1 1 100%" : "0 1 auto" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569", marginRight: 2, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <Calendar size={14} style={{ color: "var(--cobalt)" }} /> Period:
+                  </span>
+                  <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0", gap: 2 }}>
+                    {(["day", "week", "month", "all"] as const).map(mode => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => applyPeriod(mode)}
+                        className={"button " + (periodMode === mode ? "button-primary" : "button-ghost")}
+                        style={{ padding: "5px 11px", minHeight: 30, fontSize: ".8rem", textTransform: "capitalize" }}
+                      >
+                        {mode === "all" ? "All" : mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                  {periodMode === "day" && (
+                    <>
+                      <button type="button" className="button button-secondary" aria-label="Previous day" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("day", relativeDate(selectedDay, -1))}><ChevronLeft size={15} /></button>
+                      <input type="date" aria-label="Select report day" value={selectedDay} onChange={e => e.target.value && applyPeriod("day", e.target.value)} />
+                      <button type="button" className="button button-secondary" aria-label="Next day" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("day", relativeDate(selectedDay, 1))}><ChevronRight size={15} /></button>
+                    </>
+                  )}
+                  {periodMode === "week" && (
+                    <>
+                      <button type="button" className="button button-secondary" aria-label="Previous week" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("week", relativeDate(weekEnd, -7))}><ChevronLeft size={15} /></button>
+                      <label style={{ fontSize: ".82rem" }}>
+                        Week ending
+                        <input type="date" aria-label="Week ending date" value={weekEnd} onChange={e => e.target.value && applyPeriod("week", e.target.value)} />
+                      </label>
+                      <button type="button" className="button button-secondary" aria-label="Next week" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("week", relativeDate(weekEnd, 7))}><ChevronRight size={15} /></button>
+                    </>
+                  )}
+                  {periodMode === "month" && (
+                    <>
+                      <button type="button" className="button button-secondary" aria-label="Previous month" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("month", shiftMonth(selectedMonth, -1))}><ChevronLeft size={15} /></button>
+                      <input type="month" aria-label="Select report month" value={selectedMonth} onChange={e => e.target.value && applyPeriod("month", e.target.value)} />
+                      <button type="button" className="button button-secondary" aria-label="Next month" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("month", shiftMonth(selectedMonth, 1))}><ChevronRight size={15} /></button>
+                    </>
+                  )}
+                  {periodMode === "all" && (
+                    <span style={{ fontSize: ".78rem", color: "var(--cobalt-dark)", background: "var(--cobalt-soft)", border: "1px solid var(--cobalt-line)", borderRadius: 999, padding: "4px 10px", fontWeight: 700 }}>
+                      All dates included
+                    </span>
+                  )}
+                  {embeddedAnalytics && (
+                    <div style={{ display: "inline-flex", gap: 6, marginLeft: 8 }}>
+                      <button className="button button-secondary" disabled={!available} onClick={() => window.print()} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Printer size={15} /> Print</button>
+                      <button className="button button-primary" disabled={busy || !available} onClick={download} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Download size={15} />{busy ? "Generating…" : "Download PDF"}</button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-          )}
-        </div>
-      </div>
+          ) : null}
 
-      <div className="no-print"><FilterBar data={data} filters={filters} setFilters={handleFilterChange} /></div>
+          <div className="report-inline-filters">
+            <FilterBar data={data} filters={filters} setFilters={handleFilterChange} />
+          </div>
+        </div>
+      )}
       {notice && <Notice type="error">{notice}</Notice>}
 
       {available ? (
@@ -463,12 +522,27 @@ export function ReportPage({
               </div>
             </div>
           ) : (
-            <div className="panel-head">
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                padding: "14px 18px",
+                borderRadius: 12,
+                background: "linear-gradient(120deg, #f8fafc 0%, #eff6ff 100%)",
+                border: "1px solid #dbeafe",
+                marginBottom: 16,
+              }}
+            >
               <div>
-                <h2>{report.person ?? report.title}</h2>
-                <p>{report.institution} · {report.academicYear} · {report.period}</p>
+                <h2 style={{ margin: 0, fontSize: "1.22rem", color: "#0f172a" }}>{report.person ?? report.title}</h2>
+                <p style={{ margin: "3px 0 0", fontSize: ".84rem", color: "#475569" }}>
+                  {report.institution} · {report.academicYear} · {report.period}
+                </p>
               </div>
-              <span className="feature-icon purple"><FileText size={21} /></span>
+              <span className="feature-icon cobalt"><FileText size={20} /></span>
             </div>
           )}
 
@@ -729,19 +803,119 @@ export function ReportPage({
                       </div>
                     </>
                     ) : (
-                    <div className="report-kpis">
-                      {report.metrics.map(([label, value]) => (
-                        <div key={label}>
-                          <span>{label}</span>
-                          <strong>{value}</strong>
-                        </div>
-                      ))}
+                    <div className="report-kpis" style={{ gap: 12, margin: "4px 0 14px" }}>
+                      {report.metrics.map(([label, value], idx) => {
+                        const lower = label.toLowerCase();
+                        const numeric = parseFloat(String(value).replace(/[^0-9.]/g, ""));
+                        const isPct = String(value).includes("%") && Number.isFinite(numeric);
+                        let accent = "#2563eb";
+                        let bg = "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)";
+                        let border = "#bfdbfe";
+                        let iconBg = "#dbeafe";
+                        let iconFg = "#1d4ed8";
+                        let Icon = FileCheck2;
+
+                        if (lower.includes("attendance") && !lower.includes("entries")) {
+                          Icon = CheckCircle2;
+                          if (isPct && numeric < 75) {
+                            accent = "#dc2626";
+                            bg = "linear-gradient(145deg, #ffffff 0%, #fff1f2 100%)";
+                            border = "#fecdd3";
+                            iconBg = "#ffe4e6";
+                            iconFg = "#be123c";
+                          } else if (isPct && numeric < 85) {
+                            accent = "#d97706";
+                            bg = "linear-gradient(145deg, #ffffff 0%, #fffbeb 100%)";
+                            border = "#fde68a";
+                            iconBg = "#fef3c7";
+                            iconFg = "#b45309";
+                          } else {
+                            accent = "#10b981";
+                            bg = "linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%)";
+                            border = "#bbf7d0";
+                            iconBg = "#d1fae5";
+                            iconFg = "#047857";
+                          }
+                        } else if (lower.includes("entries") || lower.includes("sessions") || lower.includes("students")) {
+                          Icon = UsersRound;
+                          accent = "#2563eb";
+                          bg = "linear-gradient(145deg, #ffffff 0%, #eff6ff 100%)";
+                          border = "#bfdbfe";
+                          iconBg = "#dbeafe";
+                          iconFg = "#1d4ed8";
+                        } else if (lower.includes("assessment") || lower.includes("score") || lower.includes("marks")) {
+                          Icon = Award;
+                          accent = "#4f46e5";
+                          bg = "linear-gradient(145deg, #ffffff 0%, #eef2ff 100%)";
+                          border = "#c7d2fe";
+                          iconBg = "#e0e7ff";
+                          iconFg = "#4338ca";
+                        } else if (lower.includes("syllabus") || lower.includes("topic") || lower.includes("chapter")) {
+                          Icon = BookOpen;
+                          accent = "#0d9488";
+                          bg = "linear-gradient(145deg, #ffffff 0%, #f0fdfa 100%)";
+                          border = "#99f6e4";
+                          iconBg = "#ccfbf1";
+                          iconFg = "#0f766e";
+                        } else if (idx % 2 === 1) {
+                          accent = "#6366f1";
+                          bg = "linear-gradient(145deg, #ffffff 0%, #f5f3ff 100%)";
+                          border = "#ddd6fe";
+                          iconBg = "#ede9fe";
+                          iconFg = "#5b21b6";
+                        }
+
+                        return (
+                          <div
+                            key={label}
+                            style={{
+                              background: bg,
+                              borderColor: border,
+                              borderLeft: `4px solid ${accent}`,
+                              padding: "13px 14px",
+                              borderRadius: 12,
+                              boxShadow: "0 4px 12px rgba(15, 23, 42, 0.04)",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <span style={{ fontSize: ".76rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".03em", color: "#475569" }}>
+                                {label}
+                              </span>
+                              <span
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 8,
+                                  background: iconBg,
+                                  color: iconFg,
+                                  display: "inline-grid",
+                                  placeItems: "center",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Icon size={15} />
+                              </span>
+                            </div>
+                            <strong style={{ fontSize: "1.45rem", color: "#0f172a", marginTop: 4 }}>{value}</strong>
+                          </div>
+                        );
+                      })}
                     </div>
               )}
-              {(report.trend.some(point => point.Attendance !== null || point.Assessment !== null) || Boolean(report.subjectScores?.length) || Boolean(report.subjectAttendanceChart?.length) || Boolean(report.staffSyllabusCompare?.length)) && (
-                <div className="dashboard-grid" style={{ marginTop: 12, marginBottom: 14 }}>
-                  {Boolean(report.staffSyllabusCompare?.length) && (
-                    <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
+              {(() => {
+                const hasSyllabusChart = Boolean(report.staffSyllabusCompare?.length);
+                const hasTrendChart = report.trend.some(point => point.Attendance !== null || point.Assessment !== null);
+                const hasSubjectScores = Boolean(report.subjectScores?.length);
+                const hasSubjectAttendance = Boolean(report.subjectAttendanceChart?.length);
+                const chartCount = [hasSyllabusChart, hasTrendChart, hasSubjectScores, hasSubjectAttendance].filter(Boolean).length;
+                if (chartCount === 0) return null;
+                return (
+                <div
+                  className={chartCount > 1 ? "dashboard-grid" : undefined}
+                  style={chartCount === 1 ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14, marginTop: 12, marginBottom: 14 } : { marginTop: 12, marginBottom: 14 }}
+                >
+                  {hasSyllabusChart && (
+                    <div className="panel interactive-card panel-accent-cobalt" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5" }}>
                       <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Syllabus Target vs Actual Covered %</h3>
                       <div className="chart-wrap">
                         <ResponsiveContainer width="100%" height={215} minWidth={0}>
@@ -758,8 +932,8 @@ export function ReportPage({
                       </div>
                     </div>
                   )}
-                  {report.trend.some(point => point.Attendance !== null || point.Assessment !== null) && (
-                <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
+                  {hasTrendChart && (
+                <div className="panel interactive-card panel-accent-cobalt" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5" }}>
                   <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Attendance &amp; Assessment Trend</h3>
                   <div className="chart-wrap">
                     <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -768,6 +942,7 @@ export function ReportPage({
                         <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                         <Tooltip />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
                         <Area dataKey="Attendance" stroke="var(--cobalt)" fill="var(--cobalt-tint)" type="monotone" />
                         <Area dataKey="Assessment" stroke="var(--crimson-dark)" fill="var(--crimson-soft)" strokeDasharray="5 3" type="monotone" />
                       </AreaChart>
@@ -776,8 +951,8 @@ export function ReportPage({
                 </div>
               )}
 
-                    {Boolean(report.subjectScores?.length) && (
-                      <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
+                    {hasSubjectScores && (
+                      <div className="panel interactive-card panel-accent-indigo" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5" }}>
                         <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Subject-wise Scores</h3>
                         <div className="chart-wrap">
                           <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -793,8 +968,8 @@ export function ReportPage({
                       </div>
                     )}
 
-                    {Boolean(report.subjectAttendanceChart?.length) && (
-                      <div className="panel interactive-card" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5", background: "#ffffff" }}>
+                    {hasSubjectAttendance && (
+                      <div className="panel interactive-card panel-accent-emerald" style={{ padding: 16, borderRadius: 13, border: "1px solid #e2e8f5" }}>
                         <h3 style={{ margin: "0 0 8px", fontSize: ".96rem", fontWeight: 700, color: "#0f172a" }}>Subject-wise Attendance %</h3>
                         <div className="chart-wrap">
                           <ResponsiveContainer width="100%" height={210} minWidth={0}>
@@ -810,14 +985,17 @@ export function ReportPage({
                       </div>
                     )}
                 </div>
-              )}
+                );
+              })()}
 
                     <div className="perf-section-divider">Subject &amp; Activity Records</div>
 
                     {/* Unified All-Sections Display (No Tabs) */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 10 }}>
-                      {report.sections.map(section => {
+                      {report.sections.map((section, idx) => {
                         const expanded = Boolean(expandedSections[section.title]);
+                        const collapsed = Boolean(collapsedSections[section.title]);
+                        const sectionBodyId = `report-section-body-${idx}`;
                         const visibleRows = expanded ? section.rows : section.rows.slice(0, 50);
                         const isMissedSection = section.title.startsWith("Missed chapters");
                         const isAlert = isMissedSection && section.rows.length > 0;
@@ -826,21 +1004,59 @@ export function ReportPage({
                             key={section.title}
                             className={`perf-section-card${isAlert ? " is-alert" : ""}`}
                           >
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid #f1f5f9" }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 10,
+                                flexWrap: "wrap",
+                                marginBottom: collapsed ? 0 : 10,
+                                paddingBottom: collapsed ? 0 : 8,
+                                borderBottom: collapsed ? "none" : "1px solid #f1f5f9",
+                              }}
+                            >
                               <h3 style={{ margin: 0, fontSize: ".98rem", color: isAlert ? "var(--crimson-dark)" : "var(--navy)" }}>
                                 {section.title}
                               </h3>
-                              <span
-                                className="tag"
-                                style={
-                                  isAlert
-                                    ? { background: "var(--crimson-soft)", color: "var(--crimson)", borderColor: "#fecaca" }
-                                    : undefined
-                                }
-                              >
-                                {section.rows.length} {section.rows.length === 1 ? "entry" : "entries"}
-                              </span>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                <span
+                                  className="tag"
+                                  style={
+                                    isAlert
+                                      ? { background: "var(--crimson-soft)", color: "var(--crimson)", borderColor: "#fecaca" }
+                                      : undefined
+                                  }
+                                >
+                                  {section.rows.length} {section.rows.length === 1 ? "entry" : "entries"}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="button button-secondary no-print"
+                                  aria-expanded={!collapsed}
+                                  aria-controls={sectionBodyId}
+                                  onClick={() =>
+                                    setCollapsedSections(prev => ({
+                                      ...prev,
+                                      [section.title]: !collapsed,
+                                    }))
+                                  }
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    padding: "4px 10px",
+                                    minHeight: 30,
+                                    fontSize: ".78rem",
+                                  }}
+                                >
+                                  {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                                  {collapsed ? "Expand" : "Collapse"}
+                                </button>
+                              </div>
                             </div>
+                            {!collapsed && (
+                              <div id={sectionBodyId}>
                                 {section.rows.length ? (
                                   <div className="table-scroll">
                                     <table>
@@ -870,10 +1086,12 @@ export function ReportPage({
                                 ) : (
                                   <p style={{ margin: 0, fontSize: ".85rem", color: "#64748b" }}>No records for this period.</p>
                                 )}
-                            </div>
-                            );
-                })}
+                              </div>
+                            )}
                           </div>
+                        );
+                      })}
+                    </div>
             </>
           )}
                     <p className="print-only">Authorized signature __________________________ · Generated {report.generated}</p>
