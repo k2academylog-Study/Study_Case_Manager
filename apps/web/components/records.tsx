@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
-import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, X } from "lucide-react";
+import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, UsersRound, X } from "lucide-react";
 import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudentSubjects, referenceColumns, rowName, teacherSubjectOptions, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
@@ -18,6 +18,7 @@ import { Empty, Initials, Notice, PageHeading, Status } from "./ui";
 import { StaffSubNav } from "./psychologist-admin";
 import { Button } from "./ui/button";
 import { StudentPromotionModal } from "./student-promotion";
+import { EditStudentBatchModal } from "./edit-student-batch";
 import { ExamScheduleForm } from "./exam-schedule-form";
 
 export type RunCommand=(command:Command)=>Promise<unknown>;
@@ -748,6 +749,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const [bulkDeleting,setBulkDeleting]=useState(false);
   const [credentialsStaff,setCredentialsStaff]=useState<Item|null>(null);
   const [promoting,setPromoting]=useState(false);
+  const [editingStudentBatch,setEditingStudentBatch]=useState<{classId?:string;batchId?:string}|null>(null);
   const [notice,setNotice]=useState<{error?:string;success?:string}>({});
   const [busy,setBusy]=useState(false);
   const [batch,setBatch]=useState("");
@@ -813,6 +815,16 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
           <TrendingUp size={16} /> Promote
         </button>
       )}
+      {module === "batches" && editable && base.endsWith("/admin") && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setEditingStudentBatch({})}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, borderColor: "var(--cobalt-bright)", color: "var(--cobalt)", fontWeight: 700 }}
+        >
+          <UsersRound size={16} /> Edit student batch
+        </button>
+      )}
       {editable&&spec.fields&&(profile?<Link className="button button-primary" href={base+"/"+module+"/add"}><Plus size={16}/> Add {module==="students"?"student":"staff member"}</Link>:<button className="button button-primary" onClick={()=>setEditing(true)}><Plus size={16}/> {module==="notifications"?"Publish update":module==="settings"?"Create settings":module==="exam-schedule"?"Add exams":"Add record"}</button>)}
     </PageHeading>
     {pendingImport&&<Modal title="Choose student batches" close={()=>{if(!busy)setPendingImport(null);}}>
@@ -849,6 +861,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       {profile&&<Link className="text-link" href={base+"/"+module+"/"+row.id}>View</Link>}
       {openTopics&&<button className="text-link" onClick={()=>openTopics(row)}>Topics</button>}
       {openRoster&&<button className="text-link" onClick={()=>openRoster(row)}>{module==="assignments"?"Submissions":module==="student-performance"?"View performance":"Enter marks"}</button>}
+      {editable&&module==="batches"&&base.endsWith("/admin")&&<button type="button" className="text-link" onClick={()=>setEditingStudentBatch({classId:row.class_id?String(row.class_id):undefined,batchId:String(row.id)})}>Edit student batch</button>}
       {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&(profile?<Link className="text-link" href={base+"/"+module+"/"+row.id+"/edit"}>Edit</Link>:<button className="text-link" onClick={()=>setEditing(row)}>Edit</button>)}
       {profile&&module==="staff"&&row.email&&<button type="button" className="text-link" onClick={()=>setCredentialsStaff(row)}>Login credentials</button>}
       {editable&&spec.fields&&!(module==="notifications"&&row.staff_message_audience)&&<button type="button" className="text-link" style={{color:"#dc2626"}} onClick={()=>setDeletingItem(row)}>Delete</button>}
@@ -908,6 +921,19 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
         close={() => setPromoting(false)}
         onSuccess={(msg) => {
           setPromoting(false);
+          setNotice({ success: msg });
+        }}
+      />
+    )}
+    {editingStudentBatch && (
+      <EditStudentBatchModal
+        data={data}
+        run={run}
+        initialClassId={editingStudentBatch.classId}
+        initialBatchId={editingStudentBatch.batchId}
+        close={() => setEditingStudentBatch(null)}
+        onSuccess={(msg) => {
+          setEditingStudentBatch(null);
           setNotice({ success: msg });
         }}
       />

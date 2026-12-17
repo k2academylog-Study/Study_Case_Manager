@@ -586,6 +586,20 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     next.generated_reports = rows("generated_reports").filter(r => !inRange(r.created_at));
     return next;
   }
+  if (command.operation === "assign-batch-students") {
+    const batch = rows("batches").find(b => b.id === command.batchId);
+    if (!batch) throw new Error("Selected batch was not found.");
+    const selectedIds = new Set(command.studentIds);
+    for (const student of rows("students")) {
+      if (selectedIds.has(String(student.id))) {
+        student.batch_id = batch.id;
+        student.class_id = batch.class_id ?? null;
+        student.academic_status = "enrolled";
+        student.active = true;
+      }
+    }
+    return next;
+  }
   return next;
 }
 

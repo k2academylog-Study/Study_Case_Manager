@@ -73,6 +73,7 @@ const records = [
 
 const usages: Record<string, string[]> = {
   students: ["students", "student_enrollments"],
+  batches: ["students", "student_enrollments"],
   staff: ["staff"],
   psychologists: ["students", "staff", "psychologist_profiles", "psychologist_scope_assignments", "psychologist_student_assignments", "profiles"],
   "staff-permissions": ["role_permissions"],

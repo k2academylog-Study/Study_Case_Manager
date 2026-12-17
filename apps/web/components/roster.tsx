@@ -170,6 +170,7 @@ export function AttendanceEditor({
   const initialClassId = String(initialBatch?.class_id ?? list(data, "classes")[0]?.id ?? "");
 
   const [selectedClass, setSelectedClass] = useState(initialClassId);
+  const classManuallySelected = useRef(Boolean(entry));
   const [selectedBatch, setSelectedBatch] = useState(() => {
     if (initialBatchId) return initialBatchId;
     const batchesForClass = list(data, "batches").filter(b => !initialClassId || b.class_id === initialClassId);
@@ -191,7 +192,7 @@ export function AttendanceEditor({
     const newAssignedBatchIds = new Set(subAsgns.map(a => a.batch_id).filter(Boolean));
     const newAssignedClassIds = new Set(list(data, "batches").filter(b => newAssignedBatchIds.has(b.id)).map(b => b.class_id).filter(Boolean));
 
-    if (newAssignedClassIds.size > 0) {
+    if (!classManuallySelected.current && newAssignedClassIds.size > 0) {
       if (!newAssignedClassIds.has(selectedClass)) {
         const firstAssignedClass = list(data, "classes").find(c => newAssignedClassIds.has(c.id))?.id;
         if (firstAssignedClass) {
@@ -254,9 +255,9 @@ export function AttendanceEditor({
     });
   }, [classBatches, assignedBatchIds]);
 
-  // Initial selection of assigned class if not set
+  // Initial selection of assigned class if not set (never override an explicit manual pick)
   useEffect(() => {
-    if (!entry && assignedClassIds.size > 0 && (!selectedClass || !assignedClassIds.has(selectedClass))) {
+    if (!entry && !classManuallySelected.current && assignedClassIds.size > 0 && (!selectedClass || !assignedClassIds.has(selectedClass))) {
       const firstClass = sortedClasses.find(c => assignedClassIds.has(c.id))?.id;
       if (firstClass) {
         setSelectedClass(firstClass);
@@ -1217,8 +1218,9 @@ export function AttendanceEditor({
         <div className="attendance-subject-field">
           <BookOpen size={16} style={{ color: "var(--cobalt)" }} />
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Subject:</span>
-          {handledSubjects.length > 1 ? (
+          {handledSubjects.length > 1 || (handledSubjects.length === 1 && otherSubjects.length > 0) ? (
             <select
+              aria-label="Attendance subject"
               disabled={!!entry} value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
               style={{
@@ -1234,12 +1236,16 @@ export function AttendanceEditor({
                 cursor: "pointer"
               }}
             >
-              <option value="">Select Subject ({handledSubjects.length} allocated)</option>
-              {handledSubjects.map(s => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
+              {handledSubjects.length > 1 && (
+                <option value="">Select Subject ({handledSubjects.length} allocated)</option>
+              )}
+              <optgroup label={handledSubjects.length === 1 ? "Allocated subject" : "Allocated subjects"}>
+                {handledSubjects.map(s => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </optgroup>
               {otherSubjects.length > 0 && (
-                <optgroup label="Other subjects">
+                <optgroup label="Other subjects (substitute / cover)">
                   {otherSubjects.map(s => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
@@ -1253,6 +1259,7 @@ export function AttendanceEditor({
             </div>
           ) : (
             <select
+              aria-label="Attendance subject"
               disabled={!!entry} value={selectedSubject}
               onChange={e => handleSubjectChange(e.target.value)}
               style={{ height: 38, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontSize: ".88rem", fontWeight: 600, color: "#334155" }}
@@ -1270,7 +1277,10 @@ export function AttendanceEditor({
           <select
             aria-label="Attendance class"
             disabled={!!entry} value={selectedClass}
-            onChange={e => setSelectedClass(e.target.value)}
+            onChange={e => {
+              classManuallySelected.current = true;
+              setSelectedClass(e.target.value);
+            }}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
           >
             <option value="">Select Class</option>
@@ -1286,15 +1296,21 @@ export function AttendanceEditor({
         </div>
 
         {/* Respective Batch selector */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <select
             aria-label="Attendance batch"
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
-            disabled={!!entry || !selectedClass}
-            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
+            disabled={!!entry || !selectedClass || sortedBatches.length === 0}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass && sortedBatches.length > 0 ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass && sortedBatches.length > 0 ? "pointer" : "not-allowed" }}
           >
-            <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
+            <option value="">
+              {!selectedClass
+                ? "Select Class first"
+                : sortedBatches.length === 0
+                  ? "No batches for this class"
+                  : "Select Batch"}
+            </option>
             {sortedBatches.map(b => {
               const isAssigned = assignedBatchIds.has(b.id);
               return (
@@ -1304,6 +1320,21 @@ export function AttendanceEditor({
               );
             })}
           </select>
+          {!entry && selectedClass && selectedBatch && !assignedBatchIds.has(selectedBatch) && (
+            <span
+              style={{
+                fontSize: ".75rem",
+                fontWeight: 700,
+                padding: "4px 9px",
+                borderRadius: 999,
+                background: "#eff6ff",
+                color: "#1d4ed8",
+                border: "1px solid #bfdbfe",
+              }}
+            >
+              Substitute / cover batch
+            </span>
+          )}
         </div>
 
         {/* Date picker with Calendar icon */}

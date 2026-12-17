@@ -1018,6 +1018,39 @@ export async function POST(request: Request) {
         throw err;
       }
     }
+    if (cmd.operation === "assign-batch-students") {
+      if (!admin) return fail("Administrator access is required.", 403);
+      const service = serviceDb();
+      const { data: batchRow, error: batchLookupErr } = await service
+        .from("batches")
+        .select("id")
+        .eq("id", cmd.batchId)
+        .eq("institution_id", institution_id)
+        .maybeSingle();
+      if (batchLookupErr) return databaseError(batchLookupErr);
+      if (!batchRow) return fail("Selected batch was not found.", 404);
+
+      const uniqueStudentIds = [...new Set(cmd.studentIds)];
+      const { data: updatedRows, error: assignErr } = await service
+        .from("students")
+        .update({
+          batch_id: cmd.batchId,
+          class_id: null,
+          academic_status: "enrolled",
+          active: true,
+        })
+        .in("id", uniqueStudentIds)
+        .eq("institution_id", institution_id)
+        .select("id");
+      if (assignErr) return databaseError(assignErr);
+      if (!updatedRows?.length) return fail("No matching students were found in this institution.", 404);
+
+      return NextResponse.json({
+        success: true,
+        batchId: cmd.batchId,
+        count: updatedRows.length,
+      });
+    }
     if (!admin) return fail("Administrator access is required.", 403);
     const { data: staff } = await client.from("staff").select("id,email,name,active").eq("id", cmd.id).eq("institution_id", institution_id).maybeSingle();
     if (!staff?.email || !staff.active) return fail("Select an active staff member with an email address.");
