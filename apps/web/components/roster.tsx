@@ -30,6 +30,7 @@ import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { deriveChapterStatus, deriveTopicStatus, findAttendanceSession, matchesSyllabusSubject, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
 import { readSpreadsheet } from "@/lib/spreadsheet";
 import { ScmSessionRequiredError } from "@/lib/scm-browser";
+import { AbsentListPanel } from "./absent-list";
 import { localTime, Modal, RecordTable, type RunCommand } from "./records";
 import { Empty, Notice, PageHeading } from "./ui";
 import { RecordFile } from "./record-file";
@@ -3713,7 +3714,7 @@ export function SessionsPage({
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   // View mode switcher: Default to "class-batch" for attendance view
-  const [viewMode, setViewMode] = useState<"class-batch" | "student">(attendance ? "class-batch" : "class-batch");
+  const [viewMode, setViewMode] = useState<"class-batch" | "student" | "absent-list">(attendance ? "class-batch" : "class-batch");
 
   // Filters
   const [filterClass, setFilterClass] = useState<string>("");
@@ -4164,7 +4165,7 @@ export function SessionsPage({
         <>
           {/* View Switcher: By Class & Batch vs By Individual Student */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-            <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0" }}>
+            <div style={{ display: "inline-flex", flexWrap: "wrap", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0" }}>
               <button
                 type="button"
                 onClick={() => { setViewMode("class-batch"); setPage(0); }}
@@ -4207,18 +4208,45 @@ export function SessionsPage({
               >
                 <User size={15} /> By Individual Student
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => { setViewMode("absent-list"); setPage(0); }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "7px 16px",
+                    borderRadius: 6,
+                    border: "none",
+                    fontSize: ".86rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    background: viewMode === "absent-list" ? "#ffffff" : "transparent",
+                    color: viewMode === "absent-list" ? "#dc2626" : "#64748b",
+                    boxShadow: viewMode === "absent-list" ? "0 1px 3px rgba(220,38,38,0.14)" : "none",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  <XCircle size={15} /> Absent list
+                </button>
+              )}
             </div>
 
             <div style={{ fontSize: ".84rem", color: "#64748b" }}>
               {viewMode === "class-batch" ? (
-                <span>Showing <strong>{filteredSessions.length}</strong> class & batch sessions</span>
+                <span>Showing <strong>{filteredSessions.length}</strong> class &amp; batch sessions</span>
+              ) : viewMode === "absent-list" ? (
+                <span>Absent students only · Day, Week, Month &amp; Class-wise filters</span>
               ) : (
                 <span>Showing individual student records</span>
               )}
             </div>
           </div>
 
-          {viewMode === "class-batch" ? (
+          {viewMode === "absent-list" && isAdmin ? (
+            <AbsentListPanel data={data} todaysDate={todaysDate} />
+          ) : viewMode === "class-batch" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               {/* Filter Toolbar */}
               <div
