@@ -30,6 +30,7 @@ import { StudentObservationsPage } from "./student-observations";
 import { UploadMarksPage } from "./upload-marks";
 import { SchoolMarksPage } from "./school-marks";
 import { IntegrationCheck } from "./integration-check";
+import { AdminAccountCard } from "./admin-account-card";
 import { AcademicYearReset } from "./academic-year-reset";
 import { WorkTopics } from "./work-topics";
 import { Shell, type ShellNotification } from "./shell";
@@ -876,6 +877,9 @@ export function Workspace({
             </div>
             <IntegrationCheck online={online} />
           </section>
+        )}
+        {route === "settings" && effectiveRole === "admin" && !demo && (
+          <AdminAccountCard onUpdated={message => setFeedback(message)} />
         )}
         {route === "settings" && effectiveRole === "admin" && (
           <AcademicYearReset

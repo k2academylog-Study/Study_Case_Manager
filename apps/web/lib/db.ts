@@ -26,13 +26,13 @@ export function configured() {
   return Boolean(process.env.DATABASE_URL && authSecret());
 }
 
-function hashPassword(password: string): string {
+export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
-function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
+export function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
   if (!storedHash || !storedHash.startsWith("scrypt$")) return false;
   const parts = storedHash.split("$");
   if (parts.length !== 3) return false;
