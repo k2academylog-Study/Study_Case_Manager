@@ -152,7 +152,7 @@ export function AdminAccountCard({ onUpdated }: AdminAccountCardProps) {
           style={{
             display: "grid",
             gap: 12,
-            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
           }}
         >
           <label className="field" style={{ margin: 0 }}>

@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   const user = await actor("admin");
   if (!user) return fail("Sign in to continue.", 401);
   if (user.role !== "admin") return fail("Administrator access is required.", 403);
-  if (!(await apiAllowed(user.client, "admin_account"))) {
+  if (!(await apiAllowed(user.client, "academic"))) {
     return fail("Too many account update requests. Try again shortly.", 429);
   }
 
