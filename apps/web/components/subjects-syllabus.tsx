@@ -1056,8 +1056,8 @@ export function SubjectsSyllabus({
         >
           <div className="record-form">
             <Notice>
-              Keep the header row and replace the examples. Enter a chapter on every row. For each subtopic, repeat its chapter and topic on a separate row.
-              Leave the subtopic blank for a topic without subtopics. Matching names are reused within each parent.
+              Keep the four headings and replace the examples. Use one row per subtopic, repeating the chapter number, chapter name and topic.
+              Leave Subtopics blank if the topic has none.
               Upload up to 300 rows per CSV or Excel (.xlsx) file, up to 3 MB.
             </Notice>
             <div className="row-field">
@@ -1093,37 +1093,19 @@ export function SubjectsSyllabus({
                     <table>
                       <thead>
                         <tr>
-                          <th>Order</th>
-                          <th>Chapter</th>
-                          <th>Topic</th>
-                          <th>Subtopic</th>
+                          <th>Chapter No</th>
+                          <th>Chapter Name</th>
+                          <th>Topics</th>
+                          <th>Subtopics</th>
                         </tr>
                       </thead>
                       <tbody>
                         {importRows.map((row, idx) => (
                           <tr key={idx}>
-                            <td>Ch {row.chapterPosition}</td>
+                            <td>{row.chapterPosition}</td>
                             <td><strong>{row.chapterName}</strong></td>
-                            <td>
-                              {row.topicName ? (
-                                <span>
-                                  {row.topicName}{" "}
-                                  <small style={{ color: "var(--muted)" }}>({row.estimatedMinutes}m · w{row.weight})</small>
-                                </span>
-                              ) : (
-                                <span style={{ color: "var(--muted)" }}>—</span>
-                              )}
-                            </td>
-                            <td>
-                              {row.subtopicName ? (
-                                <span>
-                                  {row.subtopicName}{" "}
-                                  <small style={{ color: "var(--muted)" }}>({row.subtopicMinutes}m)</small>
-                                </span>
-                              ) : (
-                                <span style={{ color: "var(--muted)" }}>—</span>
-                              )}
-                            </td>
+                            <td>{row.topicName ?? "—"}</td>
+                            <td>{row.subtopicName ?? "—"}</td>
                           </tr>
                         ))}
                       </tbody>

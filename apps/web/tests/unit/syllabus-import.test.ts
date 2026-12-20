@@ -18,19 +18,21 @@ describe("syllabus CSV template & hierarchical import", () => {
     const csv = await readFile(new URL("../../public/syllabus-template.csv", import.meta.url), "utf8");
     const rawRows = await readSpreadsheet(new File([csv], "syllabus-template.csv"));
 
-    const parsed = parseSyllabusImportRows(rawRows, 1);
+    expect(Object.keys(rawRows[0])).toEqual(["chapter no", "chapter name", "topics", "subtopics"]);
+    const parsed = parseSyllabusImportRows(rawRows, 8);
     expect(parsed).toHaveLength(4);
     expect(parsed[0]).toMatchObject({
-      chapterName: "Chapter 1: Foundations",
+      chapterName: "Foundations",
       chapterPosition: 1,
       topicName: "Core Principles",
-      topicDescription: "Definitions, examples and notation",
+      topicDescription: null,
       estimatedMinutes: 45,
       weight: 1,
       subtopicName: "Basic Terminology",
-      subtopicMinutes: 20,
+      subtopicMinutes: 15,
     });
     expect(parsed[2].subtopicName).toBeNull();
+    expect(parsed[3]).toMatchObject({ chapterPosition: 2, chapterName: "Advanced Concepts", topicName: "Laws & Formulas" });
     const command = { operation: "import-syllabus", syllabusId: SYL_ID, rows: parsed } as const;
     expect(parseCommand(command).success).toBe(true);
     const initial = { syllabi: [{ id: SYL_ID }] };

@@ -97,6 +97,7 @@ export function parseSyllabusImportRows(
 
     const chapterKey = chapterName.toLowerCase();
     const rawOrder =
+      row["chapter no"] ?? row["chapter no."] ?? row.chapter_no ?? row["chapter number"] ??
       row.chapter_order ?? row["chapter order"] ?? row.position ?? row.order ??
       row["chapter position"] ?? row.chapter_position ?? row.number ?? row.no ?? row["#"] ?? "";
     const orderText = String(rawOrder).trim();
@@ -105,7 +106,7 @@ export function parseSyllabusImportRows(
     if (orderText) {
       chapterPosition = Number(orderText);
       if (!Number.isInteger(chapterPosition) || chapterPosition < 1 || chapterPosition > 1000) {
-        throw new Error(`${rowLabel}: Chapter order must be a whole number between 1 and 1000.`);
+        throw new Error(`${rowLabel}: Chapter number must be a whole number between 1 and 1000.`);
       }
       if (!chapterPositions.has(chapterKey)) {
         chapterPositions.set(chapterKey, chapterPosition);
@@ -118,10 +119,10 @@ export function parseSyllabusImportRows(
       chapterPositions.set(chapterKey, chapterPosition);
     }
 
-    const rawTopic = row.topic ?? row["topic name"] ?? row.topic_name ?? "";
+    const rawTopic = row.topics ?? row.topic ?? row["topic name"] ?? row.topic_name ?? "";
     const topicName = String(rawTopic).trim() || null;
 
-    const rawSubtopic = row.subtopic ?? row["subtopic name"] ?? row.subtopic_name ?? "";
+    const rawSubtopic = row.subtopics ?? row.subtopic ?? row["subtopic name"] ?? row.subtopic_name ?? "";
     const subtopicName = String(rawSubtopic).trim() || null;
 
     if (subtopicName && !topicName) {

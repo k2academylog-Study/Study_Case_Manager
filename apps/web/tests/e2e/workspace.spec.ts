@@ -20,9 +20,11 @@ test("admin can download the syllabus CSV and import it directly", async ({ page
   await expect(dialog.getByText("2 chapters", { exact: true })).toBeVisible();
   await expect(dialog.getByText("3 topics", { exact: true })).toBeVisible();
   await expect(dialog.getByText("2 subtopics", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("columnheader")).toHaveText(["Chapter No", "Chapter Name", "Topics", "Subtopics"]);
+  await expect(dialog.getByRole("row").nth(2).getByRole("cell")).toHaveText(["1", "Foundations", "Core Principles", "Worked Examples"]);
   await dialog.getByRole("button", { name: "Import 4 rows" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Chapter 1: Foundations", { exact: true })).toBeVisible();
+  await expect(page.getByText("Foundations", { exact: true })).toBeVisible();
 });
 
 test("the third class highlights two consecutive absences until the student attends", async ({ page }) => {
