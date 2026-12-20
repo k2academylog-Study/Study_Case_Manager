@@ -4,7 +4,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { ArrowUp, ArrowUpDown, Check, Copy, Download, KeyRound, Plus, Search, Trash2, TrendingUp, Upload, UserRoundPlus, UsersRound, X } from "lucide-react";
-import { defaultSubjects, fieldsFor, heading, label, list, modules, parseStudentSubjects, referenceColumns, rowName, teacherSubjectOptions, type Data, type Field, type Item } from "@/lib/catalog";
+import { fieldsFor, heading, label, list, modules, parseStudentSubjects, referenceColumns, rowName, teacherSubjectOptions, type Data, type Field, type Item } from "@/lib/catalog";
 import type { Command } from "@/lib/command";
 import { academicDateTime, dateKey } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
@@ -182,34 +182,26 @@ function SubjectMultiPicker({
   emptyMessage,
   placeholder,
   selected,
-  available,
   onChange,
   error,
   required,
-  allowCustom = true,
 }: {
   fieldLabel: string;
   hint: string;
   emptyMessage: string;
   placeholder: string;
   selected: string[];
-  available: string[];
   onChange: (next: string[]) => void;
   error?: string;
   required?: boolean;
-  allowCustom?: boolean;
 }) {
   const [filter, setFilter] = useState("");
-  const toggle = (sub: string) => {
-    const trimmed = sub.trim();
-    if (!trimmed) return;
-    if (!allowCustom && !available.some(option => option.toLowerCase() === trimmed.toLowerCase())) return;
-    const exists = selected.some(s => s.toLowerCase() === trimmed.toLowerCase());
+  const toggle = (subject: (typeof teacherSubjectOptions)[number]) => {
+    const exists = selected.some(s => s.toLowerCase() === subject.toLowerCase());
     onChange(
-      exists ? selected.filter(s => s.toLowerCase() !== trimmed.toLowerCase()) : [...selected, trimmed]
+      exists ? selected.filter(s => s.toLowerCase() !== subject.toLowerCase()) : [...selected, subject]
     );
   };
-  const allAvailable = Array.from(new Set(allowCustom ? [...available, ...selected] : available));
   const filterText = filter.trim().toLowerCase();
   const teacherAliases: Record<string, string[]> = {
     Mathematics: ["maths"],
@@ -218,10 +210,10 @@ function SubjectMultiPicker({
   };
   const matchesFilter = (subject: string) =>
     subject.toLowerCase().includes(filterText) ||
-    (!allowCustom && (teacherAliases[subject] ?? []).some(alias => alias.includes(filterText)));
+    (teacherAliases[subject] ?? []).some(alias => alias.includes(filterText));
   const filtered = filterText
-    ? allAvailable.filter(matchesFilter)
-    : allAvailable;
+    ? teacherSubjectOptions.filter(matchesFilter)
+    : teacherSubjectOptions;
 
   return (
     <div style={{ gridColumn: "1/-1", display: "flex", flexDirection: "column", gap: 8, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: 14 }}>
@@ -275,12 +267,11 @@ function SubjectMultiPicker({
             onKeyDown={e => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                const match = allAvailable.find(subject =>
-                  subject.toLowerCase() === filter.trim().toLowerCase() ||
-                  (!allowCustom && (teacherAliases[subject] ?? []).includes(filter.trim().toLowerCase()))
+                const match = teacherSubjectOptions.find(subject =>
+                  subject.toLowerCase() === filterText || (teacherAliases[subject] ?? []).includes(filterText)
                 );
-                if (filter.trim() && (allowCustom || match)) {
-                  toggle(match ?? filter.trim());
+                if (match) {
+                  toggle(match);
                   setFilter("");
                 }
               }
@@ -288,19 +279,6 @@ function SubjectMultiPicker({
             style={{ paddingLeft: 30, width: "100%", fontSize: ".85rem", height: 36, borderRadius: 6, border: "1px solid var(--line)" }}
           />
         </div>
-        {allowCustom && filter.trim() && !allAvailable.some(s => s.toLowerCase() === filterText) && (
-          <button
-            type="button"
-            className="button button-secondary"
-            style={{ padding: "6px 12px", height: 36, fontSize: ".82rem", whiteSpace: "nowrap" }}
-            onClick={() => {
-              toggle(filter.trim());
-              setFilter("");
-            }}
-          >
-            <Plus size={14} /> Add &quot;{filter.trim()}&quot;
-          </button>
-        )}
       </div>
 
       <div role="group" aria-label={`${fieldLabel} options`} style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto", padding: 6, border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }}>
@@ -333,7 +311,7 @@ function SubjectMultiPicker({
         })}
         {filtered.length === 0 && (
           <p style={{ margin: "6px 8px", fontSize: ".82rem", color: "var(--muted)" }}>
-            {allowCustom ? "No matching subject. Press Enter or click Add to add this subject." : "No matching subject in the teacher list."}
+            No matching subject found.
           </p>
         )}
       </div>
@@ -484,17 +462,14 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
           </p>
         </div>;
       }
-      const catalogSubjects=list(data,"subjects").map(s=>String(s.name??"")).filter(Boolean);
-      const seniorAvailable=Array.from(new Set([...defaultSubjects,...catalogSubjects]));
       return (
         <div key="stream" style={{gridColumn:"1/-1"}}>
           <SubjectMultiPicker
             fieldLabel="Subjects (Class 11 & 12)"
-            hint="(Select each subject individually, e.g. Physics, Chemistry, Mathematics, Computer Science)"
-            emptyMessage="No subjects selected yet. Click each subject below (e.g. Physics, Chemistry, Mathematics, Computer Science)."
-            placeholder="Search or add subject (e.g. Physics, Chemistry, Maths, Computer Science)..."
+            hint="Select all subjects the student takes."
+            emptyMessage="Choose at least one subject from the list below."
+            placeholder="Search subjects..."
             selected={selectedStudentSubjects}
-            available={seniorAvailable}
             required
             onChange={next=>{
               setSelectedStudentSubjects(next);
@@ -515,8 +490,6 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             emptyMessage="No subjects selected yet. Choose from the subjects below."
             placeholder="Search the teacher subject list..."
             selected={selectedSubjects}
-            available={[...teacherSubjectOptions]}
-            allowCustom={false}
             onChange={next=>{
               setSelectedSubjects(next);
               setValue("handled_subjects",next.length>0?next.join(", "):"",{shouldValidate:true});

@@ -408,13 +408,14 @@ test("enroll a demo student and see their record after navigation",async({page})
   expect(errors).toEqual([]);
 });
 
-test("teacher form offers only the requested subjects",async({page})=>{
+test("student and teacher forms offer the same fixed subject list",async({page})=>{
   await page.goto("/scm/demo/admin/staff/add");
   const options=page.getByRole("group",{name:"Subjects handled options"});
-  await expect(options.getByRole("button")).toHaveText([
+  const subjects=[
     "Tamil","English","Mathematics","Science","Social Science",
     "Physics","Chemistry","Biology","Computer Science",
-  ]);
+  ];
+  await expect(options.getByRole("button")).toHaveText(subjects);
   const search=page.getByPlaceholder("Search the teacher subject list...");
   await search.fill("French");
   await expect(options.getByRole("button")).toHaveCount(0);
@@ -423,6 +424,21 @@ test("teacher form offers only the requested subjects",async({page})=>{
   await expect(page.getByText("0 selected")).toBeVisible();
   await search.fill("maths");
   await expect(options.getByRole("button")).toHaveText(["Mathematics"]);
+
+  await page.goto("/scm/demo/admin/students/add");
+  for (const grade of ["Class 11", "Class 12"]) {
+    await page.locator('select[name="class_id"]').selectOption({label:grade});
+    const studentOptions=page.getByRole("group",{name:"Subjects (Class 11 & 12) options"});
+    await expect(studentOptions.getByRole("button")).toHaveText(subjects);
+  }
+  const studentSearch=page.getByPlaceholder("Search subjects...",{exact:true});
+  await studentSearch.fill("French");
+  await expect(page.getByRole("button",{name:/Add "French"/})).toHaveCount(0);
+  await studentSearch.press("Enter");
+  await expect(page.getByTitle("Remove French")).toHaveCount(0);
+  await studentSearch.fill("maths");
+  await studentSearch.press("Enter");
+  await expect(page.getByTitle("Remove Mathematics")).toBeVisible();
 });
 
 test("staff marks attendance and reviews completed records",async({page})=>{
