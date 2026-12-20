@@ -7,6 +7,7 @@ import { actor, apiAllowed, serviceDb, staffAuthAccount } from "@/lib/db";
 import { getPool } from "@/lib/neon-client";
 import { AcademicYearPurgeError, purgeAcademicYearData } from "@/lib/academic-year-purge";
 import { importSyllabusHierarchy, SyllabusImportError } from "@/lib/syllabus-import";
+import { deleteBatchCascade, deleteStudentCascade, RecordDeleteError } from "@/lib/record-delete";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { mergeHandledSubjectNames, parseHandledSubjects } from "@/lib/staff-subjects";
 import { resolvePortalFromRequestParts } from "@/lib/portal";
@@ -855,6 +856,22 @@ export async function POST(request: Request) {
         await service.from("academic_interventions").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);
         await service.from("communication_recipients").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);
         await service.from("generated_reports").delete().eq("staff_id", cmd.id).eq("institution_id", institution_id);
+      } else if (cmd.module === "batches") {
+        try {
+          await deleteBatchCascade(getPool(), { institutionId: institution_id, batchId: cmd.id });
+          return NextResponse.json({ deleted: true });
+        } catch (err) {
+          if (err instanceof RecordDeleteError) return fail(err.message, err.status);
+          throw err;
+        }
+      } else if (cmd.module === "students") {
+        try {
+          await deleteStudentCascade(getPool(), { institutionId: institution_id, studentId: cmd.id });
+          return NextResponse.json({ deleted: true });
+        } catch (err) {
+          if (err instanceof RecordDeleteError) return fail(err.message, err.status);
+          throw err;
+        }
       }
       const { error } = await service.from(module.table).delete().eq("id", cmd.id).eq("institution_id", institution_id);
       return error ? databaseError(error) : NextResponse.json({ deleted: true });

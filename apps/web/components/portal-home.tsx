@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, GraduationCap, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowRight, CheckCircle2, ShieldCheck, UsersRound } from "lucide-react";
 
 export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: boolean }) {
   return (
@@ -16,7 +16,7 @@ export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: bool
       <header className="portal-navbar">
         <div className="portal-nav-brand">
           <span className="portal-logo-box">
-            <GraduationCap size={24} className="text-white" />
+            <img src="/scm/icons/k2-icon-192.png" alt="Study Case Manager" />
           </span>
           <div className="portal-brand-text">
             <strong>Study Case Manager</strong>
@@ -42,7 +42,7 @@ export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: bool
           {/* Center Welcome Header */}
           <div className="portal-welcome-header">
             <div className="portal-center-icon">
-              <GraduationCap size={38} strokeWidth={2} />
+              <img src="/scm/icons/k2-icon-192.png" alt="Study Case Manager" />
             </div>
             <h1 className="portal-main-heading">Welcome Back</h1>
             <p className="portal-main-subheading">

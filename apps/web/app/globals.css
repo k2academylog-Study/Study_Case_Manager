@@ -65,7 +65,8 @@ label { font-weight:600; font-size:.875rem; }
 .text-link,.back-link { font-weight:700; color:var(--cobalt); font-size:.875rem; }
 .text-link:hover,.back-link:hover { text-decoration:underline; }
 .brand { display:inline-flex; align-items:center; gap:10px; font-family:"Manrope Variable",sans-serif; font-size:1.04rem; font-weight:850; letter-spacing:-.035em; white-space:nowrap; color:#0f172a; }
-.brand-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:linear-gradient(135deg, var(--cobalt), var(--cobalt-bright)); color:#fff; box-shadow:0 4px 12px rgba(29,78,216,.3); flex:none; }
+.brand-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:#ffffff; border:1px solid rgba(15,23,42,.08); overflow:hidden; box-shadow:0 4px 12px rgba(29,78,216,.2); flex:none; }
+.brand-icon img { width:100%; height:100%; object-fit:cover; display:block; }
 .brand-dark { color:#fff; }
 .brand-manager { color:inherit; }
 .feature-icon { width:44px; height:44px; border-radius:12px; display:inline-grid; place-items:center; flex:none; }
@@ -98,7 +99,8 @@ label { font-weight:600; font-size:.875rem; }
 .product-frame { border:6px solid white; border-radius:21px; overflow:hidden; display:grid; grid-template-columns:145px 1fr; min-height:372px; background:var(--surface); box-shadow:0 25px 70px rgba(11,31,76,.22),0 2px 6px rgba(29,78,216,.12); transform:rotate(-1.5deg); }
 .mini-sidebar { display:flex; flex-direction:column; padding:17px 9px 12px; background:var(--navy); color:var(--cobalt-tint); gap:3px; }
 .mini-brand { display:flex; align-items:center; gap:6px; font-weight:750; color:#fff; font-size:.63rem; white-space:nowrap; }
-.mini-brand > span { display:grid; place-items:center; background:var(--cobalt); border-radius:6px; width:25px; height:25px; }
+.mini-brand > span { display:grid; place-items:center; background:#ffffff; border-radius:6px; width:25px; height:25px; overflow:hidden; }
+.mini-brand > span img { width:100%; height:100%; object-fit:cover; display:block; }
 .mini-caption { color:#93c5fd; font-size:.48rem; font-weight:700; letter-spacing:.1em; padding:20px 7px 5px; }
 .mini-link { display:flex; align-items:center; gap:7px; font-size:.59rem; font-weight:600; min-height:27px; padding:0 7px; border-radius:5px; }
 .mini-active { background:var(--cobalt); color:#fff; box-shadow:inset 2px 0 #ef4444; }
@@ -241,7 +243,7 @@ main [id] { scroll-margin-top:24px; }
 .sidebar-brand .brand { font-size:.97rem; }
 .sidebar-brand .brand-icon { width:34px;height:34px;border-radius:9px; }
 .school-switch { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); border-radius:10px; margin:0 13px 18px; padding:9px; display:flex; align-items:center; gap:8px; transition:padding var(--dur-drawer) var(--ease-smooth), margin var(--dur-drawer) var(--ease-smooth), background-color var(--dur-hover) ease; }
-.school-icon { color:#ffffff; background:var(--cobalt); width:34px;height:34px; border-radius:8px; display:grid; place-items:center; flex:none; box-shadow:0 3px 10px rgba(29,78,216,.35); }
+.school-icon { color:#ffffff; background:#ffffff; width:34px;height:34px; border-radius:8px; display:grid; place-items:center; flex:none; overflow:hidden; box-shadow:0 3px 10px rgba(29,78,216,.25); }
 .school-switch strong,.school-switch small,.account strong,.account small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .school-switch strong { color:#ffffff; font-size:.83rem; font-weight:720; }
 .school-switch small { color:var(--cobalt-line); margin-top:2px; font-size:.72rem; }
@@ -1023,9 +1025,16 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--cobalt) 0%, var(--cobalt-bright) 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+  background: #ffffff;
+  border: 1px solid #dbe4f5;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.16);
+}
+.portal-logo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .portal-brand-text strong {
@@ -1095,12 +1104,19 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   width: 68px;
   height: 68px;
   border-radius: 22px;
-  background: linear-gradient(135deg, var(--navy), var(--cobalt));
-  color: #ffffff;
+  background: #ffffff;
+  border: 1px solid #dbe4f5;
+  overflow: hidden;
   display: grid;
   place-items: center;
   margin: 0 auto 18px;
-  box-shadow: 0 10px 25px -3px rgba(29, 78, 216, 0.35);
+  box-shadow: 0 10px 25px -3px rgba(29, 78, 216, 0.2);
+}
+.portal-center-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .portal-main-heading {

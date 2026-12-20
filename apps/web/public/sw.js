@@ -1,10 +1,10 @@
 /* SCM only. Bump this version when changing the offline assets or worker. */
-const VERSION = "v1-44acb8f637dc1b26";
+const VERSION = "v1-08d48f1b441340d5";
 const CACHE_PREFIX = "scm-pwa-static-";
 const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE = "/scm/";
 const OFFLINE = SCOPE + "offline.html";
-const ASSETS = [OFFLINE, SCOPE + "icons/icon-192.png", SCOPE + "icons/icon-512.png", SCOPE + "icons/maskable-512.png", SCOPE + "icons/apple-touch-icon.png"];
+const ASSETS = [OFFLINE, SCOPE + "icons/k2-icon-192.png", SCOPE + "icons/k2-icon-512.png", SCOPE + "icons/k2-maskable-512.png", SCOPE + "icons/k2-apple-touch-icon.png"];
 const allowed = new Set(ASSETS);
 
 self.addEventListener("install", event => {

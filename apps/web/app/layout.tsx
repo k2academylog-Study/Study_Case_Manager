@@ -11,10 +11,10 @@ export const metadata: Metadata = {
   manifest: "/scm/manifest.webmanifest",
   icons: {
     icon: [
-      { url: "/scm/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/scm/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/scm/icons/k2-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/scm/icons/k2-icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/scm/icons/apple-touch-icon.png",
+    apple: "/scm/icons/k2-apple-touch-icon.png",
   },
   appleWebApp: { capable: true, title: "SCM", statusBarStyle: "default" },
   robots: { index: false, follow: false },

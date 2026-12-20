@@ -898,6 +898,8 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
       <div className="delete-confirm-box">
         <p>Are you sure you want to delete <strong>{module==="teaching-assignments"?rowName(data,"staff_assignments",deletingItem.id):String(deletingItem.name??deletingItem.title??"this record")}</strong>?</p>
         {module==="staff"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will permanently remove this staff member and all associated teaching assignments.</small>}
+        {module==="batches"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Note: Students currently in this batch will be unassigned (not deleted), while teaching assignments, schedules, and sessions for this batch will be removed.</small>}
+        {module==="students"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will permanently remove this student profile along with their attendance, marks, submissions, and linked portal records.</small>}
         {module==="teaching-assignments"&&<small style={{color:"#b91c1c",display:"block",marginTop:8}}>Warning: This will also remove linked timetable entries, class sessions, assessments, assignments, and syllabus progress for this assignment.</small>}
         {notice.error&&<div style={{marginTop:12}}><Notice type="error">{notice.error}</Notice></div>}
         <div className="form-actions" style={{marginTop:20}}>

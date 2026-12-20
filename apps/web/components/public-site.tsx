@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BookOpen, CalendarDays, ChartNoAxesCombined, Check, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, Mail, MessageSquareText, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
+import { Activity, BookOpen, CalendarDays, ChartNoAxesCombined, Check, ChevronDown, ClipboardList, LayoutDashboard, Mail, MessageSquareText, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
 import { Brand } from "./brand";
 import { Button } from "./ui/button";
 
@@ -30,7 +30,7 @@ function ProductPreview(){
   const navigation=[["Overview",LayoutDashboard],["Students",UsersRound],["Attendance",ClipboardList],["Syllabus",BookOpen],["Calendar",CalendarDays],["AI agents",Sparkles]] as const;
   return <div className="product-frame" aria-label="Illustration of the admin dashboard with demo data">
     <aside className="mini-sidebar">
-      <span className="mini-brand"><span><GraduationCap size={15}/></span>Study Case Manager</span>
+      <span className="mini-brand"><span><img src="/scm/icons/k2-icon-192.png" alt="" /></span>Study Case Manager</span>
       <span className="mini-caption">WORKSPACE</span>
       {navigation.map(([title,Icon],i)=><span key={title} className={"mini-link "+(!i?"mini-active":"")}><Icon size={12}/>{title}</span>)}
       <span className="mini-account"><b>AM</b><span>Alex Morgan<small>Administrator</small></span></span>

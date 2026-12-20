@@ -375,7 +375,11 @@ export function Shell({
                 style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }}
               />
             ) : (
-              <GraduationCap size={18} />
+              <img
+                src="/scm/icons/k2-icon-192.png"
+                alt={institution + " logo"}
+                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }}
+              />
             )}
           </span>
           <div>

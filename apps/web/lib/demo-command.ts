@@ -319,15 +319,36 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(command.module==="teaching-assignments") cascadeAssignments(command.ids);
   }
   if(command.operation==="delete"){
+    const deletedBatch = command.module === "batches" ? rows("batches").find(b => b.id === command.id) : undefined;
     const table=modules[command.module]?.table;
     if(table && next[table]){
       next[table]=rows(table).filter(row=>row.id!==command.id);
     }
     if (command.module === "classes") {
       next.school_exam_schedule = rows("school_exam_schedule").filter(exam => exam.class_id !== command.id);
-    } else if (command.module === "batches" || command.module === "subjects") {
-      const key = command.module === "batches" ? "batch_id" : "subject_id";
-      next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan[key] !== command.id);
+    } else if (command.module === "batches") {
+      const asgnIds = rows("staff_assignments").filter(a => a.batch_id === command.id).map(a => String(a.id));
+      cascadeAssignments(asgnIds);
+      next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan.batch_id !== command.id);
+      next.student_enrollments = rows("student_enrollments").filter(e => e.batch_id !== command.id);
+      next.calendar_events = rows("calendar_events").filter(ev => ev.batch_id !== command.id);
+      next.school_exams = rows("school_exams").filter(ex => ex.batch_id !== command.id);
+      next.students = rows("students").map(s =>
+        s.batch_id === command.id ? { ...s, batch_id: null, class_id: s.class_id ?? deletedBatch?.class_id ?? null } : s
+      );
+    } else if (command.module === "subjects") {
+      next.syllabus_tracker_plans = rows("syllabus_tracker_plans").filter(plan => plan.subject_id !== command.id);
+    } else if (command.module === "students") {
+      next.student_enrollments = rows("student_enrollments").filter(e => e.student_id !== command.id);
+      next.attendance_records = rows("attendance_records").filter(r => r.student_id !== command.id);
+      next.student_observations = rows("student_observations").filter(o => o.student_id !== command.id);
+      next.assignment_submissions = rows("assignment_submissions").filter(s => s.student_id !== command.id);
+      next.assessment_scores = rows("assessment_scores").filter(s => s.student_id !== command.id);
+      next.academic_interventions = rows("academic_interventions").filter(i => i.student_id !== command.id);
+      next.psychology_assessments = rows("psychology_assessments").filter(p => p.student_id !== command.id);
+      next.psychology_guidance_reports = rows("psychology_guidance_reports").filter(r => r.student_id !== command.id);
+      next.psychology_followups = rows("psychology_followups").filter(f => f.student_id !== command.id);
+      next.student_stress_assessments = rows("student_stress_assessments").filter(s => s.student_id !== command.id);
     } else if(command.module==="chapters"){
       const topicIds=rows("topics").filter(t=>t.chapter_id===command.id).map(t=>t.id);
       next["topics"]=rows("topics").filter(t=>t.chapter_id!==command.id);
