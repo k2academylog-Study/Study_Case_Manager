@@ -13,6 +13,7 @@ import {
   type AssignmentType,
 } from "@/lib/attendance-assignments";
 import { dateKey, relativeDate } from "@/lib/metrics";
+import { classRoster } from "@/lib/class-rosters";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import {
   attendanceClassType,
@@ -173,8 +174,13 @@ export function AttendanceEditor({
   const [selectedClass, setSelectedClass] = useState(initialClassId);
   const classManuallySelected = useRef(Boolean(entry));
   const [selectedBatch, setSelectedBatch] = useState(() => {
-    if (initialBatchId) return initialBatchId;
+    if (entry?.batch_id) return String(entry.batch_id);
     const batchesForClass = list(data, "batches").filter(b => !initialClassId || b.class_id === initialClassId);
+    const namedForClass = batchesForClass.filter(b => !b.is_class_roster);
+    if (initialBatchId && (!namedForClass.length || (initialBatch && !initialBatch.is_class_roster))) {
+      return initialBatchId;
+    }
+    if (namedForClass.length > 0) return "";
     return batchesForClass[0]?.id ?? "";
   });
   const [day, setDay] = useState(String(entry?.date ?? todaysDate));
@@ -199,15 +205,21 @@ export function AttendanceEditor({
         const firstAssignedClass = list(data, "classes").find(c => newAssignedClassIds.has(c.id))?.id;
         if (firstAssignedClass) {
           setSelectedClass(firstAssignedClass);
-          const firstAssignedBatch = list(data, "batches").find(b => b.class_id === firstAssignedClass && newAssignedBatchIds.has(b.id))?.id
-            ?? list(data, "batches").find(b => b.class_id === firstAssignedClass)?.id;
+          const batchesOfClass = list(data, "batches").filter(b => b.class_id === firstAssignedClass);
+          const namedOfClass = batchesOfClass.filter(b => !b.is_class_roster);
+          const firstAssignedBatch = (namedOfClass.length ? namedOfClass : batchesOfClass)
+            .find(b => newAssignedBatchIds.has(b.id))?.id;
           if (firstAssignedBatch) {
             setSelectedBatch(firstAssignedBatch);
+          } else {
+            setSelectedBatch(namedOfClass.length > 0 ? "" : (batchesOfClass[0]?.id ?? ""));
           }
         }
       } else {
         const batchesOfClass = list(data, "batches").filter(b => b.class_id === selectedClass);
-        const assignedBatchInClass = batchesOfClass.find(b => newAssignedBatchIds.has(b.id))?.id;
+        const namedOfClass = batchesOfClass.filter(b => !b.is_class_roster);
+        const assignedBatchInClass = (namedOfClass.length ? namedOfClass : batchesOfClass)
+          .find(b => newAssignedBatchIds.has(b.id))?.id;
         if (assignedBatchInClass && !newAssignedBatchIds.has(selectedBatch)) {
           setSelectedBatch(assignedBatchInClass);
         }
@@ -257,29 +269,49 @@ export function AttendanceEditor({
     });
   }, [classBatches, assignedBatchIds]);
 
+  const namedClassBatches = useMemo(() => sortedBatches.filter(b => !b.is_class_roster), [sortedBatches]);
+  const hasNamedBatches = namedClassBatches.length > 0;
+  const attendanceBatches = useMemo(() => {
+    if (!hasNamedBatches) return sortedBatches;
+    if (entry && entry.batch_id && !namedClassBatches.some(b => b.id === entry.batch_id)) {
+      return sortedBatches.filter(b => !b.is_class_roster || b.id === entry.batch_id);
+    }
+    return namedClassBatches;
+  }, [entry, hasNamedBatches, namedClassBatches, sortedBatches]);
+
   // Initial selection of assigned class if not set (never override an explicit manual pick)
   useEffect(() => {
     if (!entry && !classManuallySelected.current && assignedClassIds.size > 0 && (!selectedClass || !assignedClassIds.has(selectedClass))) {
       const firstClass = sortedClasses.find(c => assignedClassIds.has(c.id))?.id;
       if (firstClass) {
         setSelectedClass(firstClass);
-        const firstBatch = list(data, "batches").find(b => b.class_id === firstClass && assignedBatchIds.has(b.id))?.id
-          ?? list(data, "batches").find(b => b.class_id === firstClass)?.id;
-        if (firstBatch) setSelectedBatch(firstBatch);
+        const batchesOfClass = list(data, "batches").filter(b => b.class_id === firstClass);
+        const namedOfClass = batchesOfClass.filter(b => !b.is_class_roster);
+        const firstBatch = (namedOfClass.length ? namedOfClass : batchesOfClass).find(b => assignedBatchIds.has(b.id))?.id
+          ?? (namedOfClass.length ? "" : (batchesOfClass[0]?.id ?? ""));
+        setSelectedBatch(firstBatch);
       }
     }
   }, [entry, assignedClassIds, assignedBatchIds]);
 
-  // Auto-select valid batch when selected class changes
+  // Keep selectedBatch synced cleanly when class changes or batches load
   useEffect(() => {
-    if (selectedClass) {
-      const batchesForClass = list(data, "batches").filter(b => b.class_id === selectedClass);
-      if (batchesForClass.length > 0 && !batchesForClass.some(b => b.id === selectedBatch)) {
-        const assigned = batchesForClass.find(b => assignedBatchIds.has(b.id));
-        setSelectedBatch(assigned ? assigned.id : (batchesForClass[0]?.id ?? ""));
+    if (!selectedClass) return;
+    if (hasNamedBatches) {
+      const valid = attendanceBatches.some(b => b.id === selectedBatch);
+      if (selectedBatch && !valid) {
+        const assigned = !classManuallySelected.current
+          ? namedClassBatches.find(b => assignedBatchIds.has(b.id))
+          : undefined;
+        setSelectedBatch(assigned ? assigned.id : "");
+      }
+    } else {
+      const valid = classBatches.some(b => b.id === selectedBatch);
+      if (!valid) {
+        setSelectedBatch(classBatches[0]?.id ?? "");
       }
     }
-  }, [selectedClass, data, assignedBatchIds, selectedBatch]);
+  }, [selectedClass, data, assignedBatchIds, selectedBatch, hasNamedBatches, attendanceBatches, namedClassBatches, classBatches]);
 
   const extractTime = (datetimeStr: unknown) => {
     if (!datetimeStr) return "";
@@ -326,13 +358,13 @@ export function AttendanceEditor({
   const attendanceRequestIds = useRef(new Map<string, string>());
 
   useEffect(() => {
-    if (selectedClass) {
+    if (selectedClass && !hasNamedBatches) {
       const valid = classBatches.some(b => b.id === selectedBatch);
       if (!valid) {
         setSelectedBatch(classBatches[0]?.id ?? "");
       }
     }
-  }, [selectedClass, classBatches, selectedBatch]);
+  }, [selectedClass, classBatches, selectedBatch, hasNamedBatches]);
 
   // The end is the anchor; the selected duration determines the start.
   const handleDurationChange = (newDuration: number) => {
@@ -1046,6 +1078,14 @@ export function AttendanceEditor({
       setNotice("This session is unavailable. Refresh attendance and open it again from the list.");
       return;
     }
+    if (!selectedClass) {
+      setNotice("Please select a Class before saving attendance.");
+      return;
+    }
+    if (hasNamedBatches && (!selectedBatch || !attendanceBatches.some(batch => batch.id === selectedBatch))) {
+      setNotice("Please select a Batch before saving attendance.");
+      return;
+    }
     if (!selectedBatch || !classBatches.some(batch => batch.id === selectedBatch)) {
       setNotice("Choose a class with an academic year.");
       return;
@@ -1278,8 +1318,12 @@ export function AttendanceEditor({
             aria-label="Attendance class"
             disabled={!!entry} value={selectedClass}
             onChange={e => {
+              const nextClass = e.target.value;
               classManuallySelected.current = true;
-              setSelectedClass(e.target.value);
+              setSelectedClass(nextClass);
+              const nextBatches = list(data, "batches").filter(b => b.class_id === nextClass);
+              const nextNamed = nextBatches.filter(b => !b.is_class_roster);
+              setSelectedBatch(nextNamed.length > 0 ? "" : (nextBatches[0]?.id ?? ""));
             }}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: "pointer" }}
           >
@@ -1299,13 +1343,16 @@ export function AttendanceEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <select
             aria-label="Attendance batch"
+            required={hasNamedBatches}
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
-            disabled={!!entry || !selectedClass || sortedBatches.length === 0}
-            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass && sortedBatches.length > 0 ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass && sortedBatches.length > 0 ? "pointer" : "not-allowed" }}
+            disabled={!!entry || !selectedClass || attendanceBatches.length === 0}
+            style={{ height: 38, padding: "0 14px", borderRadius: 8, border: hasNamedBatches && !selectedBatch ? "1.5px solid #f59e0b" : "1px solid #cbd5e1", background: selectedClass && attendanceBatches.length > 0 ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 150, cursor: selectedClass && attendanceBatches.length > 0 ? "pointer" : "not-allowed" }}
           >
-            {!sortedBatches.length && <option value="">{selectedClass ? "Set up an academic year" : "Select class first"}</option>}
-            {sortedBatches.map(b => {
+            {(hasNamedBatches || !attendanceBatches.length) && (
+              <option value="">{!selectedClass ? "Select class first" : hasNamedBatches ? "Select Batch *" : "Set up an academic year"}</option>
+            )}
+            {attendanceBatches.map(b => {
               const isAssigned = assignedBatchIds.has(b.id);
               return (
                 <option key={b.id} value={b.id}>
@@ -1314,6 +1361,21 @@ export function AttendanceEditor({
               );
             })}
           </select>
+          {!entry && hasNamedBatches && !selectedBatch && (
+            <span
+              style={{
+                fontSize: ".75rem",
+                fontWeight: 700,
+                padding: "4px 9px",
+                borderRadius: 999,
+                background: "#fffbeb",
+                color: "#b45309",
+                border: "1px solid #fde68a",
+              }}
+            >
+              Batch required
+            </span>
+          )}
           {!entry && selectedClass && selectedBatch && !assignedBatchIds.has(selectedBatch) && (
             <span
               style={{
@@ -2833,7 +2895,7 @@ export function AttendanceEditor({
         <button
           type="button"
           onClick={submit}
-          disabled={busy || deleteBusy || !selectedBatch || students.length === 0}
+          disabled={busy || deleteBusy || (selectedBatch ? students.length === 0 : !hasNamedBatches)}
           style={{
             padding: "9px 28px",
             borderRadius: 8,
@@ -2842,8 +2904,8 @@ export function AttendanceEditor({
             background: "var(--cobalt)",
             color: "#ffffff",
             border: "none",
-            cursor: busy || deleteBusy || !selectedBatch || students.length === 0 ? "not-allowed" : "pointer",
-            opacity: busy || deleteBusy || !selectedBatch || students.length === 0 ? 0.6 : 1,
+            cursor: busy || deleteBusy || (selectedBatch ? students.length === 0 : !hasNamedBatches) ? "not-allowed" : "pointer",
+            opacity: busy || deleteBusy || (selectedBatch ? students.length === 0 : !hasNamedBatches) ? 0.6 : 1,
             boxShadow: "0 2px 6px rgba(29, 78, 216,0.35)",
             transition: "all 0.15s ease"
           }}
@@ -3026,17 +3088,27 @@ export function ClassSessionAssignmentEditor({
     return list(data, "batches").filter(b => !selectedClass || b.class_id === selectedClass);
   }, [data, selectedClass]);
 
+  const namedClassBatches = useMemo(
+    () => classBatches.filter(b => !b.is_class_roster),
+    [classBatches]
+  );
+
   const [selectedBatch, setSelectedBatch] = useState<string>(() => {
-    if (existingMeta.batchId) return existingMeta.batchId;
-    if (initialStaffAsgn?.batch_id) return String(initialStaffAsgn.batch_id);
-    return classBatches[0]?.id ?? "";
+    const batches = list(data, "batches");
+    if (existingMeta.batchId && batches.some(b => b.id === existingMeta.batchId && !b.is_class_roster)) {
+      return existingMeta.batchId;
+    }
+    if (initialStaffAsgn?.batch_id && batches.some(b => b.id === initialStaffAsgn.batch_id && !b.is_class_roster)) {
+      return String(initialStaffAsgn.batch_id);
+    }
+    return "";
   });
 
   useEffect(() => {
-    if (selectedClass && !classBatches.some(b => b.id === selectedBatch)) {
-      setSelectedBatch(classBatches[0]?.id ?? "");
+    if (selectedClass && selectedBatch && !namedClassBatches.some(b => b.id === selectedBatch)) {
+      setSelectedBatch("");
     }
-  }, [selectedClass, classBatches, selectedBatch]);
+  }, [selectedClass, namedClassBatches, selectedBatch]);
 
   // Form Fields
   const [assignmentKind, setAssignmentKind] = useState<AssignmentType>(
@@ -3161,7 +3233,12 @@ export function ClassSessionAssignmentEditor({
 
   async function submit() {
     setNotice("");
-    if (!selectedClass || !selectedBatch) {
+    const effectiveBatchId = selectedBatch
+      || classBatches.find(b => b.is_class_roster)?.id
+      || classRoster(data, selectedClass)?.id
+      || classBatches[0]?.id
+      || "";
+    if (!selectedClass || !effectiveBatchId) {
       setNotice("Choose a class with an academic year.");
       return;
     }
@@ -3184,13 +3261,13 @@ export function ClassSessionAssignmentEditor({
       const activeAssignments = list(data, "staff_assignments").filter(a => a.active !== false);
       const targetAsgn = activeAssignments.find(
         a => (!selectedStaffId || a.staff_id === selectedStaffId) &&
-          a.batch_id === selectedBatch &&
+          a.batch_id === effectiveBatchId &&
           (!selectedSubject || a.subject_id === selectedSubject)
       ) ?? activeAssignments.find(
-        a => a.batch_id === selectedBatch && (!selectedSubject || a.subject_id === selectedSubject)
+        a => a.batch_id === effectiveBatchId && (!selectedSubject || a.subject_id === selectedSubject)
       ) ?? activeAssignments.find(
-        a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.batch_id === selectedBatch
-      ) ?? activeAssignments.find(a => a.batch_id === selectedBatch);
+        a => (!selectedStaffId || a.staff_id === selectedStaffId) && a.batch_id === effectiveBatchId
+      ) ?? activeAssignments.find(a => a.batch_id === effectiveBatchId);
 
       const targetId = String(entry?.id ?? crypto.randomUUID());
       const kindLabel = assignmentKind === "seminar" ? "Seminar" : assignmentKind === "quiz" ? "Quiz" : assignmentKind === "project" ? "Project" : assignmentKind === "homework" ? "Homework" : "Written Assignment";
@@ -3198,7 +3275,7 @@ export function ClassSessionAssignmentEditor({
       const assignmentValues = {
         title: title.trim(),
         staff_assignment_id: targetAsgn ? targetAsgn.id : null,
-        batch_id: selectedBatch,
+        batch_id: effectiveBatchId,
         subject_id: selectedSubject || null,
         staff_id: selectedStaffId || currentStaff?.id || null,
         assigned_on: entry?.assigned_on ? String(entry.assigned_on).slice(0, 10) : assignedDate,
@@ -3207,7 +3284,7 @@ export function ClassSessionAssignmentEditor({
         description: instructions.trim() ? `[${kindLabel}] ${instructions.trim()}` : `[${kindLabel}] Class session assignment`,
         instructions: JSON.stringify({
           kind: assignmentKind,
-          batch_id: selectedBatch,
+          batch_id: effectiveBatchId,
           class_id: selectedClass,
           subject_id: selectedSubject,
           subtopic_ids: Array.from(selectedSubtopicIds),
@@ -3237,7 +3314,7 @@ export function ClassSessionAssignmentEditor({
 
       // 3. Initialize student submissions if creating
       if (!entry) {
-        const batchStudents = list(data, "students").filter(s => s.batch_id === selectedBatch);
+        const batchStudents = list(data, "students").filter(s => s.batch_id === effectiveBatchId);
         if (batchStudents.length > 0) {
           try {
             await run({
@@ -3345,14 +3422,15 @@ export function ClassSessionAssignmentEditor({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Batch (optional):</span>
           <select
+            aria-label="Assignment batch"
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
             disabled={!selectedClass}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
           >
-            {!classBatches.length && <option value="">Select class first</option>}
-            {classBatches.map(b => (
-              <option key={b.id} value={b.id}>{b.is_class_roster ? String(b.name) : "Batch " + String(b.name)}</option>
+            <option value="">{selectedClass ? "No batch" : "Select class first"}</option>
+            {namedClassBatches.map(b => (
+              <option key={b.id} value={b.id}>{"Batch " + String(b.name)}</option>
             ))}
           </select>
         </div>
@@ -3621,7 +3699,7 @@ export function ClassSessionAssignmentEditor({
         <button
           type="button"
           onClick={submit}
-          disabled={busy || !selectedClass || !selectedBatch || !title.trim()}
+          disabled={busy || !selectedClass || !title.trim()}
           style={{
             padding: "9px 28px",
             borderRadius: 8,
@@ -3630,7 +3708,7 @@ export function ClassSessionAssignmentEditor({
             background: "var(--cobalt)",
             color: "#ffffff",
             border: "none",
-            cursor: busy || !selectedClass || !selectedBatch || !title.trim() ? "not-allowed" : "pointer",
+            cursor: busy || !selectedClass || !title.trim() ? "not-allowed" : "pointer",
             boxShadow: "0 2px 6px rgba(29, 78, 216,0.35)",
             transition: "all 0.15s ease"
           }}

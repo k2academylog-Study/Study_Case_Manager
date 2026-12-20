@@ -440,10 +440,12 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         }
       }
     }
-    if(field.source==="batches"&&(module==="students"||module==="teaching-assignments")){
+    if(field.source==="batches"){
       rows=rows.filter(row=>!row.is_class_roster);
-      const classId=watch("class_id");
-      if(classId)rows=rows.filter(row=>row.class_id===classId);
+      if(module==="students"||module==="teaching-assignments"){
+        const classId=watch("class_id");
+        if(classId)rows=rows.filter(row=>row.class_id===classId);
+      }
     }
     if(field.source==="topics"&&assignmentId){
       const a=list(data,"staff_assignments").find(row=>row.id===assignmentId);

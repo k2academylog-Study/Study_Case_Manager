@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { label, list, type Data, type Item } from "@/lib/catalog";
+import { classRoster } from "@/lib/class-rosters";
 import { dateKey } from "@/lib/metrics";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { eligibleRoster, WorkRoster } from "./roster";
@@ -172,11 +173,9 @@ export function UploadMarksPage({
   const [busy, setBusy] = useState(false);
 
   const defaultClassId = allClasses[0]?.id ?? "";
-  const defaultBatchForClass = (clsId: string) =>
-    allBatches.find(b => !clsId || b.class_id === clsId)?.id ?? "";
 
   const [formClassId, setFormClassId] = useState<string>(defaultClassId);
-  const [formBatchId, setFormBatchId] = useState<string>(() => defaultBatchForClass(defaultClassId));
+  const [formBatchId, setFormBatchId] = useState<string>("");
   const [formSubjectId, setFormSubjectId] = useState<string>(() => subjectChoices[0]?.id ?? "");
   const [formTitle, setFormTitle] = useState("");
   const [formType, setFormType] = useState<string>("unit_test");
@@ -279,8 +278,8 @@ export function UploadMarksPage({
     [allBatches, filterClassId]
   );
 
-  const formBatches = useMemo(
-    () => (formClassId ? allBatches.filter(b => b.class_id === formClassId) : allBatches),
+  const formNamedBatches = useMemo(
+    () => (formClassId ? allBatches.filter(b => b.class_id === formClassId && !b.is_class_roster) : []),
     [allBatches, formClassId]
   );
 
@@ -297,7 +296,9 @@ export function UploadMarksPage({
 
   const openCreateModal = () => {
     const clsId = filterClassId || allClasses[0]?.id || "";
-    const batId = filterBatchId || defaultBatchForClass(clsId);
+    const batId = filterBatchId && allBatches.some(b => b.id === filterBatchId && b.class_id === clsId && !b.is_class_roster)
+      ? filterBatchId
+      : "";
     const subId = filterSubjectId || subjectChoices[0]?.id || "";
     setFormClassId(clsId);
     setFormBatchId(batId);
@@ -318,7 +319,11 @@ export function UploadMarksPage({
       setNotice({ error: "Select one of your assigned subjects to create a test." });
       return;
     }
-    if (!formBatchId) {
+    const effectiveBatchId = formBatchId
+      || classRoster(data, formClassId)?.id
+      || allBatches.find(b => !formClassId || b.class_id === formClassId)?.id
+      || "";
+    if (!effectiveBatchId) {
       setNotice({ error: "Choose a class with an academic year." });
       return;
     }
@@ -337,19 +342,19 @@ export function UploadMarksPage({
       list(data, "staff_assignments").find(
         a =>
           a.active !== false &&
-          a.batch_id === formBatchId &&
+          a.batch_id === effectiveBatchId &&
           a.subject_id === formSubjectId &&
           (!staffScope.staff?.id || a.staff_id === staffScope.staff.id)
       ) ??
       list(data, "staff_assignments").find(
-        a => a.active !== false && a.batch_id === formBatchId && a.subject_id === formSubjectId
+        a => a.active !== false && a.batch_id === effectiveBatchId && a.subject_id === formSubjectId
       );
 
     const id = crypto.randomUUID();
     const values: Record<string, unknown> = {
       title: formTitle.trim(),
       staff_assignment_id: matchingAssignment?.id ?? "",
-      batch_id: formBatchId,
+      batch_id: effectiveBatchId,
       subject_id: formSubjectId,
       staff_id: staffScope.staff?.id ?? "",
       assessment_type: formType,
@@ -1082,16 +1087,16 @@ export function UploadMarksPage({
               </label>
 
               <label>
-                <span>Class</span>
+                <span>Class *</span>
                 <select
                   value={formClassId}
                   onChange={e => {
                     const nextClass = e.target.value;
                     setFormClassId(nextClass);
-                    setFormBatchId(defaultBatchForClass(nextClass));
+                    setFormBatchId("");
                   }}
                 >
-                  <option value="">Any class</option>
+                  <option value="">Select class</option>
                   {allClasses.map(c => (
                     <option key={c.id} value={c.id}>
                       {String(c.name)}
@@ -1105,11 +1110,12 @@ export function UploadMarksPage({
                 <select
                   value={formBatchId}
                   onChange={e => setFormBatchId(e.target.value)}
+                  disabled={!formClassId}
                 >
-                  {!formBatches.length && <option value="">Select class first</option>}
-                  {formBatches.map(b => (
+                  <option value="">{formClassId ? "No batch" : "Select class first"}</option>
+                  {formNamedBatches.map(b => (
                     <option key={b.id} value={b.id}>
-                      {String(b.name)}
+                      Batch {String(b.name)}
                     </option>
                   ))}
                 </select>

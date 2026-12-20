@@ -59,10 +59,13 @@ export function SchoolMarksPage({ data, demo, staffId, accountId, run }: PagePro
         <label className="stack-field">Batch (optional)
           <select aria-label="Batch" value={selectedBatch?.id ?? ""} disabled={!selectedClass} onChange={event => setBatchId(event.target.value)}>
             {!classBatches.length && <option value="">Select class first</option>}
-            {classBatches.map(batch => {
-              const year = list(data, "academic_years").find(item => item.id === batch.academic_year_id);
-              return <option key={batch.id} value={batch.id}>{String(batch.name)}{year ? ` · ${year.name}` : ""}</option>;
-            })}
+            {[...classBatches]
+              .sort((a, b) => Number(Boolean(b.is_class_roster)) - Number(Boolean(a.is_class_roster)))
+              .map(batch => {
+                const year = list(data, "academic_years").find(item => item.id === batch.academic_year_id);
+                const labelName = batch.is_class_roster ? "No batch" : `Batch ${String(batch.name)}`;
+                return <option key={batch.id} value={batch.id}>{labelName}{year ? ` · ${year.name}` : ""}</option>;
+              })}
           </select>
         </label>
       </div>
