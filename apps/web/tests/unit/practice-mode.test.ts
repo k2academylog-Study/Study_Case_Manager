@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  attendanceClassType,
   attendanceRemarks,
   CLASS_TYPE_OPTIONS,
   extractClassTypeFromNotes,
@@ -41,6 +42,7 @@ describe("Manual attendance remarks", () => {
       "Numerical Problem",
       "Activity",
       "Self Study",
+      "Revision",
     ]);
     const formatted = [formatClassTypeSummary("numerical_problem"), "Practice Mode: Problem Solving", "Ch 2"].join(" — ");
     expect(extractClassTypeFromNotes(formatted)).toEqual({
@@ -48,6 +50,12 @@ describe("Manual attendance remarks", () => {
       cleanNotes: "Practice Mode: Problem Solving — Ch 2",
     });
     expect(attendanceRemarks(formatted, topics)).toBe("Ch 2");
+  });
+
+  it("distinguishes revision classes from optional revision practice and restores older sessions", () => {
+    expect(attendanceClassType({ notes: formatClassTypeSummary("revision") })).toBe("revision");
+    expect(attendanceClassType({ revision: true })).toBe("revision");
+    expect(attendanceClassType({ notes: "Class Type: Lecture — Practice Mode: Revision" })).toBe("lecture");
   });
 });
 

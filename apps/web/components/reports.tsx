@@ -204,6 +204,7 @@ export function ReportPage({
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
 
   const [kind, setKind] = useState(type);
+  const reportTemplates = embedded || embeddedAnalytics ? [] : list(data, "report_templates").filter(row => row.report_type === kind);
   const [selectedPerson, setSelectedPerson] = useState(personId ?? "");
   const person = personId ?? selectedPerson;
   const setPerson = setSelectedPerson;
@@ -321,19 +322,18 @@ export function ReportPage({
             gap: 12,
           }}
         >
-          {(!embeddedAnalytics && !personId) || (!embedded && !embeddedAnalytics && list(data, "report_templates").some(row => row.report_type === kind)) || true ? (
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                paddingBottom: 12,
-                borderBottom: "1px solid #eef2f8",
-              }}
-            >
-              {!embeddedAnalytics && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "flex-start",
+              gap: 12,
+              paddingBottom: 12,
+              borderBottom: "1px solid #eef2f8",
+            }}
+          >
+              {!embeddedAnalytics && (!personId || reportTemplates.length > 0) && (
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                   {!personId && (
                     <>
@@ -370,7 +370,7 @@ export function ReportPage({
                       )}
                     </>
                   )}
-                  {!embedded && list(data, "report_templates").some(row => row.report_type === kind) && (
+                  {reportTemplates.length > 0 && (
                     <select
                       aria-label="Report template"
                       value={template}
@@ -378,14 +378,14 @@ export function ReportPage({
                       style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".86rem" }}
                     >
                       <option value="">Default report template</option>
-                      {list(data, "report_templates").filter(row => row.report_type === kind).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
+                      {reportTemplates.map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
                     </select>
                   )}
                 </div>
               )}
 
               {/* Day / Week / Month / All Period Controls */}
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, flex: embeddedAnalytics ? "1 1 100%" : "0 1 auto" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", gap: 10 }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                   <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569", marginRight: 2, display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <Calendar size={14} style={{ color: "var(--cobalt)" }} /> Period:
@@ -443,8 +443,7 @@ export function ReportPage({
                   )}
                 </div>
               </div>
-            </div>
-          ) : null}
+          </div>
 
           <div className="report-inline-filters">
             <FilterBar data={data} filters={filters} setFilters={handleFilterChange} />

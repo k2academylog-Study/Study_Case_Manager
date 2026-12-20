@@ -2,6 +2,87 @@ import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 import { dateKey, relativeDate } from "../../lib/metrics";
 
+test("the third class highlights two consecutive absences until the student attends", async ({ page }) => {
+  const demo = demoData();
+  const assignment = demo.staff_assignments[0];
+  const [student, other] = demo.students.filter(row => row.batch_id === assignment.batch_id);
+  const sessions = demo.class_sessions.slice(0, 2).map((row, i) => ({
+    ...row, staff_assignment_id: assignment.id, date: relativeDate(dateKey(), i - 2),
+  }));
+  await page.addInitScript(data => localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(data)), {
+    ...demo, staff_assignments: [assignment], class_sessions: sessions,
+    attendance_records: sessions.flatMap(({ id }, i) => [
+      { id: "a" + i, student_id: student.id, session_id: id, status: "absent" },
+      { id: "b" + i, student_id: other.id, session_id: id, status: i ? "absent" : "present" },
+    ]),
+  });
+  await page.goto("/scm/demo/staff/attendance?create=1");
+  const rows = page.getByRole("dialog").locator(".attendance-roster-row");
+  const row = rows.filter({ hasText: String(student.admission_number) });
+  await expect(row).toHaveCSS("background-color", "rgb(254, 242, 242)");
+  await expect(row).toContainText("2 consecutive absences");
+  await expect(rows.filter({ hasText: String(other.admission_number) })).not.toHaveClass(/absence-alert-row/);
+  await row.getByTitle(`Mark ${student.name} Present`).click();
+  await expect(row).not.toHaveClass(/absence-alert-row/);
+  await expect(row).not.toContainText("2 consecutive absences");
+});
+
+test("revision attendance saves only completed material and restores the revised selection", async ({ page }) => {
+  const demo = demoData();
+  const allocation = demo.staff_assignments[0];
+  const topic = demo.topics[0];
+  const standalone = { ...demo.topics[1], chapter_id: topic.chapter_id, name: "Number systems" };
+  const done = demo.subtopics[0];
+  const unfinished = { ...demo.subtopics[1], topic_id: topic.id, name: "Graphing" };
+  const progress = [
+    { id: "p1", staff_assignment_id: allocation.id, topic_id: topic.id, subtopic_id: done.id, status: "completed" },
+    { id: "p2", staff_assignment_id: allocation.id, topic_id: topic.id, subtopic_id: unfinished.id, status: "in_progress" },
+    { id: "p3", staff_assignment_id: allocation.id, topic_id: standalone.id, status: "completed" },
+  ];
+  await page.addInitScript(data => localStorage.setItem("study-case-manager-demo-v1", JSON.stringify(data)), {
+    ...demo, staff_assignments: [allocation], class_sessions: [], attendance_records: [], session_topics: [], session_subtopics: [],
+    topics: [topic, standalone, { ...demo.topics[2], chapter_id: topic.chapter_id, name: "Untaught" }],
+    subtopics: [done, unfinished], topic_progress: progress,
+  });
+  await page.goto("/scm/demo/staff/attendance?create=1");
+  const dialog = page.getByRole("dialog");
+  const type = dialog.getByLabel("Class Type");
+  const picker = dialog.locator(".attendance-topic-picker");
+  const checkbox = (name: string) => picker.getByRole("checkbox", { name, exact: true });
+  await type.selectOption("lecture");
+  await picker.getByRole("button", { name: "In Progress: Graphing" }).click();
+  await type.selectOption("revision");
+  await expect(picker).not.toContainText(/Graphing|Untaught|In Progress/i);
+  await expect(picker.locator(".attendance-subtopic-progress")).toHaveCount(0);
+  await expect(checkbox("Linear equations")).not.toBeChecked();
+  await expect(checkbox("Number systems")).not.toBeChecked();
+  await picker.getByLabel("Filter chapters or topics").fill("Graphing");
+  await expect(picker).toContainText("No completed material matches your search");
+  await picker.getByLabel("Filter chapters or topics").clear();
+  await checkbox("Core concepts").click();
+  await expect(checkbox("Foundations & concepts")).toBeChecked();
+  await expect(checkbox("Number systems")).toBeChecked();
+  await expect(picker).not.toContainText(/In Progress/i);
+  await dialog.getByText("Mark all present", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save Attendance" }).click();
+  await expect(dialog).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("study-case-manager-demo-v1")!));
+  expect(saved.class_sessions).toMatchObject([{ revision: true, notes: "Class Type: Revision" }]);
+  expect(saved.session_topics).toMatchObject([{ revision: true, topic_id: standalone.id }]);
+  expect(saved.session_subtopics).toMatchObject([{ revision: true, subtopic_id: done.id }]);
+  expect(saved.topic_progress).toEqual(progress);
+
+  await page.getByTitle("Edit session attendance").click();
+  await expect(type).toHaveValue("revision");
+  await expect(checkbox("Core concepts")).toBeChecked();
+  await checkbox("Linear equations").click();
+  await expect(checkbox("Foundations & concepts")).not.toBeChecked();
+  await expect(checkbox("Number systems")).toBeChecked();
+  await type.selectOption("lecture");
+  await expect(checkbox("Number systems")).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "In Progress: Graphing" })).toBeVisible();
+});
+
 test("staff can mark twice on one day and edit a single session", async ({ page }) => {
   const demo = demoData();
   const allocation = demo.staff_assignments[0];

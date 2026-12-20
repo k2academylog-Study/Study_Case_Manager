@@ -467,7 +467,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   data.dataset_limits = limited.sort().map(id => ({ id }));
   if (Array.isArray(streakEvents)) {
     const visibleStudentIds = new Set(list(data, "students").map(s => String(s.id)));
-    const rules = resolveAbsenceStreakRules(list(data, "institution_settings")[0]);
+    const rules = resolveAbsenceStreakRules(
+      list(data, "institution_settings")[0],
+      root === "attendance" || root === "class-sessions" ? "attendance" : "general"
+    );
     const alerts = computeAttendanceStreaks(streakEvents, rules);
     data.attendance_streaks = visibleStudentIds.size > 0
       ? alerts.filter(alert => visibleStudentIds.has(alert.studentId))

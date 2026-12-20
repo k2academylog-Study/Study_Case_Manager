@@ -3,13 +3,49 @@ import {
   computeAttendanceStreaks,
   formatAbsenceAlert,
   getStudentAbsenceAlerts,
+  resolveAbsenceStreakRules,
   type AbsenceEventRecord,
 } from "../../lib/attendance-streaks";
 import type { Data } from "../../lib/catalog";
 
 const DEFAULT_RULES = { threshold: 3, excludeExcused: true, latePresent: true };
 
-describe("Consecutive 3-class absence alerts (cross-subject & per-subject)", () => {
+describe("Attendance marking after two absences", () => {
+  const today = "2026-12-09";
+  const settings = { id: "settings", consecutive_absences: 3 };
+  const sessions = ["09:00", "10:00", "11:00"].map((actual_start, i) => ({
+    id: "s" + i, date: today, actual_start, status: "completed", subject_id: "subject" + i,
+  }));
+  const data: Data = {
+    institution_settings: [settings],
+    class_sessions: sessions,
+    attendance_records: sessions.map(({ id }, i) => ({
+      id, session_id: id, student_id: "student", status: i === 2 ? "present" : "absent",
+    })),
+  };
+
+  it("counts prior classes, including same-day classes, and resets after attendance", () => {
+    const roster = { day: today, today };
+    expect(getStudentAbsenceAlerts(data, { ...roster, session: sessions[1] }).size).toBe(0);
+    const third = getStudentAbsenceAlerts(data, { ...roster, session: sessions[2] });
+    expect(third.get("student")?.crossSubjectCount).toBe(2);
+    expect(formatAbsenceAlert(third.get("student")!).badge).toBe("2 consecutive absences");
+    expect(getStudentAbsenceAlerts(data, roster).size).toBe(0);
+  });
+
+  it("uses the same two-class warning for staff with limited attendance data", () => {
+    const rules = resolveAbsenceStreakRules(settings, "attendance");
+    const events = sessions.slice(0, 2).map(session => ({
+      studentId: "student", sessionId: session.id, date: today, sortTs: session.actual_start,
+      subjectId: session.subject_id, subjectName: session.subject_id, status: "absent",
+    }));
+    const attendance_streaks = computeAttendanceStreaks(events, rules);
+    expect(getStudentAbsenceAlerts({ attendance_streaks }, { day: today, today }).get("student")?.crossSubjectCount).toBe(2);
+    expect(resolveAbsenceStreakRules(settings).threshold).toBe(3);
+  });
+});
+
+describe("Configurable absence alerts (cross-subject & per-subject)", () => {
   it("flags student absent across 3 consecutive classes in different subjects (Tamil -> English -> Maths) for Science staff", () => {
     const events: AbsenceEventRecord[] = [
       { studentId: "stu-1", sessionId: "s1", date: "2026-12-06", sortTs: "09:00", subjectId: "sub-tamil", subjectName: "Tamil", status: "absent" },
@@ -25,8 +61,7 @@ describe("Consecutive 3-class absence alerts (cross-subject & per-subject)", () 
     expect(alerts[0].subjectStreaks).toEqual([]);
 
     const formattedForScience = formatAbsenceAlert(alerts[0], "sub-sci");
-    expect(formattedForScience.badge).toContain("3 continuous absent");
-    expect(formattedForScience.badge).toContain("Tamil, English, Maths");
+    expect(formattedForScience.badge).toBe("3 consecutive absences");
     expect(formattedForScience.title).toContain("Tamil (2026-12-06) -> English (2026-12-07) -> Maths (2026-12-08)");
   });
 
@@ -63,7 +98,7 @@ describe("Consecutive 3-class absence alerts (cross-subject & per-subject)", () 
     ]);
 
     const formatted = formatAbsenceAlert(alerts[0], "sub-math");
-    expect(formatted.badge).toBe("3 Maths absent");
+    expect(formatted.badge).toBe("3 consecutive Maths absences");
     expect(formatted.title).toContain("3 consecutive Maths classes");
   });
 

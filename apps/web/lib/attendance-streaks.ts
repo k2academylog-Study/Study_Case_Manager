@@ -32,8 +32,12 @@ export type AbsenceStreakRules = {
   latePresent: boolean;
 };
 
-export function resolveAbsenceStreakRules(settings?: Record<string, unknown> | null): AbsenceStreakRules {
-  const rawThreshold = Number(settings?.consecutive_absences ?? 3);
+export function resolveAbsenceStreakRules(
+  settings?: Record<string, unknown> | null,
+  context: "general" | "attendance" = "general"
+): AbsenceStreakRules {
+  // Warn while marking the third class, independently of the academic support threshold.
+  const rawThreshold = context === "attendance" ? 2 : Number(settings?.consecutive_absences ?? 3);
   return {
     threshold: Number.isFinite(rawThreshold) && rawThreshold >= 1 ? Math.floor(rawThreshold) : 3,
     excludeExcused: settings?.exclude_excused !== false,
@@ -41,13 +45,10 @@ export function resolveAbsenceStreakRules(settings?: Record<string, unknown> | n
   };
 }
 
-function sortEventsChronologically(events: AbsenceEventRecord[]): AbsenceEventRecord[] {
-  return [...events].sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      a.sortTs.localeCompare(b.sortTs) ||
-      a.sessionId.localeCompare(b.sessionId)
-  );
+type SessionOrder = Pick<AbsenceEventRecord, "date" | "sortTs" | "sessionId">;
+
+function compareSessions(a: SessionOrder, b: SessionOrder): number {
+  return a.date.localeCompare(b.date) || a.sortTs.localeCompare(b.sortTs) || a.sessionId.localeCompare(b.sessionId);
 }
 
 function updateStreak(
@@ -81,7 +82,7 @@ export function computeAttendanceStreaks(
 
   const alerts: StudentAbsenceAlert[] = [];
   for (const [studentId, studentEvents] of byStudent) {
-    const ordered = sortEventsChronologically(studentEvents);
+    const ordered = studentEvents.sort(compareSessions);
     let crossTrailing: AbsenceEventRecord[] = [];
     const bySubject = new Map<string, AbsenceEventRecord[]>();
 
@@ -148,13 +149,26 @@ function buildEventsFromData(data: Data): AbsenceEventRecord[] {
   return events;
 }
 
-export function getStudentAbsenceAlerts(data: Data): Map<string, StudentAbsenceAlert> {
+export function getStudentAbsenceAlerts(
+  data: Data,
+  roster?: { day: string; session?: Item; today: string }
+): Map<string, StudentAbsenceAlert> {
   const precomputed = data.attendance_streaks as StudentAbsenceAlert[] | undefined;
-  if (Array.isArray(precomputed)) {
+  // The server's current streak includes other teachers' classes. A past roster
+  // must instead stop before the selected session so it cannot count itself.
+  if (Array.isArray(precomputed) && (!roster || (!roster.session && roster.day >= roster.today))) {
     return new Map(precomputed.map(alert => [String(alert.studentId || alert.id), alert]));
   }
-  const rules = resolveAbsenceStreakRules(list(data, "institution_settings")[0]);
-  const computed = computeAttendanceStreaks(buildEventsFromData(data), rules);
+  const rules = resolveAbsenceStreakRules(list(data, "institution_settings")[0], roster ? "attendance" : "general");
+  let events = buildEventsFromData(data);
+  if (roster) {
+    const { day, session } = roster;
+    const cutoff = session && {
+      date: day, sessionId: session.id, sortTs: String(session.actual_start ?? session.created_at ?? ""),
+    };
+    events = events.filter(event => cutoff ? compareSessions(event, cutoff) < 0 : event.date <= day);
+  }
+  const computed = computeAttendanceStreaks(events, rules);
   return new Map(computed.map(alert => [alert.studentId, alert]));
 }
 
@@ -168,11 +182,6 @@ export function formatAbsenceAlert(
   const primarySubject = matchingSubject ?? alert.subjectStreaks[0];
   const hasCross = alert.crossSubjectCount >= alert.threshold;
 
-  const crossSubjectsOrdered: string[] = [];
-  for (const name of alert.crossSubjectNames) {
-    if (!crossSubjectsOrdered.includes(name)) crossSubjectsOrdered.push(name);
-  }
-  const crossSummary = crossSubjectsOrdered.slice(-3).join(", ");
   const crossTrail = alert.crossSubjectNames
     .map((subj, idx) => {
       const dt = alert.crossSubjectDates[idx];
@@ -184,20 +193,20 @@ export function formatAbsenceAlert(
   if (hasCross && primarySubject) {
     const sameCount = primarySubject.count;
     return {
-      badge: `${alert.crossSubjectCount} continuous absent (${primarySubject.subjectName} x${sameCount})`,
+      badge: `${alert.crossSubjectCount} consecutive absences`,
       title: `Absent ${alert.crossSubjectCount} consecutive classes across subjects: ${crossTrail}. Also absent ${sameCount} consecutive ${primarySubject.subjectName} classes.`,
     };
   }
 
   if (hasCross) {
     return {
-      badge: `${alert.crossSubjectCount} continuous absent${crossSummary ? ` · ${crossSummary}` : ""}`,
+      badge: `${alert.crossSubjectCount} consecutive absences`,
       title: `Absent ${alert.crossSubjectCount} consecutive classes across subjects: ${crossTrail}.`,
     };
   }
 
   return {
-    badge: `${primarySubject.count} ${primarySubject.subjectName} absent`,
+    badge: `${primarySubject.count} consecutive ${primarySubject.subjectName} absences`,
     title: `Absent ${primarySubject.count} consecutive ${primarySubject.subjectName} classes (${primarySubject.dates.slice(-primarySubject.count).join(", ")}).`,
   };
 }

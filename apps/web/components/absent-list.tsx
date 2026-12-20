@@ -70,7 +70,7 @@ export function AbsentListPanel({ data, todaysDate }: AbsentListPanelProps) {
     [data],
   );
 
-  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
+  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data, { day: todaysDate, today: todaysDate }), [data, todaysDate]);
   const allAbsentEntries = useMemo(() => buildAbsentEntries(data), [data]);
   const filteredEntries = useMemo(
     () =>

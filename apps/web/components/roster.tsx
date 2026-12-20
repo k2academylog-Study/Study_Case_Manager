@@ -15,9 +15,9 @@ import {
 import { dateKey, relativeDate } from "@/lib/metrics";
 import { formatAbsenceAlert, getStudentAbsenceAlerts } from "@/lib/attendance-streaks";
 import {
+  attendanceClassType,
   attendanceRemarks,
   CLASS_TYPE_OPTIONS,
-  extractClassTypeFromNotes,
   formatClassTypeSummary,
   formatPracticeModeSummary,
   practiceActivitiesForClass,
@@ -179,7 +179,8 @@ export function AttendanceEditor({
   });
   const [day, setDay] = useState(String(entry?.date ?? todaysDate));
   const [duration, setDuration] = useState<number>(Number(entry?.duration_minutes ?? 45));
-  const [classType, setClassType] = useState<ClassType | "">(() => extractClassTypeFromNotes(entry?.notes).classType);
+  const [classType, setClassType] = useState<ClassType | "">(() => attendanceClassType(entry));
+  const isRevision = classType === "revision";
 
   // Handler when subject is switched -> auto-select respective class and batch
   const handleSubjectChange = (newSubjectId: string, teacherId = currentStaff?.id) => {
@@ -361,6 +362,7 @@ export function AttendanceEditor({
   }), [data, selectedBatch, selectedSubject, day, attendanceStaffId, entry?.id]);
 
   const activeSessionId = editingSession?.id;
+  const editingRevision = attendanceClassType(editingSession) === "revision";
 
   const selectedSubjectName = useMemo(() => {
     if (!selectedSubject) return "";
@@ -482,69 +484,68 @@ export function AttendanceEditor({
     return s;
   }, [activeSessionId, data, sessionOwnSubtopicIds]);
 
-  const [selectedTopicIds, setSelectedTopicIds] = useState<Set<string>>(() => {
-    const s = new Set<string>();
-    if (activeSessionId) {
-      for (const rec of list(data, "session_topics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress")) {
-        const hasChildren = list(data, "subtopics").some(st => st.topic_id === rec.topic_id);
-        if (!hasChildren) s.add(String(rec.topic_id));
+  const savedSelection = useMemo(() => {
+    const topics = new Set<string>();
+    const subtopics = new Set<string>();
+    const inProgress = new Set<string>();
+    if (activeSessionId && isRevision === editingRevision) {
+      for (const row of list(data, "session_topics")) {
+        const id = String(row.topic_id);
+        if (row.session_id !== activeSessionId || row.status === "in_progress" || topicSubtopicsMap[id]?.length) continue;
+        if (!isRevision || priorProgress.completedTopicIds.has(id)) topics.add(id);
+      }
+      for (const row of list(data, "session_subtopics")) {
+        if (row.session_id !== activeSessionId) continue;
+        const id = String(row.subtopic_id);
+        if (row.status === "in_progress") {
+          if (!isRevision) inProgress.add(id);
+        } else if (!isRevision || priorProgress.completedSubtopicIds.has(id)) {
+          subtopics.add(id);
+        }
       }
     }
-    return s;
-  });
+    return { topics, subtopics, inProgress };
+  }, [activeSessionId, data, editingRevision, isRevision, priorProgress, topicSubtopicsMap]);
 
-  const [selectedSubtopicIds, setSelectedSubtopicIds] = useState<Set<string>>(() => {
-    const s = new Set<string>();
-    if (activeSessionId) {
-      for (const rec of list(data, "session_subtopics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress")) {
-        s.add(String(rec.subtopic_id));
-      }
-    }
-    return s;
-  });
-
-  const [inProgressSubtopicIds, setInProgressSubtopicIds] = useState<Set<string>>(() => {
-    const s = new Set<string>();
-    if (activeSessionId) {
-      for (const rec of list(data, "session_subtopics").filter(r => r.session_id === activeSessionId && r.status === "in_progress")) {
-        s.add(String(rec.subtopic_id));
-      }
-    }
-    return s;
-  });
+  const [selectedTopicIds, setSelectedTopicIds] = useState(savedSelection.topics);
+  const [selectedSubtopicIds, setSelectedSubtopicIds] = useState(savedSelection.subtopics);
+  const [inProgressSubtopicIds, setInProgressSubtopicIds] = useState(savedSelection.inProgress);
 
   const [chapterExpansion, setChapterExpansion] = useState<{ scope: string; ids: Set<string> }>();
 
   const [topicSearch, setTopicSearch] = useState("");
   const [showTopicSelector, setShowTopicSelector] = useState(true);
 
-  const visibleSubtopicsForTopic = (topicId: string) =>
-    (topicSubtopicsMap[topicId] ?? []).filter(
-      st => !priorProgress.completedSubtopicIds.has(String(st.id)) || sessionOwnSubtopicIds.has(String(st.id))
-    );
+  const { visibleSubtopicsForTopic, visibleTopicsForChapter } = useMemo(() => {
+    const visibleSubtopicsForTopic = (topicId: string) =>
+      (topicSubtopicsMap[topicId] ?? []).filter(st => {
+        const completed = priorProgress.completedSubtopicIds.has(st.id);
+        return isRevision ? completed : !completed || (!editingRevision && sessionOwnSubtopicIds.has(st.id));
+      });
 
-  const visibleTopicsForChapter = (chapterId: string) =>
-    (chapterTopicsMap[chapterId] ?? []).filter(
-      t => !priorProgress.completedTopicIds.has(String(t.id)) || sessionOwnTopicIds.has(String(t.id))
-    );
+    const visibleTopicsForChapter = (chapterId: string) =>
+      (chapterTopicsMap[chapterId] ?? []).filter(topic => {
+        const completed = priorProgress.completedTopicIds.has(topic.id);
+        if (!isRevision) return !completed || (!editingRevision && sessionOwnTopicIds.has(topic.id));
+        // A completed subtopic can be revised before its siblings are finished.
+        return completed || visibleSubtopicsForTopic(topic.id).length > 0;
+      });
+
+    return { visibleSubtopicsForTopic, visibleTopicsForChapter };
+  }, [chapterTopicsMap, topicSubtopicsMap, priorProgress, sessionOwnTopicIds, sessionOwnSubtopicIds, isRevision, editingRevision]);
 
   const attendanceScope = JSON.stringify([selectedBatch, selectedSubject, day, attendanceStaffId]);
-  const topicScope = JSON.stringify([attendanceScope, selectedClass, activeSessionId]);
+  const topicScope = JSON.stringify([attendanceScope, selectedClass, activeSessionId, isRevision]);
   const loadedTopicScope = useRef(topicScope);
   const topicDraftEdited = useRef(false);
   useEffect(() => {
     if (loadedTopicScope.current === topicScope && (!activeSessionId || topicDraftEdited.current)) return;
     loadedTopicScope.current = topicScope;
     topicDraftEdited.current = false;
-    const topRows = activeSessionId
-      ? list(data, "session_topics").filter(r => r.session_id === activeSessionId && r.status !== "in_progress")
-      : [];
-    const subRows = activeSessionId ? list(data, "session_subtopics").filter(r => r.session_id === activeSessionId) : [];
-    const allSubtopics = list(data, "subtopics");
-    setSelectedTopicIds(new Set(topRows.filter(r => !allSubtopics.some(st => st.topic_id === r.topic_id)).map(r => String(r.topic_id))));
-    setSelectedSubtopicIds(new Set(subRows.filter(r => r.status !== "in_progress").map(r => String(r.subtopic_id))));
-    setInProgressSubtopicIds(new Set(subRows.filter(r => r.status === "in_progress").map(r => String(r.subtopic_id))));
-  }, [activeSessionId, data, topicScope]);
+    setSelectedTopicIds(savedSelection.topics);
+    setSelectedSubtopicIds(savedSelection.subtopics);
+    setInProgressSubtopicIds(savedSelection.inProgress);
+  }, [activeSessionId, savedSelection, topicScope]);
 
   const effectiveCompletedSubtopicIds = useMemo(() => {
     const merged = new Set<string>(priorProgress.completedSubtopicIds);
@@ -706,7 +707,9 @@ export function AttendanceEditor({
         const inProgSubs = allSubs.filter(st => inProgressSubtopicIds.has(String(st.id)));
         if (completedSubs.length === 0 && inProgSubs.length === 0 && !selectedTopicIds.has(String(t.id))) continue;
 
-        if (allSubs.length === 0) {
+        if (isRevision) {
+          topicDetails.push(completedSubs.length ? `${t.name} (${completedSubs.map(st => st.name).join(", ")})` : String(t.name));
+        } else if (allSubs.length === 0) {
           topicDetails.push(`${t.name} (Completed)`);
         } else {
           const statusLabels: string[] = [];
@@ -732,6 +735,7 @@ export function AttendanceEditor({
 
     return parts.join(" | ");
   }, [
+    isRevision,
     matchingChapters,
     chapterTopicsMap,
     topicSubtopicsMap,
@@ -746,24 +750,15 @@ export function AttendanceEditor({
 
   const chapterSearch = topicSearch.trim().toLowerCase();
   const filteredChapters = useMemo(() => {
-    return matchingChapters.filter(ch => {
-      const visibleTopics = (chapterTopicsMap[ch.id] ?? []).filter(
-        t => !priorProgress.completedTopicIds.has(String(t.id)) || sessionOwnTopicIds.has(String(t.id))
-      );
-      if (visibleTopics.length === 0) return false;
-      if (!chapterSearch) return true;
-      if (String(ch.name).toLowerCase().includes(chapterSearch)) return true;
-      return visibleTopics.some(t => {
-        if (String(t.name).toLowerCase().includes(chapterSearch)) return true;
-        const visibleSubs = (topicSubtopicsMap[t.id] ?? []).filter(
-          st => !priorProgress.completedSubtopicIds.has(String(st.id)) || sessionOwnSubtopicIds.has(String(st.id))
-        );
-        return visibleSubs.some(st => String(st.name).toLowerCase().includes(chapterSearch));
-      });
+    const matches = (item: Item) => String(item.name).toLowerCase().includes(chapterSearch);
+    return matchingChapters.filter(chapter => {
+      const topics = visibleTopicsForChapter(chapter.id);
+      return topics.length > 0 && (!chapterSearch || matches(chapter) ||
+        topics.some(topic => matches(topic) || visibleSubtopicsForTopic(topic.id).some(matches)));
     });
-  }, [matchingChapters, chapterTopicsMap, topicSubtopicsMap, chapterSearch, priorProgress, sessionOwnTopicIds, sessionOwnSubtopicIds]);
+  }, [matchingChapters, chapterSearch, visibleTopicsForChapter, visibleSubtopicsForTopic]);
 
-  const chapterScope = JSON.stringify([selectedClass, selectedSubject, chapterSearch]);
+  const chapterScope = JSON.stringify([topicScope, chapterSearch]);
   const expandedChapters = chapterExpansion?.scope === chapterScope
     ? chapterExpansion.ids
     : new Set((chapterSearch ? filteredChapters : filteredChapters.slice(0, 1)).map(chapter => chapter.id));
@@ -854,7 +849,11 @@ export function AttendanceEditor({
     () => eligibleAssignmentStudentIdSet(data, selectedAssignment, selectedBatch),
     [data, selectedAssignment, selectedBatch]
   );
-  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
+  const absenceAlerts = useMemo(
+    () => getStudentAbsenceAlerts(data, { day, session: editingSession, today: todaysDate }),
+    [data, day, editingSession, todaysDate]
+  );
+  const lateCountsAsPresent = list(data, "institution_settings")[0]?.late_present !== false;
   const [submissionEdits, setSubmissionEdits] = useState<Record<string, Record<string, SubmissionStatus>>>({});
   const editedSubmissions = submissionEdits[selectedAssignmentId];
   const submissionStatus = (studentId: string) => editedSubmissions?.[studentId] ?? savedSubmissions.get(studentId)?.status;
@@ -894,7 +893,7 @@ export function AttendanceEditor({
         const recordedDuration = Number(editingSession.duration_minutes ?? duration);
         const recordedEnd = editingSession.actual_end ? extractTime(editingSession.actual_end) : getNowInTimezone();
         setDuration(recordedDuration);
-        setClassType(extractClassTypeFromNotes(editingSession.notes).classType);
+        setClassType(attendanceClassType(editingSession));
         setNotes(attendanceRemarks(editingSession.notes, matchingChapters.flatMap(chapter =>
           (chapterTopicsMap[chapter.id] ?? []).filter(topic => sessionOwnTopicIds.has(topic.id))
             .map(topic => ({ chapter: String(chapter.name), topic: String(topic.name) }))
@@ -1116,13 +1115,13 @@ export function AttendanceEditor({
           actual_start,
           actual_end,
           status: "completed",
-          revision: editingSession?.revision === true,
+          revision: isRevision,
           notes: finalNotes,
           ...(savePractice ? { practice_entries: validPracticeEntries } : {}),
         },
         topics: topicsToRecord,
         subtopics: visibleSubtopics.filter(subtopic => selectedSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
-        in_progress_subtopics: visibleSubtopics.filter(subtopic => inProgressSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
+        in_progress_subtopics: isRevision ? [] : visibleSubtopics.filter(subtopic => inProgressSubtopicIds.has(subtopic.id)).map(subtopic => subtopic.id),
         roster: students.map(s => {
           const status = submissionStatus(s.id);
           const isSub = selectedAssignmentId
@@ -1486,7 +1485,14 @@ export function AttendanceEditor({
           aria-label="Class Type"
           required
           value={classType}
-          onChange={e => setClassType(e.target.value as ClassType | "")}
+          onChange={e => {
+            const next = e.target.value as ClassType | "";
+            if ((next === "revision") !== isRevision) {
+              setTopicSearch("");
+              setShowTopicSelector(true);
+            }
+            setClassType(next);
+          }}
           style={{
             minWidth: 220,
             padding: "7px 10px",
@@ -1539,16 +1545,18 @@ export function AttendanceEditor({
             </span>
             <div>
               <span style={{ fontWeight: 700, fontSize: ".9rem", color: "#0f172a" }}>
-                Chapters & Topics Taught
+                {isRevision ? "Chapters & Topics Revised" : "Chapters & Topics Taught"}
               </span>
               <small style={{ display: "block", fontSize: ".76rem", color: "#64748b" }}>
-                Tick the chapter, topic, and subtopics covered in this session
+                {isRevision
+                  ? "Select the completed chapters, topics or subtopics you revised."
+                  : "Tick the chapter, topic, and subtopics covered in this session"}
               </small>
             </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {selectedTopicIds.size > 0 && (
+            {(selectedTopicIds.size > 0 || selectedSubtopicIds.size > 0) && (
               <span style={{
                 fontSize: ".78rem",
                 fontWeight: 600,
@@ -1687,7 +1695,7 @@ export function AttendanceEditor({
                         ? selectedTopicIds.has(String(t.id))
                         : visibleSubtopicsForTopic(String(t.id)).every(st => selectedSubtopicIds.has(String(st.id)))
                     );
-                  const chapterProgress = deriveChapterStatus(
+                  const chapterProgress = isRevision ? null : deriveChapterStatus(
                     allChapterTopics,
                     topicSubtopicsMap,
                     effectiveCompletedSubtopicIds,
@@ -1695,7 +1703,9 @@ export function AttendanceEditor({
                     effectiveCompletedTopicsWithoutSubtopics,
                     priorProgress.inProgressTopicIds
                   );
-                  const someTopicsChecked = chapterProgress.status !== "not_started";
+                  const someTopicsChecked = chapterProgress
+                    ? chapterProgress.status !== "not_started"
+                    : topics.some(t => selectedTopicIds.has(t.id) || visibleSubtopicsForTopic(t.id).some(st => selectedSubtopicIds.has(st.id)));
                   const isExpanded = expandedChapters.has(chapter.id);
 
                   return (
@@ -1705,7 +1715,7 @@ export function AttendanceEditor({
                     >
                       {/* Chapter Row with Tick Box */}
                       <div className="attendance-chapter-row" style={{
-                        background: chapterProgress.status === "completed" ? "#f0fdf4" : someTopicsChecked ? "var(--cobalt-soft)" : "#fff",
+                        background: chapterProgress?.status === "completed" ? "#f0fdf4" : someTopicsChecked ? "var(--cobalt-soft)" : "#fff",
                         borderBottom: isExpanded && topics.length > 0 ? "1px solid #f1f5f9" : "none"
                       }}>
                         <button
@@ -1744,11 +1754,11 @@ export function AttendanceEditor({
                         </button>
 
                         <div className="attendance-topic-meta">
-                          {chapterProgress.status === "completed" ? (
+                          {chapterProgress?.status === "completed" ? (
                             <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
                               Completed
                             </span>
-                          ) : chapterProgress.status === "in_progress" ? (
+                          ) : chapterProgress?.status === "in_progress" ? (
                             <span style={{ fontSize: ".72rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, background: "#fef3c7", color: "#b45309" }}>
                               In Progress ({chapterProgress.completedTopics}/{chapterProgress.totalTopics})
                             </span>
@@ -1765,7 +1775,7 @@ export function AttendanceEditor({
                           {topics.map(topic => {
                             const allTopicSubtopics = topicSubtopicsMap[topic.id] ?? [];
                             const subtopics = visibleSubtopicsForTopic(String(topic.id));
-                            const topicStatus = deriveTopicStatus(
+                            const topicStatus = isRevision ? null : deriveTopicStatus(
                               String(topic.id),
                               allTopicSubtopics,
                               effectiveCompletedSubtopicIds,
@@ -1773,7 +1783,11 @@ export function AttendanceEditor({
                               effectiveCompletedTopicsWithoutSubtopics,
                               priorProgress.inProgressTopicIds
                             );
-                            const isTopicChecked = topicStatus === "completed" || (allTopicSubtopics.length > 0 && subtopics.length > 0 && subtopics.every(st => selectedSubtopicIds.has(String(st.id))));
+                            const isTopicChecked = topicStatus === "completed" || selectedTopicIds.has(topic.id) ||
+                              (subtopics.length > 0 && subtopics.every(st => selectedSubtopicIds.has(st.id)));
+                            const isMixed = !isTopicChecked && (isRevision
+                              ? subtopics.some(st => selectedSubtopicIds.has(st.id))
+                              : topicStatus === "in_progress");
 
                             return (
                               <div key={topic.id} style={{ display: "flex", flexDirection: "column" }}>
@@ -1786,7 +1800,7 @@ export function AttendanceEditor({
                                     className="attendance-topic-select"
                                     type="button"
                                     role="checkbox"
-                                    aria-checked={isTopicChecked ? true : topicStatus === "in_progress" ? "mixed" : false}
+                                    aria-checked={isMixed ? "mixed" : isTopicChecked}
                                     onClick={() => toggleTopic(topic.id)}
                                     style={{
                                       fontSize: ".84rem",
@@ -1801,12 +1815,12 @@ export function AttendanceEditor({
                                       background: isTopicChecked ? "#16a34a" : topicStatus === "in_progress" ? "#fef3c7" : undefined,
                                     }}>
                                       {isTopicChecked && <Check size={12} strokeWidth={3} />}
-                                      {!isTopicChecked && topicStatus === "in_progress" && <span style={{ width: 8, height: 8, borderRadius: 2, background: "#d97706" }} />}
+                                      {isMixed && <span style={{ width: 8, height: 8, borderRadius: 2, background: isRevision ? "var(--cobalt)" : "#d97706" }} />}
                                     </span>
                                     <span>{String(topic.name)}</span>
                                   </button>
 
-                                  {(topicStatus !== "not_started" || Boolean(topic.estimated_minutes)) && (
+                                  {!isRevision && (topicStatus !== "not_started" || Boolean(topic.estimated_minutes)) && (
                                     <div className="attendance-topic-meta">
                                       {topicStatus === "completed" && (
                                         <span style={{ fontSize: ".7rem", fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: "#dcfce7", color: "#15803d" }}>
@@ -1834,7 +1848,7 @@ export function AttendanceEditor({
                                       const subId = String(subtopic.id);
                                       const isSubChecked = selectedSubtopicIds.has(subId);
                                       const isSubInProgress = inProgressSubtopicIds.has(subId);
-                                      const wasStartedEarlier = priorProgress.inProgressSubtopicIds.has(subId) && !sessionOwnSubtopicIds.has(subId);
+                                      const wasStartedEarlier = !isRevision && priorProgress.inProgressSubtopicIds.has(subId) && !sessionOwnSubtopicIds.has(subId);
 
                                       return (
                                         <div
@@ -1875,7 +1889,7 @@ export function AttendanceEditor({
                                             </span>
                                           </button>
 
-                                          <button
+                                          {!isRevision && <button
                                             className="attendance-subtopic-progress"
                                             type="button"
                                             onClick={() => toggleSubtopicInProgress(topic.id, subId)}
@@ -1895,7 +1909,7 @@ export function AttendanceEditor({
                                             }}
                                           >
                                             In Progress
-                                          </button>
+                                          </button>}
                                         </div>
                                       );
                                     })}
@@ -1920,7 +1934,9 @@ export function AttendanceEditor({
                 color: "#166534",
                 fontSize: ".84rem"
               }}>
-                All topics and subtopics in this curriculum are marked completed. Edit a previous attendance record if you need to reopen any topic.
+                {isRevision
+                  ? "No topics or subtopics have been completed for this batch and subject by the selected date."
+                  : "All topics and subtopics in this curriculum are marked completed. Edit a previous attendance record if you need to reopen any topic."}
               </div>
             ) : (
               <div style={{
@@ -1932,7 +1948,9 @@ export function AttendanceEditor({
                 color: "#64748b",
                 fontSize: ".84rem"
               }}>
-                No chapters found for <strong>{selectedSubjectName || "this subject"}</strong>{selectedClassObj?.name ? <span> in <strong>{String(selectedClassObj.name)}</strong></span> : ""}. Select a subject and class with curriculum, or manage chapters under <strong>Curriculum &rarr; Chapters</strong>.
+                {isRevision && chapterSearch ? "No completed material matches your search." : (
+                  <>No chapters found for <strong>{selectedSubjectName || "this subject"}</strong>{selectedClassObj?.name ? <span> in <strong>{String(selectedClassObj.name)}</strong></span> : ""}. Select a subject and class with curriculum, or manage chapters under <strong>Curriculum &rarr; Chapters</strong>.</>
+                )}
               </div>
             )}
 
@@ -1950,7 +1968,7 @@ export function AttendanceEditor({
                 color: "#166534"
               }}>
                 <Check size={13} style={{ marginTop: 2, flexShrink: 0 }} />
-                <span><strong>Selected to record:</strong> {taughtSummary}</span>
+                <span><strong>{isRevision ? "Revised" : "Selected to record:"}</strong> {taughtSummary}</span>
               </div>
             )}
           </div>
@@ -2443,7 +2461,7 @@ export function AttendanceEditor({
                   const studentSubmittedCount = studentSubmittedCounts.get(String(student.id)) ?? 0;
                   const studentAlert = absenceAlerts.get(String(student.id));
                   const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, selectedSubject) : null;
-                  const showAbsenceAlert = Boolean(alertMeta) && currentStatus !== "present";
+                  const showAbsenceAlert = alertMeta && !isPresent && !(isLate && lateCountsAsPresent);
 
                   return (
                     <div
@@ -2470,6 +2488,11 @@ export function AttendanceEditor({
                           title={showAbsenceAlert ? alertMeta?.title : undefined}
                         >
                           {String(student.name)}
+                          {showAbsenceAlert && (
+                            <small style={{ display: "block", fontSize: ".72rem", fontWeight: 600 }}>
+                              {alertMeta.badge}
+                            </small>
+                          )}
                         </strong>
                         <span
                             title={`Submitted ${studentSubmittedCount} of ${visibleAssignmentCount} recent assignments`}
@@ -3797,7 +3820,7 @@ export function SessionsPage({
           }
         }
 
-        const { classType } = extractClassTypeFromNotes(session.notes);
+        const classType = attendanceClassType(session);
         const classTypeLabel = CLASS_TYPE_OPTIONS.find(opt => opt.value === classType)?.label;
         const recordedPractice = recordedChapterPractice(session, practiceChaptersIndex.get(String(session.id)));
         const practiceItems: Array<{ chapterName?: string; activities: PracticeActivity[] }> = [
@@ -4105,7 +4128,9 @@ export function SessionsPage({
   };
 
   // Inspect student records filtered by search
-  const absenceAlerts = useMemo(() => getStudentAbsenceAlerts(data), [data]);
+  const absenceAlerts = useMemo(() => inspectSession
+    ? getStudentAbsenceAlerts(data, { day: inspectSession.date, session: inspectSession.session, today: todaysDate })
+    : new Map(), [data, inspectSession, todaysDate]);
   const inspectedStudents = useMemo(() => {
     if (!inspectSession) return [];
     const allStudents = list(data, "students");
@@ -4610,7 +4635,7 @@ export function SessionsPage({
                                         )}
                                         {item.completedTopicLabels.length > 0 && (
                                           <span style={{ padding: "1px 6px", borderRadius: 999, background: "#dcfce7", color: "#15803d", border: "1px solid #bbf7d0", fontSize: ".7rem", fontWeight: 700 }}>
-                                            Completed ({item.completedTopicLabels.length})
+                                            {item.session.revision ? "Revised" : "Completed"} ({item.completedTopicLabels.length})
                                           </span>
                                         )}
                                       </div>
@@ -5463,7 +5488,7 @@ export function SessionsPage({
                 )}
                 {inspectSession.completedTopicLabels.length > 0 && (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                    <strong style={{ fontSize: ".8rem", color: "#166534" }}>Completed in session:</strong>
+                    <strong style={{ fontSize: ".8rem", color: "#166534" }}>{inspectSession.session.revision ? "Revised" : "Completed in session"}</strong>
                     {inspectSession.completedTopicLabels.map(lbl => (
                       <span key={lbl} style={{ padding: "2px 8px", borderRadius: 999, background: "#dcfce7", color: "#15803d", border: "1px solid #86efac", fontSize: ".76rem", fontWeight: 700 }}>
                         {lbl}
@@ -5517,7 +5542,7 @@ export function SessionsPage({
                       const isLate = s.status === "late";
                       const studentAlert = absenceAlerts.get(s.studentId);
                       const alertMeta = studentAlert ? formatAbsenceAlert(studentAlert, inspectSession?.subjectId) : null;
-                      const showAbsenceAlert = Boolean(alertMeta) && !isPresent;
+                      const showAbsenceAlert = Boolean(alertMeta) && !isPresent && !(isLate && list(data, "institution_settings")[0]?.late_present !== false);
 
                       return (
                         <tr key={s.id} style={{ borderBottom: "1px solid #f1f5f9", background: showAbsenceAlert ? "#fef2f2" : undefined }}>

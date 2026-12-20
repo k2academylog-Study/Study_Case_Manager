@@ -3,9 +3,14 @@ export const CLASS_TYPE_OPTIONS = [
   { value: "numerical_problem", label: "Numerical Problem" },
   { value: "activity", label: "Activity" },
   { value: "self_study", label: "Self Study" },
+  { value: "revision", label: "Revision" },
 ] as const;
 
 export type ClassType = (typeof CLASS_TYPE_OPTIONS)[number]["value"];
+
+export function attendanceClassType(session?: Record<string, unknown>): ClassType | "" {
+  return session?.revision === true ? "revision" : extractClassTypeFromNotes(session?.notes).classType;
+}
 
 const CLASS_TYPE_TAG_PREFIX = "Class Type:";
 

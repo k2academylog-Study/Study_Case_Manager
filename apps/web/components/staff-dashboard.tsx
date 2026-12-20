@@ -51,7 +51,7 @@ export function StaffDashboard({ data, name, base, staffId, demo, filters, filte
 
     <nav className="sd-actions" aria-label="Teaching quick actions">{actions.map(({ title, detail, href, Icon }) => <Link href={`${base}/${href}`} key={href}><span className="sd-action-icon"><Icon size={21} /></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowUpRight size={16} className="sd-action-arrow" /></Link>)}</nav>
 
-    <section aria-labelledby="sd-overview-title" className="sd-section"><div className="sd-section-heading"><span className="sd-section-icon"><ChartNoAxesCombined size={19} /></span><div><h2 id="sd-overview-title">Your teaching overview</h2><p>A clear picture of your classes and students</p></div></div>
+    <section aria-label="Your teaching overview">
       <div className="sd-stats">{[
         { label: "Assigned batches", value: new Set(scoped.assignments.map(row => row.batch_id)).size, note: "Across your teaching allocation", Icon: Layers, href: "timetable" },
         { label: "Students", value: scoped.students.length, note: "In the selected academic scope", Icon: UsersRound, href: "students" },
