@@ -162,7 +162,7 @@ export function Shell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
-  const [expanded, setExpanded] = useState<string[]>([]);
+  const [groupOverrides, setGroupOverrides] = useState<Partial<Record<string, boolean>>>({});
   const [logoFailed, setLogoFailed] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -184,8 +184,9 @@ export function Shell({
     setLogoFailed(false);
   }, [logoUrl]);
 
-  // Close drawer and notification popover automatically on route change
+  // Restore the active group's default expansion on navigation.
   useEffect(() => {
+    setGroupOverrides({});
     setMobile(false);
     setBellOpen(false);
   }, [route]);
@@ -283,7 +284,7 @@ export function Shell({
 
   function nav([slug, title, Icon, links]: Nav) {
     const isActive = links ? links.some(([s]) => activeRoute(route, s)) : activeRoute(route, slug);
-    const open = expanded.includes(slug) || isActive;
+    const open = !collapsed && (groupOverrides[slug] ?? isActive);
     return (
       <div key={slug}>
         {links ? (
@@ -295,7 +296,7 @@ export function Shell({
               data-tooltip={collapsed ? title : undefined}
               onClick={() => {
                 if (collapsed) setCollapsed(false);
-                setExpanded(value => (value.includes(slug) ? value.filter(item => item !== slug) : [...value, slug]));
+                setGroupOverrides(value => ({ ...value, [slug]: !open }));
               }}
               aria-expanded={open}
             >
@@ -303,7 +304,7 @@ export function Shell({
               <span>{title}</span>
               <ChevronDown size={14} className="side-chevron" />
             </button>
-            <AnimatedAccordion open={open && !collapsed} className="side-sub">
+            <AnimatedAccordion open={open} className="side-sub">
               {links.map(nav)}
             </AnimatedAccordion>
           </>

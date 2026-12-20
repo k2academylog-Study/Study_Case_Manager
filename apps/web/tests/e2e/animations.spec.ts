@@ -1,6 +1,23 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("UI Animations & Micro-Interactions", () => {
+  test("Academic management can close and reopen while Classes is active", async ({ page }) => {
+    await page.goto("/scm/demo/admin/dashboard");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    const group = nav.getByRole("button", { name: "Academic management" });
+    const classes = nav.getByRole("link", { name: "Classes", exact: true });
+    await group.click();
+    await classes.click();
+    await expect(classes).toHaveAttribute("aria-current", "page");
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(classes).toBeHidden();
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await expect(classes).toBeVisible();
+    await expect(classes).toHaveAttribute("aria-current", "page");
+  });
+
   test("dashboard progress, staff activity filter, sidebar collapse tooltips, and submenu rotation", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", err => errors.push(err.message));
