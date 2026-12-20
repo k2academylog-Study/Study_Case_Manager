@@ -1008,7 +1008,7 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   margin: 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
 }
 
@@ -1142,12 +1142,7 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 
 @media (max-width: 660px) {
   .portal-navbar {
-    justify-content: flex-start;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--white);
-    box-shadow: var(--shadow);
+    display: none;
   }
 
   .portal-nav-brand {

@@ -14,15 +14,6 @@ export function PortalHome({ passwordUpdated = false }: { passwordUpdated?: bool
 
       {/* Top Navbar */}
       <header className="portal-navbar">
-        <div className="portal-nav-brand">
-          <span className="portal-logo-box">
-            <img src="/scm/icons/k2-icon-192.png" alt="Study Case Manager" />
-          </span>
-          <div className="portal-brand-text">
-            <strong>Study Case Manager</strong>
-            <small>Academic Management Workspace</small>
-          </div>
-        </div>
         <div className="portal-nav-badge">
           <span className="portal-pulse-dot" />
           <span>Admin &amp; staff login</span>
