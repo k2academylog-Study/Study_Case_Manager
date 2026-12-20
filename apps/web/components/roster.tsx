@@ -1047,7 +1047,7 @@ export function AttendanceEditor({
       return;
     }
     if (!selectedBatch || !classBatches.some(batch => batch.id === selectedBatch)) {
-      setNotice("Please select a class and batch.");
+      setNotice("Choose a class with an academic year.");
       return;
     }
     if (!classType) {
@@ -1304,18 +1304,12 @@ export function AttendanceEditor({
             disabled={!!entry || !selectedClass || sortedBatches.length === 0}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass && sortedBatches.length > 0 ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass && sortedBatches.length > 0 ? "pointer" : "not-allowed" }}
           >
-            <option value="">
-              {!selectedClass
-                ? "Select Class first"
-                : sortedBatches.length === 0
-                  ? "No batches for this class"
-                  : "Select Batch"}
-            </option>
+            {!sortedBatches.length && <option value="">{selectedClass ? "Set up an academic year" : "Select class first"}</option>}
             {sortedBatches.map(b => {
               const isAssigned = assignedBatchIds.has(b.id);
               return (
                 <option key={b.id} value={b.id}>
-                  {isAssigned ? `★ Batch ${b.name} (Assigned)` : `Batch ${b.name}`}
+                  {b.is_class_roster ? String(b.name) : isAssigned ? `★ Batch ${b.name} (Assigned)` : `Batch ${b.name}`}
                 </option>
               );
             })}
@@ -2737,7 +2731,7 @@ export function AttendanceEditor({
           </div>
         ) : (
           <div style={{ padding: "30px 20px", textAlign: "center", background: "#fafafa", border: "1px dashed #cbd5e1", borderRadius: 8, color: "#64748b" }}>
-            <p style={{ margin: 0, fontWeight: 600 }}>No students found in this batch.</p>
+            <p style={{ margin: 0, fontWeight: 600 }}>No students found in this roster.</p>
             <small style={{ fontSize: ".8rem" }}>Ensure students are enrolled in this batch under Students &rarr; Batches.</small>
           </div>
         )
@@ -3168,7 +3162,7 @@ export function ClassSessionAssignmentEditor({
   async function submit() {
     setNotice("");
     if (!selectedClass || !selectedBatch) {
-      setNotice("Please select a class and batch for this assignment.");
+      setNotice("Choose a class with an academic year.");
       return;
     }
     if (!title.trim()) {
@@ -3349,16 +3343,16 @@ export function ClassSessionAssignmentEditor({
 
         {/* Batch Selector */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Batch:</span>
+          <span style={{ fontSize: ".85rem", fontWeight: 600, color: "#475569" }}>Batch (optional):</span>
           <select
             value={selectedBatch}
             onChange={e => setSelectedBatch(e.target.value)}
             disabled={!selectedClass}
             style={{ height: 38, padding: "0 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: selectedClass ? "#fff" : "#f1f5f9", fontWeight: 600, fontSize: ".9rem", color: "#0f172a", minWidth: 140, cursor: selectedClass ? "pointer" : "not-allowed" }}
           >
-            <option value="">{selectedClass ? "Select Batch" : "Select Class first"}</option>
+            {!classBatches.length && <option value="">Select class first</option>}
             {classBatches.map(b => (
-              <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+              <option key={b.id} value={b.id}>{b.is_class_roster ? String(b.name) : "Batch " + String(b.name)}</option>
             ))}
           </select>
         </div>
@@ -4302,7 +4296,7 @@ export function SessionsPage({
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch:</span>
+                  <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch (optional):</span>
                   <select
                     value={filterBatch}
                     onChange={e => { setFilterBatch(e.target.value); setPage(0); }}
@@ -4310,7 +4304,7 @@ export function SessionsPage({
                   >
                     <option value="">{filterClass ? "All Batches in Class" : "All Batches"}</option>
                     {availableBatches.map(b => (
-                      <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+                      <option key={b.id} value={b.id}>{b.is_class_roster ? String(b.name) : "Batch " + String(b.name)}</option>
                     ))}
                   </select>
                 </div>
@@ -4911,7 +4905,7 @@ export function SessionsPage({
 
             {/* Batch Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch:</span>
+              <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>Batch (optional):</span>
               <select
                 value={filterBatch}
                 onChange={e => { setFilterBatch(e.target.value); setPage(0); }}
@@ -4919,7 +4913,7 @@ export function SessionsPage({
               >
                 <option value="">{filterClass ? "All Batches in Class" : "All Batches"}</option>
                 {availableBatches.map(b => (
-                  <option key={b.id} value={b.id}>Batch {String(b.name)}</option>
+                  <option key={b.id} value={b.id}>{b.is_class_roster ? String(b.name) : "Batch " + String(b.name)}</option>
                 ))}
               </select>
             </div>

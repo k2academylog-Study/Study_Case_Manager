@@ -140,6 +140,8 @@ function defaultValues(fields:Field[],entry:Item|undefined,timezone:string,data?
     if(field.key==="admission_number" && (!value || value==="") && (!entry || !entry.id)){
       return [field.key, generateAdmissionNumber(data)];
     }
+    if(field.key==="batch_id" && (module==="students" || module==="teaching-assignments") && data &&
+      list(data,"batches").some(b=>b.id===value && b.is_class_roster)) return [field.key,null];
     if(field.key==="class_id" && data){
       const batchIdFromAssignment = module==="timetable" && entry?.staff_assignment_id
         ? list(data,"staff_assignments").find(a=>a.id===entry.staff_assignment_id)?.batch_id
@@ -387,6 +389,10 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
     setError("");
     try{
       if(!id.current)id.current=crypto.randomUUID();
+      if(module==="teaching-assignments" && !values.class_id){
+        setError("Choose a class.");
+        return;
+      }
       if(module==="students"){
         const classObj=list(data,"classes").find(c=>c.id===values.class_id);
         const senior=(parseStandardNumber(classObj?.name) ?? 0)>=11;
@@ -421,7 +427,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
       onDone();
     }catch(error){setError((error as Error).message);}
   }
-  function choices(field:Field){
+  function choices(field:Field, applySearch=true){
     let rows=list(data,field.source??"");
     const assignmentId=watch("staff_assignment_id");
     if(field.source==="staff_assignments"){
@@ -434,7 +440,8 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
         }
       }
     }
-    if(field.source==="batches"&&module==="students"){
+    if(field.source==="batches"&&(module==="students"||module==="teaching-assignments")){
+      rows=rows.filter(row=>!row.is_class_roster);
       const classId=watch("class_id");
       if(classId)rows=rows.filter(row=>row.class_id===classId);
     }
@@ -446,7 +453,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
       rows=rows.filter(row=>chapters.includes(String(row.chapter_id)));
     }
     if(field.source==="subtopics"&&watch("topic_id"))rows=rows.filter(row=>row.topic_id===watch("topic_id"));
-    const lookup=optionFilters[field.key]?.trim().toLowerCase();
+    const lookup=applySearch && optionFilters[field.key]?.trim().toLowerCase();
     return lookup ? rows.filter(row=>row.id===watch(field.key)||rowName(data,field.source!,row.id).toLowerCase().includes(lookup)) : rows;
   }
   return <form className="record-form" onSubmit={handleSubmit(submit)} noValidate><div className="form-grid">{fields.map(field=>{
@@ -516,7 +523,7 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
       ? String(defaults.class_id)
       : String(entry?.[field.key]??(field.source==="academic_years"?(list(data,"academic_years").find(r=>String(r.starts_on)<=dateKey(new Date(),timezone)&&String(r.ends_on)>=dateKey(new Date(),timezone))?.id??list(data,"academic_years")[0]?.id):undefined)??(field.options?.includes(defaultChoice[field.key])?defaultChoice[field.key]:field.options?.[0])??"");
     return <label key={field.key} className={field.kind==="checkbox"?"checkbox-field":""}>{field.kind==="checkbox"&&<input type="checkbox" {...props}/>}<span>{field.label}{field.required&&<span aria-hidden="true"> *</span>}{field.kind==="datetime"&&<small> ({timezone})</small>}</span>
-      {field.source&&!isTimetableClass&&list(data,field.source).length>=20&&<input aria-label={"Filter "+field.label.toLowerCase()+" options"} placeholder={"Search "+field.label.toLowerCase()+"?"} value={optionFilters[field.key]??""} onChange={e=>setOptionFilters(previous=>({...previous,[field.key]:e.target.value}))}/>}
+      {field.source&&!isTimetableClass&&choices(field,false).length>=20&&<input aria-label={"Filter "+field.label.toLowerCase()+" options"} placeholder={"Search "+field.label.toLowerCase()+"?"} value={optionFilters[field.key]??""} onChange={e=>setOptionFilters(previous=>({...previous,[field.key]:e.target.value}))}/>}
       {field.kind==="checkbox"?null:field.options||field.source?<select {...props} defaultValue={defaultSelectVal} onChange={event=>{
         props.onChange(event);
         if(field.key==="staff_assignment_id"&&module==="syllabus"){setValue("topic_id",null);setValue("subtopic_id",null);}
@@ -539,8 +546,11 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             if(asgnBatch?.class_id){setValue("class_id",asgnBatch.class_id);adjustTimetableSlot(String(asgnBatch.class_id));}
           }
         }
-        if(field.key==="class_id"&&module==="students"){
+        if(field.key==="class_id"&&(module==="students"||module==="teaching-assignments")){
           setValue("batch_id",null);
+          setOptionFilters(prev=>({...prev,batch_id:""}));
+        }
+        if(field.key==="class_id"&&module==="students"){
           const targetClass=list(data,"classes").find(c=>c.id===event.target.value);
           const targetIsSenior=/\b(11|12)\b/.test(String(targetClass?.name??""));
           if(!targetIsSenior){
@@ -549,14 +559,14 @@ export function RecordForm({module,entry,defaults,data,run,onDone,cancel}:{modul
             setValue("stream",selectedStudentSubjects.join(", "));
           }
         }
-      }}><option value="">{isTimetableClass?"Select class":module==="students"&&field.key==="batch_id"?"Assign later":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
+      }}><option value="">{isTimetableClass?"Select class":(module==="students"||module==="teaching-assignments")&&field.key==="batch_id"?"No batch":field.required?(choices(field).length===0?"No "+field.label.toLowerCase()+" found":"Select "+field.label.toLowerCase()):"None"}</option>{isTimetableClass?classChoices.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>):<>
         {field.options?.map(option=><option key={option} value={option}>{label(option)}</option>)}
         {field.source&&choices(field).map(row=><option key={row.id} value={row.id}>{rowName(data,field.source!,row.id)}</option>)}
       </>}</select>:
       field.kind==="textarea"?<textarea {...props}/>:<input type={field.kind==="datetime"?"datetime-local":field.kind==="phone"?"tel":field.kind??"text"} {...props} min={field.min} step="any" list={field.key==="school_name"&&schools.length?schoolNamesId:undefined}/>}
       {field.key==="school_name"&&schools.length>0&&<datalist id={schoolNamesId}>{schools.map(school=><option key={school} value={school}/>)}</datalist>}
       {field.key==="admission_number"&&!entry&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>✨ Auto-generated admission number</small>}
-      {!isTimetableClass&&field.source&&choices(field).length===0&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
+      {!isTimetableClass&&field.source&&field.key!=="batch_id"&&choices(field).length===0&&<small style={{color:"var(--cobalt-dark)",marginTop:4,display:"block",fontSize:".78rem"}}>No {field.label.toLowerCase()} available. {module==="timetable"&&field.key==="staff_assignment_id"?"You can still save without selecting one, or ":""}<Link href={field.source==="academic_years"?"/admin/academic-years":"/admin/"+field.source.replaceAll("_","-")} style={{textDecoration:"underline",fontWeight:700}}>Add {field.label.toLowerCase()} &rarr;</Link></small>}
       {errors[field.key]&&<span className="field-error">{errors[field.key]?.message&&String(errors[field.key]?.message).includes("expected string")?`${field.label} is required.`:String(errors[field.key]?.message??"Check this value.")}</span>}
     </label>;
   })}
@@ -729,7 +739,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   const [state,setState]=useState("");
   const rawItems=module==="exam-schedule"
     ?list(data,spec.table).toSorted((a,b)=>String(a.exam_on).localeCompare(String(b.exam_on)) || String(a.exam_time??"").localeCompare(String(b.exam_time??"")))
-    :list(data,spec.table);
+    :list(data,spec.table).filter(row=>module!=="batches"||!row.is_class_roster);
   const allItems=module==="profile"
     ?rawItems.filter(row=>staffId?String(row.id)===String(staffId):userName?row.name===userName||row.email===userName:false)
     :rawItems;
@@ -830,11 +840,11 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
         }catch(error){setNotice({error:(error as Error).message});}
         finally{setBusy(false);setPendingImport(null);}
       }}>
-        <p>Select a batch for each class or leave it unassigned.</p>
+        <p>Students can join their class without a batch.</p>
         {pendingImport.choices.map(({group,batches,count})=><label key={group.id}>
           {String(group.name)} ({count} {count===1?"student":"students"})
           <select name={group.id} defaultValue="">
-            <option value="">Assign later</option>
+            <option value="">No batch</option>
             {batches.map(b=><option key={b.id} value={b.id}>{String(b.name)} - {rowName(data,"academic_years",b.academic_year_id)}</option>)}
           </select>
         </label>)}

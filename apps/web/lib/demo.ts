@@ -529,7 +529,10 @@ export function demoData(today = dateKey()): Data {
     ],
     classes,
     academic_years: [year],
-    batches,
+    batches: [...batches, ...classes.map((group, i) => ({
+      id: id(90000 + i), name: "No batch", is_class_roster: true,
+      class_id: group.id, academic_year_id: year.id,
+    }))],
     staff,
     subjects,
     students,

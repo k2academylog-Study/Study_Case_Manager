@@ -40,14 +40,14 @@ export function prepareStudentImport(sheet: Record<string,string>[], data: Data,
     const matches = exact.length ? exact : classes.filter(c => classKey(c.name) === classKey(value));
     if (matches.length !== 1) throw new Error(at + "Check class “" + value + "”. Use a unique class name from SCM.");
     const group = matches[0];
-    const batches = list(data, "batches").filter(b => b.class_id === group.id && b.active !== false &&
+    const batches = list(data, "batches").filter(b => !b.is_class_roster && b.class_id === group.id && b.active !== false &&
       (!years.length || current.has(String(b.academic_year_id))));
-    if (batches.length > 1) {
+    if (batches.length > 0) {
       const count = (choices.get(group.id)?.count ?? 0) + 1;
       choices.set(group.id, { group, batches, count });
     }
     return {
-      name, school_name: school, class_id: group.id, batch_id: batches.length === 1 ? batches[0].id : null,
+      name, school_name: school, class_id: group.id, batch_id: null,
       admission_number: nextAdmission(), admission_date: today, academic_status: "enrolled", active: true,
       stream: (parseStandardNumber(group.name) ?? 0) >= 11 ? null : "Common (All Subjects)",
     };

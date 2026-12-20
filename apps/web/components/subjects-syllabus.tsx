@@ -312,10 +312,24 @@ export function SubjectsSyllabus({
     setFormDesc("");
   }
 
-  function confirmDelete(item: Item, moduleType: "chapters" | "topics" | "subtopics" | "subjects") {
+  function confirmDelete(item: Item, moduleType: "chapters" | "topics" | "subtopics" | "curricula") {
+    setNotice({});
     setModalType("delete");
     setEditingItem(item);
     setParentContext({ subjectId: moduleType });
+  }
+
+  function confirmSubjectRemoval(subject: Item, curriculum: Item | undefined, chapterCount: number) {
+    const assigned = allStaffAssignments.some(a => a.subject_id === subject.id && a.active !== false &&
+      classBatches.some(b => b.id === a.batch_id && b.academic_year_id === academicYearId));
+    const reason = assigned || !curriculum
+      ? "This subject has a teaching assignment. Review it in Teaching assignments before removing the subject."
+      : chapterCount > 0 ? "Remove the chapters from this syllabus first. This protects their topics and progress." : "";
+    confirmDelete({
+      id: curriculum?.id ?? "", name: subject.name, reason,
+      className: rowName(data, "classes", effectiveClassId),
+      yearName: rowName(data, "academic_years", academicYearId),
+    }, "curricula");
   }
 
   // Ensure curriculum exists when adding chapters
@@ -498,7 +512,7 @@ export function SubjectsSyllabus({
   }
 
   async function handleDeleteItem() {
-    if (!editingItem || !parentContext.subjectId) return;
+    if (!editingItem || !parentContext.subjectId || editingItem.reason || busy) return;
     setBusy(true);
     setNotice({});
     try {
@@ -508,7 +522,8 @@ export function SubjectsSyllabus({
         id: editingItem.id
       });
       setModalType(null);
-      setNotice({ success: "Item deleted successfully." });
+      setNotice({ success: parentContext.subjectId === "curricula"
+        ? `${editingItem.name} removed from ${editingItem.className}.` : "Item deleted successfully." });
     } catch (err) {
       setNotice({ error: (err as Error).message });
     } finally {
@@ -568,7 +583,7 @@ export function SubjectsSyllabus({
 
           <label className="subject-select-label">
             <span className="subject-select-title">
-              <UsersRound size={16} /> Select Batch
+              <UsersRound size={16} /> Batch (optional)
             </span>
             <select
               value={effectiveBatchId}
@@ -576,7 +591,7 @@ export function SubjectsSyllabus({
               disabled={classBatches.length === 0}
             >
               {classBatches.length === 0 ? (
-                <option value="">No batches for this class</option>
+                <option value="">Set up an academic year</option>
               ) : (
                 classBatches.map(b => (
                   <option key={b.id} value={b.id}>
@@ -656,15 +671,6 @@ export function SubjectsSyllabus({
                   <div
                     key={sub.id}
                     className={`subject-card ${isSelected ? "active" : ""}`}
-                    onClick={() => setSelectedSubjectId(sub.id)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedSubjectId(sub.id);
-                      }
-                    }}
-                    role="button"
-                    tabIndex={0}
                     style={{
                       background: isSelected
                         ? "linear-gradient(135deg, var(--surface) 0%, var(--cobalt-tint) 100%)"
@@ -701,7 +707,8 @@ export function SubjectsSyllabus({
                       </div>
                     </div>
 
-                    <div className="subject-name">{String(sub.name)}</div>
+                    <button type="button" className="subject-name" aria-pressed={isSelected}
+                      onClick={() => setSelectedSubjectId(sub.id)}>{String(sub.name)}</button>
                     {Boolean(sub.description) && (
                       <p className="subject-desc">{String(sub.description)}</p>
                     )}
@@ -733,6 +740,13 @@ export function SubjectsSyllabus({
                       >
                         {topCount} {topCount === 1 ? "Topic" : "Topics"}
                       </span>
+                      {admin && (
+                        <button type="button" className="icon-action-btn delete subject-delete"
+                          title="Delete subject" aria-label={`Delete ${sub.name} from this class`}
+                          disabled={busy} onClick={() => confirmSubjectRemoval(sub, subCurriculum, chaps.length)}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1337,13 +1351,18 @@ export function SubjectsSyllabus({
       {/* Delete Confirmation Modal */}
       {modalType === "delete" && editingItem && (
         <Modal
-          title="Confirm Deletion"
-          close={() => setModalType(null)}
+          title={parentContext.subjectId === "curricula" ? "Delete subject from class" : "Confirm Deletion"}
+          close={() => { if (!busy) setModalType(null); }}
         >
           <div className="delete-confirm-box">
-            <p>
+            {parentContext.subjectId === "curricula" ? <>
+              <p>Remove <strong>{String(editingItem.name)}</strong> from <strong>{String(editingItem.className)}</strong> for {String(editingItem.yearName)}?</p>
+              <p>This applies to all batches in this class. The subject stays in the catalogue and other classes.</p>
+              {Boolean(editingItem.reason) && <Notice type="error">{String(editingItem.reason)}</Notice>}
+            </> : <p>
               Are you sure you want to delete <strong>{String(editingItem.name)}</strong>?
-            </p>
+            </p>}
+            {notice.error && <Notice type="error">{notice.error}</Notice>}
             {parentContext.subjectId === "chapters" && (
               <small style={{ color: "#b91c1c", display: "block", marginTop: 8 }}>
                 Warning: All topics and subtopics inside this chapter will also be removed.
@@ -1355,16 +1374,16 @@ export function SubjectsSyllabus({
               </small>
             )}
             <div className="form-actions" style={{ marginTop: 20 }}>
-              <button className="button button-secondary" type="button" onClick={() => setModalType(null)}>
+              <button className="button button-secondary" type="button" disabled={busy} onClick={() => setModalType(null)}>
                 Cancel
               </button>
               <button
                 className="button button-primary"
                 style={{ background: "#dc2626", borderColor: "#dc2626" }}
                 onClick={handleDeleteItem}
-                disabled={busy}
+                disabled={busy || Boolean(editingItem.reason)}
               >
-                {busy ? "Deleting…" : "Delete permanently"}
+                {busy ? "Deleting…" : parentContext.subjectId === "curricula" ? "Delete from class" : "Delete permanently"}
               </button>
             </div>
           </div>

@@ -14,6 +14,7 @@ import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { hasTamilSubjectAccess } from "@/lib/tamil-i18n";
 import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
+import { provisionDemoRosters, rosterYear } from "@/lib/class-rosters";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
 import { ChapterPracticeAgent } from "./chapter-practice-agent";
@@ -276,7 +277,7 @@ export function Workspace({
     function loadDemo() {
       try {
         const saved = localStorage.getItem(storageKey);
-        if (saved) updateDemoData(migrateDemoSyllabusPlans(JSON.parse(saved) as Data));
+        if (saved) updateDemoData(provisionDemoRosters(migrateDemoSyllabusPlans(JSON.parse(saved) as Data)));
       } catch {
         /* Use the initial demonstration records if older browser storage is invalid. */
       }
@@ -350,7 +351,17 @@ export function Workspace({
   }, [demo, effectiveRole, role, route, router]);
 
   const data = useMemo<Data>(() => {
-    if (!demo) return source;
+    if (!demo) {
+      const current = rosterYear(source);
+      const years = new Map(list(source, "academic_years").map(y => [y.id, y.name]));
+      // Keep previous years available for reports and distinguish them in selectors.
+      const batches = list(source, "batches").map(b =>
+        b.is_class_roster && b.academic_year_id !== current?.id
+          ? { ...b, name: b.name + " (" + years.get(String(b.academic_year_id)) + ")" }
+          : b);
+      const historical = (b: Item) => Number(b.is_class_roster && b.academic_year_id !== current?.id || false);
+      return { ...source, batches: batches.sort((a, b) => historical(a) - historical(b)) };
+    }
     if (effectiveRole === "staff") return staffDemo(local);
     if (effectiveRole === "admin") {
       return {
@@ -583,7 +594,7 @@ export function Workspace({
   const create = query.create === "1";
   const isPerson = first === "students" || first === "staff";
   const isAi = first === "ai";
-  const isReporting = first === "reports" || first === "reporting" || first === "analytics" || route === "report-templates";
+  const isReporting = first === "reports" || first === "reporting" || first === "analytics";
 
   const pageTabs =
     role === "admin" && isAi ? (
@@ -617,9 +628,6 @@ export function Workspace({
         </Link>
         <Link className={"page-tab " + (first === "analytics" && second === "academic" ? "active" : "")} href={base + "/analytics/academic"}>
           Academic analytics
-        </Link>
-        <Link className={"page-tab " + (route === "report-templates" ? "active" : "")} href={base + "/report-templates"}>
-          Report templates
         </Link>
       </nav>
     ) : null;

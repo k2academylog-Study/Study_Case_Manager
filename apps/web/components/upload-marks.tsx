@@ -319,7 +319,7 @@ export function UploadMarksPage({
       return;
     }
     if (!formBatchId) {
-      setNotice({ error: "Select a target batch." });
+      setNotice({ error: "Choose a class with an academic year." });
       return;
     }
     const maxMarksNum = Number(formMaxMarks);
@@ -1101,13 +1101,12 @@ export function UploadMarksPage({
               </label>
 
               <label>
-                <span>Batch *</span>
+                <span>Batch (optional)</span>
                 <select
-                  required
                   value={formBatchId}
                   onChange={e => setFormBatchId(e.target.value)}
                 >
-                  <option value="">Select batch</option>
+                  {!formBatches.length && <option value="">Select class first</option>}
                   {formBatches.map(b => (
                     <option key={b.id} value={b.id}>
                       {String(b.name)}

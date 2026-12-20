@@ -50,7 +50,7 @@ export function SyllabusTrackerPlans({ data, period, range, classId, batchId, su
       {period && (comparisons.length ? (
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Subject and batch</th><th>Planned topics and subtopics</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Subject and roster</th><th>Planned topics and subtopics</th><th>Actions</th></tr></thead>
             <tbody>{comparisons.map(({ scope, plan, items }) => (
               <tr key={plan.id}>
                 <td>{scopeLabel(data, scope)}</td>
@@ -61,20 +61,20 @@ export function SyllabusTrackerPlans({ data, period, range, classId, batchId, su
           </table>
         </div>
       ) : <Empty title="No targets for this period" text={scopes.length
-        ? "Set a target to choose topics and subtopics for a subject and batch."
-        : "Choose a class and batch with a curriculum for the subject."} />)}
+        ? "Set a target to choose topics and subtopics for a subject and roster."
+        : "Choose a class with a curriculum for the subject."} />)}
     </section>
 
     {period && <section className="panel padded-panel" aria-labelledby="actual-syllabus-heading">
       <div className="panel-head">
         <div>
           <h2 id="actual-syllabus-heading">Actual Syllabus</h2>
-          <p>Coverage across teachers for each subject and batch through {academicDate(new Date(range.to + "T12:00:00Z"), "UTC")}.</p>
+          <p>Coverage across teachers for each subject and roster through {academicDate(new Date(range.to + "T12:00:00Z"), "UTC")}.</p>
         </div>
       </div>
       {comparisons.length ? <div className="table-scroll">
         <table>
-          <thead><tr><th>Subject and batch</th><th>Target syllabus item</th><th>Actual status</th></tr></thead>
+          <thead><tr><th>Subject and roster</th><th>Target syllabus item</th><th>Actual status</th></tr></thead>
           {comparisons.map(({ scope, plan, items, completed }) => (
             <tbody key={plan.id}>{items.map((item, index) => (
               <tr key={item.key}>
@@ -116,9 +116,9 @@ function PlanEditor({ data, scopes, initialScopeKey, period, range, run, close, 
   const [busy, setBusy] = useState(false);
   return <Modal title={period === "week" ? "Weekly syllabus target" : "Monthly syllabus target"} close={() => { if (!busy) close(); }}>
     <p>{range.label}</p>
-    <label className="stack-field">Subject and batch
+    <label className="stack-field">Subject and roster
       <select value={scopeKey} onChange={event => setScopeKey(event.target.value)} disabled={busy}>
-        <option value="">Select subject and batch</option>
+        <option value="">Select subject and roster</option>
         {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
       </select>
     </label>

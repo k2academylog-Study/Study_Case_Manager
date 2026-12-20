@@ -1,5 +1,6 @@
 import { isScmRequestOrigin } from "@/lib/app-origin";
 import { NextResponse } from "next/server";
+import { teachingRoster } from "@/lib/class-rosters";
 import { parseCommand, scoreStatuses, validateValues, workStatuses } from "@/lib/command";
 import { TIMETABLE_FIXED_SLOTS, validateFixedTimetableSlot } from "@/lib/timetable-slots";
 import { modules } from "@/lib/catalog";
@@ -491,6 +492,17 @@ export async function POST(request: Request) {
         }
       }
       const values = validateValues(cmd.module, cmd.values);
+      if (cmd.module === "teaching-assignments") {
+        if (!values.batch_id && !values.class_id) return fail("Choose a class.");
+        const [batches, years] = await Promise.all([
+          client.from("batches").select("*").eq("institution_id", institution_id).eq(values.batch_id ? "id" : "class_id", values.batch_id ?? values.class_id),
+          client.from("academic_years").select("id,starts_on,ends_on").eq("institution_id", institution_id),
+        ]);
+        if (batches.error) return databaseError(batches.error);
+        if (years.error) return databaseError(years.error);
+        values.batch_id = teachingRoster({batches: batches.data, academic_years: years.data}, values);
+        delete values.class_id;
+      }
       if (cmd.module === "student-observations") {
         const userStaffId = (user as { staff_id?: string | null }).staff_id ?? null;
         if (userStaffId) values.staff_id = userStaffId;
@@ -825,6 +837,21 @@ export async function POST(request: Request) {
         return error ? databaseError(error) : NextResponse.json({ deleted: true });
       }
 
+      if (cmd.module === "curricula") {
+        const result = await getPool().query(
+          `DELETE FROM public.syllabi s
+           WHERE s.id = $1 AND s.institution_id = $2
+             AND NOT EXISTS (SELECT 1 FROM public.chapters c WHERE c.syllabus_id = s.id)
+             AND NOT EXISTS (
+               SELECT 1 FROM public.staff_assignments a JOIN public.batches b ON b.id = a.batch_id
+               WHERE a.institution_id = s.institution_id AND a.active AND a.subject_id = s.subject_id
+                 AND b.class_id = s.class_id AND b.academic_year_id = s.academic_year_id
+             )`,
+          [cmd.id, institution_id],
+        );
+        if (!result.rowCount) return fail("Refresh the syllabus and check for chapters or active teaching assignments.", 409);
+        return NextResponse.json({ deleted: true });
+      }
       if (cmd.module === "chapters") {
         const { data: topics } = await service.from("topics").select("id").eq("chapter_id", cmd.id).eq("institution_id", institution_id);
         if (topics && topics.length > 0) {
@@ -930,12 +957,13 @@ export async function POST(request: Request) {
       // Pre-cache batches for the institution
       const { data: allBatches } = await service
         .from("batches")
-        .select("id, class_id, name, academic_year_id")
+        .select("id, class_id, name, academic_year_id, is_class_roster")
         .eq("institution_id", institution_id);
 
       const batchMap = new Map<string, string>(); // key: `${class_id}:${name}` -> batch.id
       if (allBatches) {
         for (const b of allBatches) {
+          if (b.academic_year_id !== targetYearId || b.is_class_roster) continue;
           batchMap.set(`${b.class_id}:${String(b.name).trim().toUpperCase()}`, b.id);
         }
       }
@@ -955,6 +983,12 @@ export async function POST(request: Request) {
         }
         if (item.action === "promote") {
           let targetBatchId = item.target_batch_id ? String(item.target_batch_id) : null;
+          if (item.target_class_id && ((!targetBatchId && !item.target_batch_name) ||
+            allBatches?.some(b => b.id === targetBatchId && b.is_class_roster))) {
+            targetBatchId = allBatches?.find(b => b.is_class_roster && b.class_id === item.target_class_id
+              && b.academic_year_id === targetYearId)?.id ?? null;
+            if (!targetBatchId) return fail("Set up an academic year for the target class.");
+          }
           if (!targetBatchId && item.target_class_id) {
             const batchName = (item.target_batch_name?.trim() || "A").toUpperCase();
             const key = `${item.target_class_id}:${batchName}`;

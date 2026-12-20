@@ -91,11 +91,8 @@ export function StudentObservationsPage({
 
   // Form fields
   const defaultClassId = allClasses[0]?.id ?? "";
-  const defaultBatchForClass = (clsId: string) =>
-    allBatches.find(b => !clsId || b.class_id === clsId)?.id ?? "";
-
   const [formClassId, setFormClassId] = useState<string>(defaultClassId);
-  const [formBatchId, setFormBatchId] = useState<string>(() => defaultBatchForClass(defaultClassId));
+  const [formBatchId, setFormBatchId] = useState<string>("");
   const [formStudentId, setFormStudentId] = useState<string>("");
   const [formSubjectId, setFormSubjectId] = useState<string>(() => subjectChoices[0]?.id ?? "");
   const [formDate, setFormDate] = useState<string>(today);
@@ -119,7 +116,7 @@ export function StudentObservationsPage({
     }
     const batchIdsForClass = new Set(formBatches.map(b => b.id));
     return list(data, "students")
-      .filter(s => s.active !== false && (!formClassId || batchIdsForClass.has(String(s.batch_id))))
+      .filter(s => s.active !== false && (!formClassId || s.class_id === formClassId || batchIdsForClass.has(String(s.batch_id))))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }, [data, formBatchId, formDate, formBatches, formClassId]);
 
@@ -129,12 +126,11 @@ export function StudentObservationsPage({
 
   function openAddModal() {
     const initialCls = allClasses[0]?.id ?? "";
-    const initialBatch = defaultBatchForClass(initialCls);
-    const initialRoster = initialBatch ? eligibleRoster(data, initialBatch, today) : [];
+
     setEditingEntry(null);
     setFormClassId(initialCls);
-    setFormBatchId(initialBatch);
-    setFormStudentId(initialRoster[0]?.id ?? "");
+    setFormBatchId("");
+    setFormStudentId("");
     setFormSubjectId(subjectChoices[0]?.id ?? "");
     setFormDate(today);
     setFormAttentiveness("attentive");
@@ -172,7 +168,7 @@ export function StudentObservationsPage({
     e.preventDefault();
     setFormError("");
     if (!effectiveStudentId) {
-      setFormError("Please select a student from your class and batch.");
+      setFormError("Select a student from your class.");
       return;
     }
     if (!formRemarks.trim()) {
@@ -557,10 +553,8 @@ export function StudentObservationsPage({
                   onChange={e => {
                     const cls = e.target.value;
                     setFormClassId(cls);
-                    const nextBatch = defaultBatchForClass(cls);
-                    setFormBatchId(nextBatch);
-                    const nextRoster = nextBatch ? eligibleRoster(data, nextBatch, formDate) : [];
-                    setFormStudentId(nextRoster[0]?.id ?? "");
+                    setFormBatchId("");
+                    setFormStudentId("");
                   }}
                   disabled={Boolean(editingEntry)}
                 >

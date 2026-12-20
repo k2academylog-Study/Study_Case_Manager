@@ -2,6 +2,25 @@ import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 import { dateKey, relativeDate } from "../../lib/metrics";
 
+test("admin can cancel or remove a subject from a class and add it back", async ({ page }) => {
+  await page.goto("/scm/demo/admin/syllabus");
+  await page.getByTitle("Create new subject").click();
+  await page.getByPlaceholder("e.g. Physics, Economics, Geography").fill("Astronomy");
+  await page.getByRole("button", { name: "Create & Add to Class" }).click();
+  const remove = page.getByRole("button", { name: "Delete Astronomy from this class" });
+  const dialog = page.getByRole("dialog", { name: "Delete subject from class" });
+  await remove.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await remove.click();
+  await dialog.getByRole("button", { name: "Delete from class" }).click();
+  await expect(remove).toHaveCount(0);
+  await page.locator(".other-subject-item").filter({ hasText: "Astronomy" }).getByRole("button").click();
+  await expect(remove).toBeVisible();
+  await page.goto("/scm/demo/staff/syllabus");
+  await expect(page.locator(".subject-card").first()).toBeVisible();
+  await expect(page.locator(".subject-delete")).toHaveCount(0);
+});
+
 test("admin can download the syllabus CSV and import it directly", async ({ page }) => {
   await page.goto("/scm/demo/admin/syllabus");
   const download = page.waitForEvent("download");
@@ -139,7 +158,7 @@ test("staff can mark twice on one day and edit a single session", async ({ page 
   expect(saved).toEqual(["Corrected lesson", original === "First lesson" ? "Second lesson" : "First lesson"]);
 });
 
-test("schools and class subjects populate an exam schedule and staff see it two days early", async ({ page }) => {
+test("schools and class subjects populate an exam schedule and dashboards show exams one week early", async ({ page }) => {
   const demo = demoData();
   const student = demo.students[0];
   const batch = demo.batches.find(item => item.id === student.batch_id)!;
@@ -163,9 +182,9 @@ test("schools and class subjects populate an exam schedule and staff see it two 
   await expect(dialog.getByRole("rowheader")).toHaveText(["Tamil", "English", "Mathematics", "Science", "Social Science"]);
   await saveExams.click();
   await expect(dialog.getByText("Enter a date for at least one subject.")).toBeVisible();
-  await dialog.getByLabel("Science exam date", { exact: true }).fill(relativeDate(today, 2));
+  await dialog.getByLabel("Science exam date", { exact: true }).fill(relativeDate(today, 7));
   await dialog.getByLabel("Science start time", { exact: true }).fill("09:30");
-  await dialog.getByLabel("Mathematics exam date", { exact: true }).fill(relativeDate(today, 1));
+  await dialog.getByLabel("Mathematics exam date", { exact: true }).fill(relativeDate(today, 8));
   await saveExams.click();
   await expect(page.getByText("2 exams saved.", { exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Science", exact: true })).toBeVisible();
@@ -174,7 +193,7 @@ test("schools and class subjects populate an exam schedule and staff see it two 
   await schoolSelect.selectOption({ label: "ARR School" });
   await classSelect.selectOption({ label: "Class 12" });
   await expect(dialog.getByRole("rowheader")).toHaveText(["Physics", "Chemistry", "Mathematics", "Computer Science", "Biology"]);
-  await dialog.getByLabel("Physics exam date", { exact: true }).fill(relativeDate(today, 2));
+  await dialog.getByLabel("Physics exam date", { exact: true }).fill(relativeDate(today, 7));
   await saveExams.click();
   await expect(page.getByRole("cell", { name: "Physics", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(studentId => {
@@ -187,13 +206,19 @@ test("schools and class subjects populate an exam schedule and staff see it two 
   }, student.id)).toMatchObject({
     studentSchool: "ARR School",
     exams: ["Mathematics", "Physics", "Science"],
-    exam: { class_id: batch.class_id, school_name: "ARR School", exam_on: relativeDate(today, 2), exam_time: "09:30" },
+    exam: { class_id: batch.class_id, school_name: "ARR School", exam_on: relativeDate(today, 7), exam_time: "09:30" },
   });
+
+  await page.goto("/scm/demo/admin/dashboard");
+  const adminEvents = page.getByRole("region", { name: "Upcoming events", exact: true });
+  await expect(adminEvents.getByText(/In 7 days.*Science exam/)).toBeVisible();
+  await expect(adminEvents.getByText(/Mathematics exam/)).toHaveCount(0);
 
   await page.goto("/scm/demo/staff/dashboard");
   const upcoming = page.getByRole("region", { name: "Upcoming events", exact: true });
-  await expect(upcoming.getByText(/Day after tomorrow.*Science exam/)).toBeVisible();
+  await expect(upcoming.getByText(/In 7 days.*Science exam/)).toBeVisible();
   await expect(upcoming.getByText(/ARR School.*Class 6.*09:30/)).toBeVisible();
+  await expect(upcoming.getByText(/Mathematics exam/)).toHaveCount(0);
   await expect(upcoming.getByText(/Physics exam/)).toHaveCount(0);
 });
 
@@ -251,7 +276,7 @@ test("admin targets appear read-only on the assigned staff dashboard and syllabu
     await page.getByRole("tab", { name: period }).click();
     await target.getByRole("button", { name: "Set target" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Subject and batch").selectOption(`${assignment.batch_id}:${assignment.subject_id}`);
+    await dialog.getByLabel("Subject and roster").selectOption(`${assignment.batch_id}:${assignment.subject_id}`);
     await dialog.getByRole("checkbox", { name: period === "Week wise" ? /Linear equations/ : "Foundations & concepts" }).check();
     await dialog.getByRole("button", { name: "Save target" }).click();
     await expect(dialog).toBeHidden();
@@ -290,7 +315,7 @@ test("admin saves weekly and monthly syllabus targets by subject without a teach
   await page.getByLabel("Select date", { exact: true }).fill("2026-06-01");
   await target.getByRole("button", { name: "Set target" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Subject and batch" }).selectOption(scopeKey);
+  await dialog.getByRole("combobox", { name: "Subject and roster" }).selectOption(scopeKey);
   await dialog.getByRole("checkbox", { name: /Linear equations/ }).check();
   await dialog.getByRole("button", { name: "Save target" }).click();
   await expect(target.getByText("Core concepts · Linear equations", { exact: true })).toBeVisible();
@@ -299,7 +324,7 @@ test("admin saves weekly and monthly syllabus targets by subject without a teach
   await page.getByRole("tab", { name: "Month wise" }).click();
   await expect(target.getByText("No targets for this period")).toBeVisible();
   await target.getByRole("button", { name: "Set target" }).click();
-  await dialog.getByRole("combobox", { name: "Subject and batch" }).selectOption(scopeKey);
+  await dialog.getByRole("combobox", { name: "Subject and roster" }).selectOption(scopeKey);
   await dialog.getByRole("checkbox", { name: "Foundations & concepts", exact: true }).check();
   await dialog.getByRole("button", { name: "Save target" }).click();
   await expect(actual.getByText("Core concepts · Linear equations → Foundations & concepts", { exact: true })).toBeVisible();
@@ -408,6 +433,35 @@ test("enroll a demo student and see their record after navigation",async({page})
   await page.getByRole("link",{name:"View",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Test Student"})).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("a student and teacher can use attendance without a named batch", async ({ page }) => {
+  const demo = demoData();
+  const group = demo.classes[0];
+  const teacher = demo.staff[0];
+  const subject = demo.subjects[0];
+  demo.batches = demo.batches.filter(b => b.class_id !== group.id || b.is_class_roster);
+  demo.staff_assignments = demo.staff_assignments.filter(a => a.staff_id !== teacher.id);
+  await page.addInitScript(value => {
+    const key = "study-case-manager-demo-v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+  }, JSON.stringify(demo));
+  await page.goto("/scm/demo/admin/students/add");
+  await page.getByLabel("Full name").fill("Class Only Student");
+  await page.locator('select[name="class_id"]').selectOption(group.id);
+  await expect(page.getByLabel("Batch (optional)")).toHaveValue("");
+  await page.getByRole("button", { name: "Save record" }).click();
+  await expect(page).toHaveURL(/students$/);
+  await page.goto("/scm/demo/admin/teaching-assignments");
+  await page.getByRole("button", { name: "Add record" }).click();
+  await page.getByLabel("Staff member").selectOption(teacher.id);
+  await page.locator('select[name="class_id"]').selectOption(group.id);
+  await page.locator('select[name="subject_id"]').selectOption(subject.id);
+  await page.getByRole("button", { name: "Save record" }).click();
+  await expect(page.getByText("Record saved.")).toBeVisible();
+  await page.goto("/scm/demo/staff/attendance");
+  await page.getByRole("button", { name: "Mark attendance", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText("Class Only Student", { exact: true })).toBeVisible();
 });
 
 test("student and teacher forms offer the same fixed subject list",async({page})=>{

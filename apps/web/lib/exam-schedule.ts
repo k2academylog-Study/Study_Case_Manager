@@ -47,18 +47,10 @@ export function schoolNameSuggestions(data: Data) {
   return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
+export const EXAM_REMINDER_DAYS = 7;
+
 export function upcomingSchoolExams(data: Data, today: string) {
-  const labels = new Map([
-    [today, "Today"],
-    [relativeDate(today, 1), "Tomorrow"],
-    [relativeDate(today, 2), "Day after tomorrow"],
-  ]);
-  return list(data, "school_exam_schedule").flatMap(row => {
-    const examOn = String(row.exam_on);
-    const when = labels.get(examOn);
-    return when ? [{ id: row.id, examOn, when, classId: row.class_id, school: String(row.school_name),
-      subject: String(row.subject_name), time: typeof row.exam_time === "string" ? row.exam_time.slice(0, 5) : "" }] : [];
-  }).sort((a, b) => a.examOn.localeCompare(b.examOn) || a.time.localeCompare(b.time) || a.subject.localeCompare(b.subject));
+  return scheduledSchoolExams(data, today, EXAM_REMINDER_DAYS);
 }
 
 export function scheduledSchoolExams(data: Data, today: string, horizonDays = 60) {
@@ -68,6 +60,9 @@ export function scheduledSchoolExams(data: Data, today: string, horizonDays = 60
     [relativeDate(today, 1), "Tomorrow"],
     [relativeDate(today, 2), "Day after tomorrow"],
   ]);
+  for (let days = 3; days <= EXAM_REMINDER_DAYS; days++) {
+    labels.set(relativeDate(today, days), `In ${days} days`);
+  }
   return list(data, "school_exam_schedule").flatMap(row => {
     const examOn = String(row.exam_on);
     if (!examOn || examOn < today || examOn > maxDate) return [];

@@ -149,12 +149,12 @@ export function StudentPromotionModal({
     if (!target || target === "graduate") return null;
 
     const sourceBatch = allBatches.find(b => b.id === student.batch_id);
-    const sourceBatchName = String(sourceBatch?.name ?? "A").trim().toUpperCase();
+    const sourceBatchName = String(sourceBatch?.name ?? "No batch").trim().toUpperCase();
 
     // Check if target class has matching batch
     const batchesInTargetClass = allBatches.filter(b => b.class_id === target);
     const matchingTargetBatch = batchesInTargetClass.find(
-      b => String(b.name).trim().toUpperCase() === sourceBatchName
+      b => sourceBatch?.is_class_roster || !sourceBatch ? Boolean(b.is_class_roster) : !b.is_class_roster && String(b.name).trim().toUpperCase() === sourceBatchName
     );
 
     return {
@@ -576,14 +576,14 @@ export function StudentPromotionModal({
 
                               <td style={{ padding: "8px" }}>
                                 <span style={{ padding: "2px 7px", borderRadius: 4, background: "#f1f5f9", fontWeight: 600, color: "#334155" }}>
-                                  Batch {String(currentBatch?.name ?? "—")}
+                                  {String(currentBatch?.name ?? "—")}
                                 </span>
                               </td>
 
                               <td style={{ padding: "8px" }}>
                                 {action === "retain" ? (
                                   <span style={{ color: "#d97706", fontWeight: 600, fontSize: ".78rem" }}>
-                                    Retaining in {String(c.name)} (Batch {String(currentBatch?.name ?? "A")})
+                                    Retaining in {String(c.name)} ({String(currentBatch?.name ?? "No batch")})
                                   </span>
                                 ) : action === "graduate" ? (
                                   <span style={{ color: "#059669", fontWeight: 700, fontSize: ".78rem" }}>
@@ -595,7 +595,7 @@ export function StudentPromotionModal({
                                       {String(targetClassObj?.name ?? "Next Class")}
                                     </span>
                                     <span>&rarr;</span>
-                                    {batchInfo?.availableBatches && batchInfo.availableBatches.length > 1 ? (
+                                    {batchInfo?.availableBatches && (batchInfo.availableBatches.length > 1 || (batchInfo.isAutoCreate && batchInfo.availableBatches.length > 0)) ? (
                                       <select
                                         value={studentBatchOverrides[studentId] || batchInfo.batchId || ""}
                                         onChange={e =>
@@ -606,15 +606,16 @@ export function StudentPromotionModal({
                                         }
                                         style={{ height: 26, padding: "0 6px", fontSize: ".78rem", borderRadius: 4, border: "1px solid #cbd5e1" }}
                                       >
+                                        {batchInfo.isAutoCreate && <option value="">{batchInfo.batchName} (new)</option>}
                                         {batchInfo.availableBatches.map(b => (
                                           <option key={String(b.id)} value={String(b.id)}>
-                                            Batch {String(b.name)}
+                                            {String(b.name)}
                                           </option>
                                         ))}
                                       </select>
                                     ) : (
                                       <span style={{ padding: "2px 6px", borderRadius: 4, background: "var(--cobalt-tint)", color: "var(--cobalt-dark)", fontSize: ".76rem", fontWeight: 700 }}>
-                                        Batch {batchInfo?.batchName ?? "A"}
+                                        {batchInfo?.batchName ?? "No batch"}
                                         {batchInfo?.isAutoCreate && " (new)"}
                                       </span>
                                     )}

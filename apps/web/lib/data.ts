@@ -1,4 +1,5 @@
 import "server-only";
+import { EXAM_REMINDER_DAYS } from "./exam-schedule";
 import { actor, type Portal } from "./db";
 import { modules, list, type Data, type Item } from "./catalog";
 import { computeAttendanceStreaks, resolveAbsenceStreakRules, type AbsenceEventRecord } from "./attendance-streaks";
@@ -323,10 +324,10 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     if (studentId && studentTables.has(table)) query = query.eq("student_id", studentId);
     if (studentId && table === "students") query = query.eq("id", studentId);
     if (studentId && table === "assessment_question_scores") query = query.eq("assessment_scores.student_id", studentId);
-    if (table === "school_exam_schedule" && user.role === "staff" && root === "dashboard") {
+    if (table === "school_exam_schedule" && root === "dashboard") {
       // Include upcoming scheduled school exams across the dashboard horizon for any institution time zone.
       const utcToday = dateKey(new Date(), "UTC");
-      query = query.gte("exam_on", relativeDate(utcToday, -1)).lte("exam_on", relativeDate(utcToday, 61));
+      query = query.gte("exam_on", relativeDate(utcToday, -1)).lte("exam_on", relativeDate(utcToday, EXAM_REMINDER_DAYS + 1));
     }
     if (range) {
       const key = (range.parent ? range.parent + "." : "") + range.field;

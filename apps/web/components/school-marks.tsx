@@ -40,12 +40,12 @@ export function SchoolMarksPage({ data, demo, staffId, accountId, run }: PagePro
   const [batchId, setBatchId] = useState("");
   const selectedClass = classes.find(item => item.id === classId);
   const classBatches = available.filter(batch => batch.class_id === selectedClass?.id);
-  const selectedBatch = classBatches.find(batch => batch.id === batchId);
+  const selectedBatch = classBatches.find(batch => batch.id === batchId) ?? classBatches.find(batch => batch.is_class_roster) ?? classBatches[0];
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
 
   return <>
     <PageHeading title="School Marks" detail="Record school exam results for students in your assigned classes and batches." />
-    {classes.length === 0 ? <Empty title="No assigned classes" text="School Marks is available for your assigned batches in Classes 6 to 12." /> : <>
+    {classes.length === 0 ? <Empty title="No assigned classes" text="School Marks is available for your assignments in Classes 6 to 12." /> : <>
       <div className={`panel padded-panel ${styles.controls}`}>
         <label className="stack-field">Class
           <select value={selectedClass?.id ?? ""} onChange={event => {
@@ -56,9 +56,9 @@ export function SchoolMarksPage({ data, demo, staffId, accountId, run }: PagePro
             {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <label className="stack-field">Batch
-          <select value={selectedBatch?.id ?? ""} disabled={!selectedClass} onChange={event => setBatchId(event.target.value)}>
-            <option value="">Select batch</option>
+        <label className="stack-field">Batch (optional)
+          <select aria-label="Batch" value={selectedBatch?.id ?? ""} disabled={!selectedClass} onChange={event => setBatchId(event.target.value)}>
+            {!classBatches.length && <option value="">Select class first</option>}
             {classBatches.map(batch => {
               const year = list(data, "academic_years").find(item => item.id === batch.academic_year_id);
               return <option key={batch.id} value={batch.id}>{String(batch.name)}{year ? ` · ${year.name}` : ""}</option>;
@@ -69,7 +69,7 @@ export function SchoolMarksPage({ data, demo, staffId, accountId, run }: PagePro
       {selectedClass && selectedBatch ? (
         <SchoolMarksBatch key={selectedBatch.id} data={data} demo={demo} accountId={accountId} run={run}
           batchId={selectedBatch.id} grade={selectedClass.grade} today={today} />
-      ) : <Empty title="Select a class and batch" text="The student roster and saved exams will appear here." />}
+      ) : <Empty title="Select a class" text="The student roster and saved exams will appear here." />}
     </>}
   </>;
 }
@@ -252,7 +252,7 @@ function SchoolMarksEditor({ sheet, exam, grade, today, batchId, run, onSaved }:
           </label>
         </div>
       </div>
-      {students.length === 0 ? <Empty title="No students in this roster" text="Select a batch or school with active enrolled students." /> :
+      {students.length === 0 ? <Empty title="No students in this roster" text="Select a class or school with active enrolled students." /> :
         <div className="table-scroll" role="region" tabIndex={0} aria-label="School marks entry">
           <table className={styles.marks}>
             <thead><tr>

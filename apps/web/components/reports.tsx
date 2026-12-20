@@ -4,11 +4,12 @@ import { scmFetch, scmJson } from "@/lib/scm-browser";
 import { scmPath } from "@/lib/scm-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Award, BookOpen, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Download, FileCheck2, FileText, Printer, Trash2, UsersRound } from "lucide-react";
+import { Award, BookOpen, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Download, FileCheck2, FileText, Printer, SlidersHorizontal, Trash2, UsersRound } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { list, modules, rowName, type Data, type Item } from "@/lib/catalog";
 import { makeReport, reportTypes, type PieSlice, type ReportFilters } from "@/lib/report";
 import { dateKey, relativeDate, type Filters } from "@/lib/metrics";
+import { StaffPracticeCoverage } from "./staff-practice-coverage";
 import { FilterBar } from "./dashboard";
 import { Modal, RecordTable, recordValue, StaffInvite, type RunCommand } from "./records";
 import { StudentGuidanceReportTab, StudentStressLevelSection } from "./psychologist-guidance";
@@ -204,7 +205,6 @@ export function ReportPage({
   const initialMode: Exclude<ReportPeriod, "custom"> = defaultPeriod ?? (type === "student" || type === "staff" ? "month" : "all");
 
   const [kind, setKind] = useState(type);
-  const reportTemplates = embedded || embeddedAnalytics ? [] : list(data, "report_templates").filter(row => row.report_type === kind);
   const [selectedPerson, setSelectedPerson] = useState(personId ?? "");
   const person = personId ?? selectedPerson;
   const setPerson = setSelectedPerson;
@@ -221,7 +221,6 @@ export function ReportPage({
     if (initialMode === "month") return monthRange(today.slice(0, 7));
     return {};
   });
-  const [template, setTemplate] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const portal = viewerRole ?? (base.endsWith("/admin") ? "admin" : "staff");
@@ -257,12 +256,14 @@ export function ReportPage({
   };
 
   const people = kind === "student" ? "students" : kind === "staff" ? "staff" : null;
-  const parameters: ReportFilters = { ...filters, type: kind, personId: person || undefined, templateId: template || undefined };
-  const report = useMemo(() => makeReport(data, parameters), [data, kind, person, filters, template]);
+  const parameters: ReportFilters = { ...filters, type: kind, personId: person || undefined };
+  const report = useMemo(() => makeReport(data, parameters), [data, kind, person, filters]);
   const available = !people || Boolean(person);
   const metricMap = useMemo(() => new Map(report.metrics), [report.metrics]);
   const isStudentView = kind === "student" && Boolean(person);
   const isStaffView = kind === "staff" && Boolean(person);
+  const staffAnalytics = embeddedAnalytics && isStaffView;
+  const [showReportFilters, setShowReportFilters] = useState(false);
   const selectedStudentObj = useMemo(
     () => (isStudentView ? list(data, "students").find(s => s.id === person) : undefined),
     [data, isStudentView, person]
@@ -301,7 +302,7 @@ export function ReportPage({
   }
 
   return (
-    <div className="panel-stack">
+    <div className={staffAnalytics ? "panel-stack sa-report" : "panel-stack"}>
       {!embedded && !embeddedAnalytics && (
         <PageHeading title={personId ? report.title : "Report centre"} detail="Preview academic records and generate a confidential PDF for review.">
           {personId && <Link className="button button-secondary" href={base + "/reports"}>All reports</Link>}
@@ -312,8 +313,8 @@ export function ReportPage({
 
       {(!embeddedAnalytics || !embedded) && (
         <div
-          className="panel no-print"
-          style={{
+          className="panel no-print sa-toolbar"
+          style={staffAnalytics ? undefined : {
             padding: "14px 16px",
             borderRadius: 13,
             border: "1px solid #dbe4f3",
@@ -322,8 +323,8 @@ export function ReportPage({
             gap: 12,
           }}
         >
-          <div
-            style={{
+          <div className="sa-toolbar-inner"
+            style={staffAnalytics ? undefined : {
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
@@ -333,68 +334,54 @@ export function ReportPage({
               borderBottom: "1px solid #eef2f8",
             }}
           >
-              {!embeddedAnalytics && (!personId || reportTemplates.length > 0) && (
+              {!embeddedAnalytics && !personId && (
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                  {!personId && (
-                    <>
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>
-                        <span>Report:</span>
-                        <select
-                          aria-label="Report type"
-                          value={kind}
-                          onChange={e => { setKind(e.target.value); setPerson(""); setTemplate(""); }}
-                          style={{
-                            height: 36,
-                            padding: "0 12px",
-                            borderRadius: 8,
-                            border: "1.5px solid var(--cobalt-line)",
-                            background: "var(--cobalt-soft)",
-                            color: "var(--cobalt-dark)",
-                            fontWeight: 700,
-                            fontSize: ".86rem",
-                          }}
-                        >
-                          {Object.entries(reportTypes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-                        </select>
-                      </label>
-                      {people && (
-                        <select
-                          aria-label="Report subject"
-                          value={person}
-                          onChange={e => setPerson(e.target.value)}
-                          style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".86rem" }}
-                        >
-                          <option value="">Select {kind === "staff" ? "staff member" : "student"}</option>
-                          {list(data, people).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
-                        </select>
-                      )}
-                    </>
-                  )}
-                  {reportTemplates.length > 0 && (
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: ".82rem", fontWeight: 700, color: "#475569" }}>
+                    <span>Report:</span>
                     <select
-                      aria-label="Report template"
-                      value={template}
-                      onChange={e => setTemplate(e.target.value)}
+                      aria-label="Report type"
+                      value={kind}
+                      onChange={e => { setKind(e.target.value); setPerson(""); }}
+                      style={{
+                        height: 36,
+                        padding: "0 12px",
+                        borderRadius: 8,
+                        border: "1.5px solid var(--cobalt-line)",
+                        background: "var(--cobalt-soft)",
+                        color: "var(--cobalt-dark)",
+                        fontWeight: 700,
+                        fontSize: ".86rem",
+                      }}
+                    >
+                      {Object.entries(reportTypes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                    </select>
+                  </label>
+                  {people && (
+                    <select
+                      aria-label="Report subject"
+                      value={person}
+                      onChange={e => setPerson(e.target.value)}
                       style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", fontWeight: 600, fontSize: ".86rem" }}
                     >
-                      <option value="">Default report template</option>
-                      {reportTemplates.map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
+                      <option value="">Select {kind === "staff" ? "staff member" : "student"}</option>
+                      {list(data, people).map(row => <option key={row.id} value={row.id}>{String(row.name)}</option>)}
                     </select>
                   )}
                 </div>
               )}
 
               {/* Day / Week / Month / All Period Controls */}
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", gap: 10 }}>
+              <div className="sa-period" style={staffAnalytics ? undefined : { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", gap: 10 }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                   <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#475569", marginRight: 2, display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <Calendar size={14} style={{ color: "var(--cobalt)" }} /> Period:
                   </span>
-                  <div style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0", gap: 2 }}>
+                  <div className="sa-modes" role="group" aria-label="Report period" style={{ display: "inline-flex", background: "#f1f5f9", padding: 3, borderRadius: 8, border: "1px solid #e2e8f0", gap: 2 }}>
                     {(["day", "week", "month", "all"] as const).map(mode => (
                       <button
                         key={mode}
                         type="button"
+                        aria-pressed={periodMode === mode}
                         onClick={() => applyPeriod(mode)}
                         className={"button " + (periodMode === mode ? "button-primary" : "button-ghost")}
                         style={{ padding: "5px 11px", minHeight: 30, fontSize: ".8rem", textTransform: "capitalize" }}
@@ -405,7 +392,7 @@ export function ReportPage({
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <div className="sa-dates" style={staffAnalytics ? undefined : { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                   {periodMode === "day" && (
                     <>
                       <button type="button" className="button button-secondary" aria-label="Previous day" style={{ padding: "5px 8px", minHeight: 32 }} onClick={() => applyPeriod("day", relativeDate(selectedDay, -1))}><ChevronLeft size={15} /></button>
@@ -435,19 +422,23 @@ export function ReportPage({
                       All dates included
                     </span>
                   )}
+                </div>
                   {embeddedAnalytics && (
-                    <div style={{ display: "inline-flex", gap: 6, marginLeft: 8 }}>
+                    <div className="sa-exports" style={staffAnalytics ? undefined : { display: "inline-flex", gap: 6, marginLeft: 8 }}>
+                      {staffAnalytics && <button type="button" className="button button-secondary"
+                        aria-expanded={showReportFilters} onClick={() => setShowReportFilters(open => !open)}>
+                        <SlidersHorizontal size={15} /> Filters{(filters.classId || filters.batchId || filters.subjectId || periodMode === "custom") ? " (on)" : ""}
+                      </button>}
                       <button className="button button-secondary" disabled={!available} onClick={() => window.print()} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Printer size={15} /> Print</button>
                       <button className="button button-primary" disabled={busy || !available} onClick={download} style={{ padding: "6px 12px", fontSize: ".82rem" }}><Download size={15} />{busy ? "Generating…" : "Download PDF"}</button>
                     </div>
                   )}
-                </div>
               </div>
           </div>
 
-          <div className="report-inline-filters">
-            <FilterBar data={data} filters={filters} setFilters={handleFilterChange} />
-          </div>
+          {(!staffAnalytics || showReportFilters) && <div className="report-inline-filters">
+            <FilterBar data={data} filters={filters} showStaff={!staffAnalytics} setFilters={handleFilterChange} />
+          </div>}
         </div>
       )}
       {notice && <Notice type="error">{notice}</Notice>}
@@ -487,6 +478,22 @@ export function ReportPage({
                 {Boolean(selectedStudentObj?.academic_status) && renderStatusPill("status", String(selectedStudentObj?.academic_status))}
               </div>
             </div>
+          ) : staffAnalytics ? (
+            <header className="sa-profile">
+              <Initials name={String(report.person ?? "Staff")} />
+              <div className="sa-identity">
+                <div><h2>{report.person}</h2>
+                  {Boolean(selectedStaffObj?.employment_status) && renderStatusPill("status", String(selectedStaffObj?.employment_status))}
+                </div>
+                <p>{[selectedStaffObj?.handled_subjects, selectedStaffObj?.email].filter(Boolean).join(" · ")}</p>
+              </div>
+              <div className="sa-range">
+                <strong>{[filters.from, filters.to].map((day,i) => day
+                  ? new Date(day + "T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"})
+                  : i ? "Latest record" : "Earliest record").filter((day,i,dates) => !i || day !== dates[0]).join(" – ")}</strong>
+                <p>{report.institution} · {report.academicYear}</p>
+              </div>
+            </header>
           ) : isStaffView ? (
             <div
               style={{
@@ -688,7 +695,7 @@ export function ReportPage({
                     </>
                     ) : isStaffView ? (
                     <>
-                      <div
+                      <div className="sa-metrics"
                         style={{
                           display: "grid",
                           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
@@ -701,12 +708,12 @@ export function ReportPage({
                             <CheckCircle2 size={21} />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Sessions Completed</div>
+                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Sessions completed</div>
                             <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
                               {metricMap.get("Completed sessions") ?? "0"} / {metricMap.get("Scheduled sessions") ?? "0"}
                             </strong>
                             <small style={{ fontSize: ".76rem", fontWeight: 700, color: Number(metricMap.get("Lessons less (uncompleted)") ?? 0) > 0 ? "#b45309" : "#059669" }}>
-                              {metricMap.get("Lessons less (uncompleted)") ?? "0"} less · {metricMap.get("Pending session records") ?? "0"} pending
+                              {metricMap.get("Lessons less (uncompleted)") ?? "0"} remaining · {metricMap.get("Pending session records") ?? "0"} pending
                             </small>
                           </div>
                         </div>
@@ -716,12 +723,12 @@ export function ReportPage({
                             <BookOpen size={21} />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Syllabus Covered vs Target</div>
+                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Syllabus vs target</div>
                             <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
                               {metricMap.get("Syllabus progress") ?? "—"} <small style={{ fontSize: ".82rem", color: "#64748b", fontWeight: 600 }}>/ {metricMap.get("Target syllabus") ?? "—"}</small>
                             </strong>
                             <small style={{ fontSize: ".76rem", fontWeight: 700, color: String(metricMap.get("Syllabus gap") ?? "").startsWith("-") ? "#dc2626" : "#059669" }}>
-                              Gap: {metricMap.get("Syllabus gap") ?? "—"}
+                              Gap {metricMap.get("Syllabus gap") ?? "—"}
                             </small>
                           </div>
                         </div>
@@ -731,7 +738,7 @@ export function ReportPage({
                             <Clock size={21} />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Teaching Hours</div>
+                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Teaching hours</div>
                             <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
                               {metricMap.get("Actual teaching hours") ?? "0.0"} hrs
                             </strong>
@@ -746,7 +753,7 @@ export function ReportPage({
                             <UsersRound size={21} />
                           </span>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Class Outcomes</div>
+                            <div style={{ fontSize: ".76rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Average score</div>
                             <strong style={{ fontSize: "1.45rem", color: "#0f172a", display: "block", lineHeight: 1.2 }}>
                               {metricMap.get("Student score avg") ?? "—"}
                             </strong>
@@ -758,7 +765,7 @@ export function ReportPage({
                       </div>
 
                       {/* Secondary Compact KPI Strip */}
-                      <div
+                      <div className="sa-activity"
                         style={{
                           display: "grid",
                           gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
@@ -770,8 +777,8 @@ export function ReportPage({
                           ["Topics completed", metricMap.get("Topics completed") ?? "0"],
                           ["Topics behind target", metricMap.get("Topics behind target") ?? "0"],
                           ["Topics pending", metricMap.get("Tracked topics pending") ?? "0"],
-                          ["Met / Late deadlines", `${metricMap.get("Met topic deadlines") ?? "0"} / ${metricMap.get("Completed after target") ?? "0"}`],
-                          ["Assignments / Assessments", `${metricMap.get("Assignments") ?? "0"} / ${metricMap.get("Assessments") ?? "0"}`],
+                          ["On time / Late", `${metricMap.get("Met topic deadlines") ?? "0"} / ${metricMap.get("Completed after target") ?? "0"}`],
+                          ["Tasks / Assessments", `${metricMap.get("Assignments") ?? "0"} / ${metricMap.get("Assessments") ?? "0"}`],
                           ["Observations logged", metricMap.get("Observations logged") ?? "0"],
                         ].map(([labelText, val]) => (
                           <div key={labelText} style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 9, padding: "8px 12px" }}>
@@ -784,7 +791,7 @@ export function ReportPage({
                       {/* Pie / Donut Charts Row */}
                       <div className="dashboard-grid" style={{ marginBottom: 14 }}>
                         <DonutCard
-                          title="Session Delivery Breakdown"
+                          title="Session delivery"
                           subtitle="Completed vs pending, rescheduled, and cancelled classes"
                           slices={report.staffSessionBreakdown ?? []}
                           centerValue={metricMap.get("Completed sessions") ?? "0"}
@@ -792,7 +799,7 @@ export function ReportPage({
                           emptyText="No scheduled or completed sessions in this period."
                         />
                         <DonutCard
-                          title="Syllabus Topic Status"
+                          title="Syllabus progress"
                           subtitle="Topics completed, in progress, behind target, or pending"
                           slices={report.staffTopicBreakdown ?? []}
                           centerValue={metricMap.get("Syllabus progress") ?? "0%"}
@@ -800,6 +807,10 @@ export function ReportPage({
                           emptyText="No syllabus topics tracked for this staff member."
                         />
                       </div>
+                      {staffAnalytics && portal === "admin" && (
+                        <StaffPracticeCoverage data={data} filters={filters} selectedStaffId={person}
+                          through={filters.to && filters.to < today ? filters.to : today} />
+                      )}
                     </>
                     ) : (
                     <div className="report-kpis" style={{ gap: 12, margin: "4px 0 14px" }}>

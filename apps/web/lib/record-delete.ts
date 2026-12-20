@@ -17,7 +17,7 @@ export async function deleteBatchCascade(
     await client.query("BEGIN");
 
     const batchRes = await client.query(
-      `SELECT id, class_id FROM public.batches WHERE id = $1 AND institution_id = $2 FOR UPDATE`,
+      `SELECT id, class_id FROM public.batches WHERE id = $1 AND institution_id = $2 AND NOT is_class_roster FOR UPDATE`,
       [batchId, institutionId],
     );
     const batchRow = batchRes.rows[0] as { id: string; class_id?: string | null } | undefined;

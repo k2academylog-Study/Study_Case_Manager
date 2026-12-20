@@ -1,4 +1,5 @@
 import { list, type Data, type Item } from "./catalog";
+import { classRoster, provisionDemoRosters, syncDemoEnrollment, teachingRoster } from "./class-rosters";
 import { validateValues, type Command } from "./command";
 import { localTime, slotsForClass, weeklyEndDate, validateFixedTimetableSlot } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
@@ -10,7 +11,7 @@ import { schoolMarkKey } from "./school-marks";
 import { examsMatchClass, schoolKey } from "./exam-schedule";
 
 export function applyDemo(current:Data,command:Command,sender="Administration"):Data{
-  const next=structuredClone(current);
+  const next=provisionDemoRosters(structuredClone(current));
   const rows=(key:string)=>next[key]??(next[key]=[]);
   const upsert=(key:string,value:Item)=>{
     const index=rows(key).findIndex(row=>row.id===value.id);
@@ -181,14 +182,16 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
       values.admission_number = `${prefix}${maxNum + 1}`;
     }
     const parsed=validateValues(module,values);
+    if(module==="teaching-assignments"){
+      parsed.batch_id=teachingRoster(next,parsed);
+      delete parsed.class_id;
+    }
     const old=rows(table).find(row=>row.id===id);
     const today=dateKey();
     if(module==="students"){
       if(rows(table).some(row=>row.id!==id&&row.admission_number===parsed.admission_number))throw new Error("That admission number already exists.");
-      if(!old||old.batch_id!==parsed.batch_id||old.active!==parsed.active){
-        next.student_enrollments=rows("student_enrollments").flatMap(row=>row.student_id===id&&!row.ends_on?String(row.starts_on)===today?[]:[{...row,ends_on:relativeDate(today,-1)}]:[row]);
-        if(parsed.active && parsed.batch_id)rows("student_enrollments").push({id:crypto.randomUUID(),student_id:id,batch_id:parsed.batch_id,starts_on:old?today:parsed.admission_date??today,ends_on:null});
-      }
+      parsed.batch_id ??= classRoster(next,parsed.class_id)?.id ?? null;
+      syncDemoEnrollment(next,{...parsed,id},old?today:String(parsed.admission_date??today));
     }
     if(module==="assessments"&&Number(parsed.pass_marks)>Number(parsed.max_marks))throw new Error("Passing marks cannot exceed the maximum.");
     if(module==="assignments"&&String(parsed.assigned_on)>String(parsed.due_on))throw new Error("The due date must be on or after the assigned date.");
@@ -319,7 +322,17 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     if(command.module==="teaching-assignments") cascadeAssignments(command.ids);
   }
   if(command.operation==="delete"){
+    if (command.module === "curricula") {
+      const curriculum = rows("syllabi").find(s => s.id === command.id);
+      if (!curriculum || rows("chapters").some(c => c.syllabus_id === command.id) ||
+        rows("staff_assignments").some(a => a.active !== false && a.subject_id === curriculum.subject_id &&
+          rows("batches").some(b => b.id === a.batch_id && b.class_id === curriculum.class_id &&
+            b.academic_year_id === curriculum.academic_year_id))) {
+        throw new Error("Refresh the syllabus and check for chapters or active teaching assignments.");
+      }
+    }
     const deletedBatch = command.module === "batches" ? rows("batches").find(b => b.id === command.id) : undefined;
+    if (deletedBatch?.is_class_roster) throw new Error("The class roster is managed automatically.");
     const table=modules[command.module]?.table;
     if(table && next[table]){
       next[table]=rows(table).filter(row=>row.id!==command.id);
@@ -507,11 +520,15 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
         if (student) {
           student.academic_status = "graduated";
           student.active = false;
+          syncDemoEnrollment(next,student,dateKey());
         }
       } else if (item.action === "promote") {
         const student = rows("students").find(s => s.id === item.student_id);
         if (student) {
           let targetBatchId = item.target_batch_id;
+          if (!targetBatchId && item.target_class_id && !item.target_batch_name) {
+            targetBatchId = classRoster(next,item.target_class_id)?.id;
+          }
           if (!targetBatchId && item.target_class_id) {
             const bName = (item.target_batch_name || "A").toUpperCase();
             let b = rows("batches").find(b => b.class_id === item.target_class_id && String(b.name).toUpperCase() === bName);
@@ -528,6 +545,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
             student.class_id = rows("batches").find(b => b.id === targetBatchId)?.class_id;
             student.academic_status = "enrolled";
             student.active = true;
+            syncDemoEnrollment(next,student,dateKey());
           }
         }
       }
@@ -617,6 +635,7 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
         student.class_id = batch.class_id ?? null;
         student.academic_status = "enrolled";
         student.active = true;
+        syncDemoEnrollment(next,student,dateKey());
       }
     }
     return next;
@@ -696,6 +715,6 @@ export function applyDemo(current:Data,command:Command,sender="Administration"):
     }
     return next;
   }
-  return next;
+  return provisionDemoRosters(next);
 }
 

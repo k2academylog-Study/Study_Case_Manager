@@ -113,7 +113,7 @@ function activeRoute(current: string, target: string) {
   if (target === "staff" && (current === "psychologists" || current === "staff-permissions")) return true;
   if (target === "calendar" && current === "timetable") return true;
   if (target === "ai" && (current === "ai" || current.startsWith("ai/"))) return true;
-  if (target === "reports" && (current === "reports" || current === "reporting" || current.startsWith("reports/") || current.startsWith("analytics/") || current === "report-templates")) return true;
+  if (target === "reports" && (current === "reports" || current === "reporting" || current.startsWith("reports/") || current.startsWith("analytics/"))) return true;
   return false;
 }
 
@@ -275,7 +275,7 @@ export function Shell({
   const activeTitle =
     effectiveRole !== "psychologist" && (route === "ai" || route.startsWith("ai/"))
       ? "AI agents"
-      : effectiveRole !== "psychologist" && (route === "reports" || route === "reporting" || route.startsWith("analytics/") || route === "report-templates")
+      : effectiveRole !== "psychologist" && (route === "reports" || route === "reporting" || route.startsWith("analytics/"))
         ? "Reports & analytics"
         : route === "psychologists"
           ? "Psychologist Management"

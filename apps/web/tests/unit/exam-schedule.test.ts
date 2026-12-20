@@ -22,7 +22,7 @@ it("accepts a subset of class subjects and rejects duplicate subjects or exam ID
   expect(examsMatchClass("Class 12", [])).toBe(false);
 });
 
-it("shows enrolled students' school exams for the right classes starting two days before", () => {
+it("shows enrolled students' school exams for the right classes starting one week before", () => {
   const data: Data = {
     batches: [{ id: "assigned-12", class_id: "12" }, { id: "unassigned-12", class_id: "12" }],
     students: [
@@ -36,6 +36,8 @@ it("shows enrolled students' school exams for the right classes starting two day
       { id: "physics", class_id: "12", school_name: "arr school", subject_name: "Physics", exam_on: "2027-01-01", exam_time: "09:15:00" },
       { id: "past", class_id: "12", school_name: "ARR School", subject_name: "Mathematics", exam_on: "2026-12-29" },
       { id: "later", class_id: "12", school_name: "ARR School", subject_name: "Chemistry", exam_on: "2027-01-02" },
+      { id: "week", class_id: "12", school_name: "ARR School", subject_name: "Biology", exam_on: "2027-01-06" },
+      { id: "outside", class_id: "12", school_name: "ARR School", subject_name: "English", exam_on: "2027-01-07" },
       { id: "different-class", class_id: "11", school_name: "ARR School", subject_name: "Physics", exam_on: "2027-01-01" },
       { id: "different-school", class_id: "12", school_name: "Other School", subject_name: "Biology", exam_on: "2027-01-01" },
       { id: "withdrawn", class_id: "12", school_name: "Withdrawn School", subject_name: "Science", exam_on: "2027-01-01" },
@@ -46,11 +48,15 @@ it("shows enrolled students' school exams for the right classes starting two day
     { id: "today", when: "Today" },
     { id: "tomorrow", when: "Tomorrow" },
     { id: "physics", when: "Day after tomorrow", time: "09:15" },
+    { id: "later", when: "In 3 days" },
+    { id: "week", when: "In 7 days" },
   ]);
   expect(scheduledSchoolExams({ school_exam_schedule: visible }, "2026-12-30", 60)).toMatchObject([
     { id: "today", when: "Today" },
     { id: "tomorrow", when: "Tomorrow" },
     { id: "physics", when: "Day after tomorrow", time: "09:15" },
-    { id: "later", when: "Upcoming", examOn: "2027-01-02" },
+    { id: "later", when: "In 3 days" },
+    { id: "week", when: "In 7 days" },
+    { id: "outside", when: "Upcoming", examOn: "2027-01-07" },
   ]);
 });

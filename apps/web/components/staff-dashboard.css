@@ -44,10 +44,10 @@
 .staff-dashboard .sd-subject-tags span { padding: 4px 10px; background: #eff5ff; border: 1px solid #d5e4fb; border-radius: 20px; color: #20559d; font-size: 11px; }
 .staff-dashboard .subject-rows > div { padding-block: 12px; border-bottom: 1px dashed #e3ebf6; }
 .staff-dashboard .event-rows > div { padding: 12px 0; margin: 0; gap: 10px; border-color: #e7edf6; }
-.staff-dashboard .event-rows > div.sd-exam-highlight { padding: 11px 12px; margin-bottom: 8px; border: 1px solid #ddd6fe; border-left: 4px solid #7c3aed; border-radius: 10px; background: linear-gradient(90deg, rgba(124, 58, 237, 0.09) 0%, rgba(124, 58, 237, 0.02) 100%); }
-.staff-dashboard .event-rows > div.sd-exam-highlight strong { color: #4c1d95; }
-.staff-dashboard .sd-exam-icon { color: #6d28d9; background: #ede9fe; }
-.staff-dashboard .sd-exam-badge { margin-left: auto; flex: none; padding: 3px 9px; border-radius: 999px; background: #ede9fe; border: 1px solid #c4b5fd; color: #5b21b6; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.dashboard .event-rows > div.sd-exam-highlight { padding: 11px 12px; margin-bottom: 8px; border: 1px solid #ddd6fe; border-left: 4px solid #7c3aed; border-radius: 10px; background: linear-gradient(90deg, rgba(124, 58, 237, 0.09) 0%, rgba(124, 58, 237, 0.02) 100%); }
+.dashboard .event-rows > div.sd-exam-highlight strong { color: #4c1d95; }
+.dashboard .sd-exam-icon { color: #6d28d9; background: #ede9fe; }
+.dashboard .sd-exam-badge { margin-left: auto; flex: none; padding: 3px 9px; border-radius: 999px; background: #ede9fe; border: 1px solid #c4b5fd; color: #5b21b6; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .staff-dashboard .event-rows > div > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .staff-dashboard .event-rows strong { font-size: 12px; line-height: 1.6; }
 .staff-dashboard .event-rows small { font-size: 10px; line-height: 1.7; }

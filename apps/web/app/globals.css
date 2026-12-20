@@ -1494,6 +1494,7 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
 }
 
 .subject-card {
+  position: relative;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
@@ -1553,6 +1554,27 @@ fieldset.stack-field legend { font-size:.875rem; font-weight:650; margin-bottom:
   color: #475569;
 }
 
+.subject-card .subject-name {
+  display: block;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.subject-card .subject-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+.subject-card .subject-delete {
+  position: relative;
+  margin-left: auto;
+  flex-shrink: 0;
+  color: #b91c1c;
+}
 .subject-name {
   font-size: 1.05rem;
   font-weight: 750;
