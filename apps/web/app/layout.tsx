@@ -9,7 +9,13 @@ export const metadata: Metadata = {
   title: { default: "Study Case Manager | Academic management, connected", template: "%s | Study Case Manager" },
   description: "A connected academic workspace for schools and tuition centres. Manage attendance, teaching, assessments, reporting, and AI assistance.",
   manifest: "/scm/manifest.webmanifest",
-  icons: { icon: "/scm/mark.svg", apple: "/scm/icons/apple-touch-icon.png" },
+  icons: {
+    icon: [
+      { url: "/scm/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/scm/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/scm/icons/apple-touch-icon.png",
+  },
   appleWebApp: { capable: true, title: "SCM", statusBarStyle: "default" },
   robots: { index: false, follow: false },
 };

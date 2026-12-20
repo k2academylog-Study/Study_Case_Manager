@@ -11,6 +11,10 @@ export const dynamic = "force-dynamic";
 const baseMetadata: Metadata = {
   title: { default: "K2 Academy | Beyond Coaching. Towards Excellence.", template: "%s | K2 Academy" },
   description: "Academic coaching for CBSE Classes 6–12, JEE and NEET preparation. Discover structured teaching, purposeful practice and personalized guidance at K2 Academy.",
+  icons: {
+    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 export function generateMetadata(): Metadata {
   return { ...baseMetadata, metadataBase: new URL(websiteOrigin()) };
