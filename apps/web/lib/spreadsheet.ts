@@ -1,14 +1,11 @@
 export async function readSpreadsheet(file:File){
   if(file.size>3_000_000)throw new Error("Use a CSV or Excel file under 3 MB.");
+  if(file.name.toLowerCase().endsWith(".csv"))return parseCsv(await file.text());
+  if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("Select a CSV or XLSX spreadsheet.");
   const {Workbook}=await import("exceljs");
   const workbook=new Workbook();
-  let worksheet;
-  if(file.name.toLowerCase().endsWith(".xlsx")){
-    await workbook.xlsx.load(await file.arrayBuffer());
-    worksheet=workbook.worksheets[0];
-  }else if(file.name.toLowerCase().endsWith(".csv")){
-    return parseCsv(await file.text());
-  }else throw new Error("Select a CSV or XLSX spreadsheet.");
+  await workbook.xlsx.load(await file.arrayBuffer());
+  const worksheet=workbook.worksheets[0];
   if(!worksheet)return [];
   if(worksheet.rowCount>2001 || worksheet.columnCount>80)throw new Error("The spreadsheet is too large.");
   const headers:Array<string>=[];
@@ -71,27 +68,6 @@ export interface SyllabusImportRow {
   subtopicName: string | null;
   subtopicMinutes: number;
   subtopicDescription: string | null;
-}
-
-export const syllabusImportTemplateColumns = [
-  "chapter",
-  "chapter_order",
-  "topic",
-  "estimated_minutes",
-  "weight",
-  "topic_description",
-  "subtopic",
-  "subtopic_minutes",
-  "subtopic_description",
-] as const;
-
-export function syllabusImportTemplateRows(): unknown[][] {
-  return [
-    ["Chapter 1: Foundations", 1, "Core Principles", 45, 1, "Overview and key definitions", "Basic Terminology", 20, "Essential terms and notation"],
-    ["Chapter 1: Foundations", 1, "Core Principles", 45, 1, "", "Worked Examples", 25, "Guided practice problems"],
-    ["Chapter 1: Foundations", 1, "Applications", 40, 2, "Problem-solving strategies", "", "", ""],
-    ["Chapter 2: Core Concepts", 2, "Laws & Formulas", 50, 1, "Derivations and standard formulas", "", "", ""],
-  ];
 }
 
 export function parseSyllabusImportRows(

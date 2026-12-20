@@ -2,6 +2,29 @@ import { expect, test } from "@playwright/test";
 import { demoData } from "../../lib/demo";
 import { dateKey, relativeDate } from "../../lib/metrics";
 
+test("admin can download the syllabus CSV and import it directly", async ({ page }) => {
+  await page.goto("/scm/demo/admin/syllabus");
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download CSV template" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("syllabus-template.csv");
+  await page.getByRole("button", { name: "Import CSV / Excel" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link", { name: "Download CSV template" })).toHaveAttribute("href", "/scm/syllabus-template.csv");
+  const stream = await file.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  await dialog.getByLabel("Import syllabus spreadsheet").setInputFiles({
+    name: file.suggestedFilename(), mimeType: "text/csv", buffer: Buffer.concat(chunks),
+  });
+  await expect(dialog.getByText("2 chapters", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("3 topics", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("2 subtopics", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 4 rows" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Chapter 1: Foundations", { exact: true })).toBeVisible();
+});
+
 test("the third class highlights two consecutive absences until the student attends", async ({ page }) => {
   const demo = demoData();
   const assignment = demo.staff_assignments[0];

@@ -1,0 +1,5 @@
+chapter,chapter_order,topic,estimated_minutes,weight,topic_description,subtopic,subtopic_minutes,subtopic_description
+Chapter 1: Foundations,1,Core Principles,45,1,"Definitions, examples and notation",Basic Terminology,20,Essential terms and notation
+Chapter 1: Foundations,1,Core Principles,45,1,"Definitions, examples and notation",Worked Examples,25,Guided practice problems
+Chapter 1: Foundations,1,Applications,40,2,Problem-solving strategies,,,
+Chapter 2: Core Concepts,2,Laws & Formulas,50,1,Derivations and standard formulas,,,

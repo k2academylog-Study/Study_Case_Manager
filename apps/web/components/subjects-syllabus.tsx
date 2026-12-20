@@ -25,16 +25,22 @@ import { list, rowName, type Data, type Item } from "@/lib/catalog";
 import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { StaffSyllabusTargets } from "./staff-syllabus-targets";
 import { deriveChapterStatus, deriveTopicStatus, resolveBatchSubjectPriorProgress } from "@/lib/syllabus-attendance";
+import { scmPath } from "@/lib/scm-path";
 import {
-  downloadCsv,
   parseSyllabusImportRows,
   readSpreadsheet,
-  syllabusImportTemplateColumns,
-  syllabusImportTemplateRows,
   type SyllabusImportRow,
 } from "@/lib/spreadsheet";
 import { PageHeading, Empty, Status, Notice } from "./ui";
 import { Modal, type RunCommand } from "./records";
+
+function SyllabusTemplateLink() {
+  return (
+    <a className="button button-secondary" href={scmPath("/syllabus-template.csv")} download="syllabus-template.csv">
+      <Download size={16} /> Download CSV template
+    </a>
+  );
+}
 
 export function SubjectsSyllabus({
   data,
@@ -523,6 +529,7 @@ export function SubjectsSyllabus({
         title="Subjects & Syllabus"
         detail="Select a class and batch to view subjects, manage chapters, and structure curriculum topics and subtopics."
       >
+        {admin && <SyllabusTemplateLink />}
         {admin && (
           <button className="button button-primary" onClick={openAddSubject}>
             <Plus size={16} /> Add subject
@@ -1049,22 +1056,12 @@ export function SubjectsSyllabus({
         >
           <div className="record-form">
             <Notice>
-              Upload a CSV or Excel (<code>.xlsx</code>) file using the template below (<code>chapter</code>, <code>chapter_order</code>, <code>topic</code>, <code>estimated_minutes</code>, <code>weight</code>, <code>subtopic</code>, <code>subtopic_minutes</code>). Existing chapters and topics with matching names are reused automatically without creating duplicates.
+              Keep the header row and replace the examples. Enter a chapter on every row. For each subtopic, repeat its chapter and topic on a separate row.
+              Leave the subtopic blank for a topic without subtopics. Matching names are reused within each parent.
+              Upload up to 300 rows per CSV or Excel (.xlsx) file, up to 3 MB.
             </Notice>
             <div className="row-field">
-              <button
-                type="button"
-                className="button button-ghost"
-                onClick={() =>
-                  downloadCsv(
-                    `${String(currentSubject?.name ?? "subject").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-syllabus-template`,
-                    [...syllabusImportTemplateColumns],
-                    syllabusImportTemplateRows()
-                  )
-                }
-              >
-                <Download size={15} /> Download CSV template
-              </button>
+              <SyllabusTemplateLink />
               <label className="button button-secondary upload-label">
                 <Upload size={15} /> {importFileName ? "Choose another file" : "Select CSV / Excel file"}
                 <input

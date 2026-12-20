@@ -1,10 +1,10 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { parseCommand } from "../../lib/command";
 import { applyDemo } from "../../lib/demo-command";
 import {
   parseSyllabusImportRows,
-  syllabusImportTemplateColumns,
-  syllabusImportTemplateRows,
+  readSpreadsheet,
 } from "../../lib/spreadsheet";
 import { importSyllabusHierarchy, SyllabusImportError } from "../../lib/syllabus-import";
 import type { PgPoolLike } from "../../lib/academic-year-purge";
@@ -14,10 +14,9 @@ const INST_ID = "00000000-0000-4000-8000-000000000001";
 const SYL_ID = "00000000-0000-4000-8000-000000000010";
 
 describe("syllabus CSV template & hierarchical import", () => {
-  it("parses the official CSV template rows and legacy chapter-only rows", () => {
-    const rawRows = syllabusImportTemplateRows().map(row =>
-      Object.fromEntries(syllabusImportTemplateColumns.map((col, idx) => [col, String(row[idx] ?? "")])),
-    );
+  it("imports the downloadable CSV twice without duplicating the hierarchy", async () => {
+    const csv = await readFile(new URL("../../public/syllabus-template.csv", import.meta.url), "utf8");
+    const rawRows = await readSpreadsheet(new File([csv], "syllabus-template.csv"));
 
     const parsed = parseSyllabusImportRows(rawRows, 1);
     expect(parsed).toHaveLength(4);
@@ -25,13 +24,24 @@ describe("syllabus CSV template & hierarchical import", () => {
       chapterName: "Chapter 1: Foundations",
       chapterPosition: 1,
       topicName: "Core Principles",
+      topicDescription: "Definitions, examples and notation",
       estimatedMinutes: 45,
       weight: 1,
       subtopicName: "Basic Terminology",
       subtopicMinutes: 20,
     });
     expect(parsed[2].subtopicName).toBeNull();
+    const command = { operation: "import-syllabus", syllabusId: SYL_ID, rows: parsed } as const;
+    expect(parseCommand(command).success).toBe(true);
+    const initial = { syllabi: [{ id: SYL_ID }] };
+    const result = applyDemo(applyDemo(initial, command), command);
+    expect(result.chapters).toHaveLength(2);
+    expect(result.topics).toHaveLength(3);
+    expect(result.subtopics).toHaveLength(2);
+    expect(result.subtopics.every(row => row.topic_id === result.topics[0].id)).toBe(true);
+  });
 
+  it("parses legacy chapter-only rows", () => {
     const legacy = parseSyllabusImportRows(
       [{ name: "Kinematics", position: "1" }, { name: "Dynamics", position: "" }],
       1,
