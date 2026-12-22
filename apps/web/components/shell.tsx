@@ -134,6 +134,7 @@ export function Shell({
   institution,
   logoUrl,
   unreadNotifications = 0,
+  unreadGuidanceReports = 0,
   notificationsPreview = [],
   onMarkNotificationsRead,
   name,
@@ -149,6 +150,7 @@ export function Shell({
   institution: string;
   logoUrl?: string;
   unreadNotifications?: number;
+  unreadGuidanceReports?: number;
   notificationsPreview?: ShellNotification[];
   onMarkNotificationsRead?: () => void;
   name: string;
@@ -321,6 +323,14 @@ export function Shell({
             <span>{title}</span>
             {slug === "notifications" && unreadNotifications > 0 && (
               <span className="nav-badge">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>
+            )}
+            {slug === "guidance-reports" && unreadGuidanceReports > 0 && (
+              <span
+                className="nav-badge"
+                aria-label={`${unreadGuidanceReports} unread guidance ${unreadGuidanceReports === 1 ? "report" : "reports"}`}
+              >
+                {unreadGuidanceReports > 99 ? "99+" : unreadGuidanceReports}
+              </span>
             )}
           </Link>
         )}

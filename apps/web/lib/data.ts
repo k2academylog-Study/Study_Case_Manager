@@ -3,7 +3,8 @@ import { EXAM_REMINDER_DAYS } from "./exam-schedule";
 import { actor, type Portal } from "./db";
 import { modules, list, type Data, type Item } from "./catalog";
 import { computeAttendanceStreaks, resolveAbsenceStreakRules, type AbsenceEventRecord } from "./attendance-streaks";
-import { execWithContext } from "./neon-client";
+import { execWithContext, getPool } from "./neon-client";
+import { guidanceReportVersion, readGuidanceReceiptTokens } from "./guidance-inbox";
 import { scopeDataForStaff } from "./staff-subjects";
 import { filterTimetableEntriesForStaff } from "./timetable-slots";
 import { dateKey, relativeDate } from "./metrics";
@@ -189,6 +190,33 @@ async function loadNotificationReadReceipts(data: Data, user: NonNullable<Awaite
     return;
   }
   data.notification_read_receipts = (receipts ?? []).map((row: { notification_id: string }) => ({ id: row.notification_id }));
+}
+
+async function loadGuidanceInboxAndReceipts(data: Data, user: NonNullable<Awaited<ReturnType<typeof actor>>>) {
+  if (user.role !== "admin" && user.role !== "staff") return;
+  try {
+    const [{ data: sharedRows, error: sharedError }, receiptRows] = await Promise.all([
+      user.client.rpc("read_shared_guidance_reports", { p_student_id: null }),
+      readGuidanceReceiptTokens(getPool(), {
+        institutionId: user.institution_id,
+        userId: user.userId,
+      }).catch(() => []),
+    ]);
+    if (!sharedError && Array.isArray(sharedRows)) {
+      data.shared_guidance_inbox = sharedRows.map((row: Record<string, unknown>) => ({
+        id: String(row.id ?? ""),
+        version: guidanceReportVersion(row),
+      }));
+    }
+    if (receiptRows.length) {
+      data.guidance_report_read_receipts = receiptRows.map(row => ({
+        id: row.id,
+        version: row.version,
+      }));
+    }
+  } catch (error) {
+    console.warn("Guidance inbox summary could not be loaded:", (error as Error)?.message);
+  }
 }
 
 export async function loadData(route: string, options: DataOptions = {}): Promise<Data> {
@@ -512,6 +540,9 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     data.sent_staff_messages = (messages ?? []) as unknown as Item[];
   }
 
-  await loadNotificationReadReceipts(data, user);
+  await Promise.all([
+    loadNotificationReadReceipts(data, user),
+    loadGuidanceInboxAndReceipts(data, user),
+  ]);
   return data;
 }

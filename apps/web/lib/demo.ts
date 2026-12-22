@@ -606,6 +606,8 @@ export function guidanceDemoReports(data: Data, role: "admin" | "staff", staffId
       report_title: report.report_title,
       report_date: report.report_date,
       status: report.status,
+      shared_at: report.shared_at,
+      updated_at: report.updated_at,
       psychologist_name: rowName(data, "staff", psychologist?.staff_id),
       psychologist_designation: psychologist?.designation,
       next_review_date: writtenFields && writtenFields.include_followup_instructions !== false ? report.next_review_date : undefined,

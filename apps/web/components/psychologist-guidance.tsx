@@ -2,7 +2,8 @@
 import { scmFetch, scmJson } from "@/lib/scm-browser";
 
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { guidanceReportVersion } from "@/lib/guidance-inbox";
 import { useRouter } from "next/navigation";
 import {
   Ban,
@@ -1024,13 +1025,25 @@ export function SharedGuidancePortal({
   data,
   viewerRole,
   demo,
+  onReportsLoaded,
 }: {
   data: Data;
   viewerRole: "admin" | "staff";
   demo: boolean;
+  onReportsLoaded?: (items: Array<{ reportId: string; version: string }>) => void;
 }) {
   const shared = useSharedGuidance(viewerRole, !demo);
+  const reportsLoaded = demo || Boolean(shared.data && !shared.errors?.reports);
   const reports = list(demo ? data : shared.data ?? {}, "shared_guidance_reports");
+
+  useEffect(() => {
+    if (!reportsLoaded || !onReportsLoaded || !reports.length) return;
+    onReportsLoaded(
+      reports
+        .filter(r => Boolean(r.id))
+        .map(r => ({ reportId: String(r.id), version: guidanceReportVersion(r) })),
+    );
+  }, [onReportsLoaded, reports, reportsLoaded]);
   const students = useMemo(() => list(data, "students"), [data]);
   const batches = useMemo(() => list(data, "batches"), [data]);
   const classes = useMemo(() => list(data, "classes"), [data]);

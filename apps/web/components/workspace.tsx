@@ -14,6 +14,11 @@ import { resolveStaffSubjectScope } from "@/lib/staff-subjects";
 import { hasTamilSubjectAccess } from "@/lib/tamil-i18n";
 import { demoStaffMessageRecipients, guidanceDemoReports, sharedStressDemo, staffDemo } from "@/lib/demo";
 import { buildGuidanceRecord, saveGuidanceSchema, saveStressSchema } from "@/lib/psychology";
+import {
+  countUnreadGuidanceReports,
+  guidanceReportToken,
+  type GuidanceReadReceiptInput,
+} from "@/lib/guidance-inbox";
 import { provisionDemoRosters, rosterYear } from "@/lib/class-rosters";
 import { applyDemo } from "@/lib/demo-command";
 import { AssistantAgent, CommunicationAgent, PerformanceAgent } from "./agents";
@@ -32,6 +37,7 @@ import { UploadMarksPage } from "./upload-marks";
 import { SchoolMarksPage } from "./school-marks";
 import { IntegrationCheck } from "./integration-check";
 import { AdminAccountCard } from "./admin-account-card";
+import { AdminGuidancePinGate, GuidancePinCard } from "./guidance-pin-gate";
 import { AcademicYearReset } from "./academic-year-reset";
 import { WorkTopics } from "./work-topics";
 import { Shell, type ShellNotification } from "./shell";
@@ -497,6 +503,73 @@ export function Workspace({
     [isUnreadItem, notifications]
   );
 
+  const guidanceReadKey = `scm:user:guidance-reads:${effectiveRole}:${demo ? "demo" : accountId}`;
+  const [cachedGuidanceReads, setCachedGuidanceReads] = useState<{ key: string; tokens: string[] } | null>(null);
+  const markingGuidance = useRef(false);
+
+  useEffect(() => {
+    const load = () => setCachedGuidanceReads({ key: guidanceReadKey, tokens: cachedNotificationReads(guidanceReadKey) });
+    load();
+    const sync = (event: StorageEvent) => {
+      if (event.key === guidanceReadKey) load();
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [guidanceReadKey]);
+
+  const readGuidanceTokens = useMemo(() => new Set([
+    ...list(data, "guidance_report_read_receipts").map(receipt =>
+      guidanceReportToken(receipt.id, receipt.version),
+    ),
+    ...(cachedGuidanceReads?.key === guidanceReadKey ? cachedGuidanceReads.tokens : []),
+  ]), [cachedGuidanceReads, data, guidanceReadKey]);
+
+  const guidanceInbox = useMemo(
+    () => (effectiveRole === "admin" || effectiveRole === "staff")
+      ? list(data, demo ? "shared_guidance_reports" : "shared_guidance_inbox")
+      : [],
+    [data, demo, effectiveRole],
+  );
+
+  const unreadGuidanceReports = useMemo(() => {
+    if (effectiveRole !== "admin" && effectiveRole !== "staff") return 0;
+    if (cachedGuidanceReads?.key !== guidanceReadKey) return 0;
+    return countUnreadGuidanceReports(guidanceInbox, readGuidanceTokens);
+  }, [cachedGuidanceReads?.key, effectiveRole, guidanceInbox, guidanceReadKey, readGuidanceTokens]);
+
+  const markGuidanceReportsSeen = useCallback(async (items: GuidanceReadReceiptInput[]) => {
+    if ((effectiveRole !== "admin" && effectiveRole !== "staff") || cachedGuidanceReads?.key !== guidanceReadKey) return;
+    const unseenItems = items.filter(item => !readGuidanceTokens.has(guidanceReportToken(item.reportId, item.version)));
+    if (!unseenItems.length || markingGuidance.current) return;
+
+    markingGuidance.current = true;
+    try {
+      let confirmedTokens = unseenItems.map(item => guidanceReportToken(item.reportId, item.version));
+      if (!demo) {
+        const portalParam = effectiveRole === "admin" ? "admin" : "staff";
+        const response = await scmFetch(`/api/guidance/read?portal=${portalParam}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(unseenItems),
+        });
+        if (!response.ok) return;
+        const result = await scmJson<{ readTokens?: string[] }>(response);
+        if (Array.isArray(result.readTokens) && result.readTokens.length) {
+          confirmedTokens = result.readTokens;
+        }
+      }
+      const nextTokens = [...new Set([...cachedGuidanceReads.tokens, ...cachedNotificationReads(guidanceReadKey), ...confirmedTokens])];
+      try {
+        localStorage.setItem(guidanceReadKey, JSON.stringify(nextTokens));
+      } catch {}
+      setCachedGuidanceReads({ key: guidanceReadKey, tokens: nextTokens });
+    } catch {
+      // Non-fatal: unread count remains until next sync if request fails.
+    } finally {
+      markingGuidance.current = false;
+    }
+  }, [cachedGuidanceReads, demo, effectiveRole, guidanceReadKey, readGuidanceTokens]);
+
   const notificationsPreview = useMemo<ShellNotification[]>(
     () =>
       notifications.slice(0, 5).map(item => ({
@@ -688,7 +761,17 @@ export function Workspace({
   } else if (role === "admin" && route === "psychologists") {
     page = <PsychologistManagement data={data} base={base} demo={demo} />;
   } else if (route === "guidance-reports" && (role === "admin" || effectiveRole === "staff")) {
-    page = <SharedGuidancePortal data={data} viewerRole={role === "admin" ? "admin" : "staff"} demo={demo} />;
+    const portalView = (
+      <SharedGuidancePortal
+        data={data}
+        viewerRole={role === "admin" ? "admin" : "staff"}
+        demo={demo}
+        onReportsLoaded={markGuidanceReportsSeen}
+      />
+    );
+    page = role === "admin"
+      ? <AdminGuidancePinGate key="admin-guidance-pin" demo={demo}>{portalView}</AdminGuidancePinGate>
+      : portalView;
   } else if (first === "dashboard" || first === "analytics") {
     page = (
       <Dashboard
@@ -890,6 +973,9 @@ export function Workspace({
           <AdminAccountCard onUpdated={message => setFeedback(message)} />
         )}
         {route === "settings" && effectiveRole === "admin" && (
+          <GuidancePinCard demo={demo} onUpdated={message => setFeedback(message)} />
+        )}
+        {route === "settings" && effectiveRole === "admin" && (
           <AcademicYearReset
             academicYears={list(data, "academic_years")}
             run={run}
@@ -913,6 +999,7 @@ export function Workspace({
       institution={institution}
       logoUrl={logoUrl}
       unreadNotifications={unreadNotifications}
+      unreadGuidanceReports={unreadGuidanceReports}
       notificationsPreview={notificationsPreview}
       onMarkNotificationsRead={markNotificationsSeen}
       name={name}

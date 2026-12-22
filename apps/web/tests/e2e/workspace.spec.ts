@@ -391,6 +391,10 @@ for (const portal of ["admin", "staff"] as const) {
     let downloads = 0;
     page.on("download", () => downloads++);
     await page.goto(`/scm/demo/${portal}/guidance-reports`);
+    if (portal === "admin") {
+      await page.getByLabel("Guidance Report PIN").fill("0235");
+      await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
+    }
     const url = page.url();
     await page.getByRole("button", { name: "View", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
@@ -714,7 +718,16 @@ test("admin manages psychologists and psychologist completes assessment flow in 
   await expect(page.getByRole("heading",{name:"Student Stress Level Tracking"})).toBeVisible();
 
   await page.goto("/scm/demo/admin/guidance-reports");
+  await expect(page.getByRole("heading", { name: "Guidance Reports Locked" })).toBeVisible();
+  await page.getByLabel("Guidance Report PIN").fill("9999");
+  await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
+  await expect(page.getByText("Incorrect Guidance Report PIN.")).toBeVisible();
+  await page.getByLabel("Guidance Report PIN").fill("0235");
+  await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
   await expect(page.getByRole("heading",{name:"Guidance Reports"})).toBeVisible();
+  await page.goto("/scm/demo/admin/dashboard");
+  await page.goto("/scm/demo/admin/guidance-reports");
+  await expect(page.getByRole("heading", { name: "Guidance Reports Locked" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -722,6 +735,8 @@ test("guidance shares only the sections and notes approved for each recipient", 
   const title = "Section permissions test report";
   const admin = await context.newPage();
   await admin.goto("/scm/demo/admin/guidance-reports");
+  await admin.getByLabel("Guidance Report PIN").fill("0235");
+  await admin.getByRole("button", { name: "Unlock Guidance Reports" }).click();
   const sharedReport = admin.getByRole("button", { name: new RegExp(title) });
   await expect(sharedReport).toHaveCount(0);
   await page.goto("/scm/demo/staff/psychology/guidance");
@@ -805,7 +820,27 @@ test("republishing a guidance report replaces older student and broad staff shar
   await page.goto("/scm/demo/staff/guidance-reports");
   await expect(page.getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
   await page.goto("/scm/demo/admin/guidance-reports");
+  await page.getByLabel("Guidance Report PIN").fill("0235");
+  await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
   await expect(page.getByRole("button", { name: new RegExp(title) })).toBeVisible();
+});
+
+test("admin can change guidance report PIN in settings using numeric digits only", async ({ page }) => {
+  await page.goto("/scm/demo/admin/settings");
+  await page.getByLabel("Current guidance report PIN").fill("0235");
+  await page.getByLabel("New guidance report PIN").fill("ab4567");
+  await expect(page.getByLabel("New guidance report PIN")).toHaveValue("4567");
+  await page.getByLabel("Confirm new guidance report PIN").fill("4567");
+  await page.getByRole("button", { name: "Update guidance PIN" }).click();
+  await expect(page.getByText("Guidance Report PIN updated.")).toBeVisible();
+
+  await page.goto("/scm/demo/admin/guidance-reports");
+  await page.getByLabel("Guidance Report PIN").fill("0235");
+  await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
+  await expect(page.getByText("Incorrect Guidance Report PIN.")).toBeVisible();
+  await page.getByLabel("Guidance Report PIN").fill("4567");
+  await page.getByRole("button", { name: "Unlock Guidance Reports" }).click();
+  await expect(page.getByRole("heading", { name: "Guidance Reports" })).toBeVisible();
 });
 
 test("admin deletes single and multiple teaching assignment records", async ({ page }) => {
