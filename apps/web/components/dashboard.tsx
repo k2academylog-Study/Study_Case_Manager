@@ -26,7 +26,7 @@ function subjectTone(value: number | null) {
 function Stat({ title, value, suffix = "", note, icon: Icon, tone, link, index = 0 }: { title: string; value: number | null; suffix?: string; note: string; icon: LucideIcon; tone: string; link: string; index?: number }) {
   return <AnimatedCard index={index} interactive><Link className={`stat-card tone-${tone}`} href={link}><span className={"feature-icon " + tone}><Icon size={21} /></span><span className="stat-label">{title}</span><strong><AnimatedCounter value={value} suffix={suffix} /></strong><span className="stat-note">{note}</span></Link></AnimatedCard>;
 }
-export function FilterBar({ data, filters, setFilters, dates = true, showStaff = true, showClass = true }: { data: Data; filters: Filters; setFilters: (filter: Filters) => void; dates?: boolean; showStaff?: boolean; showClass?: boolean }) {
+export function FilterBar({ data, filters, setFilters, dates = true, showStaff = true, showClass = true, showBatch = true }: { data: Data; filters: Filters; setFilters: (filter: Filters) => void; dates?: boolean; showStaff?: boolean; showClass?: boolean; showBatch?: boolean }) {
   const assignments = list(data, "staff_assignments");
   function allowedSubjectsFor(nextClassId?: string, nextBatchId?: string) {
     if (!(nextClassId || nextBatchId) || assignments.length === 0) return null;
@@ -50,7 +50,7 @@ export function FilterBar({ data, filters, setFilters, dates = true, showStaff =
       setFilters(next);
     }}><option value="">{text}</option>{rows.map(r => <option key={r.id} value={r.id}>{rowName(data, table, r.id)}</option>)}</select>;
   }
-  return <div className="filter-bar" aria-label="Academic filters">{showClass && select("classId", "All classes", "classes")}{select("batchId", "All batches", "batches")}{select("subjectId", "All subjects", "subjects")}{showStaff && list(data, "staff").length > 1 && select("staffId", "All staff", "staff")}{dates && <><label>From <input aria-label="From date" type="date" value={filters.from ?? ""} max={filters.to} onChange={e => setFilters({ ...filters, from: e.target.value || undefined })} /></label><label>To <input aria-label="To date" type="date" value={filters.to ?? ""} min={filters.from} onChange={e => setFilters({ ...filters, to: e.target.value || undefined })} /></label></>}{Object.entries(filters).some(([key,value]) => value && (showClass || key !== "classId")) && <button className="button button-ghost" onClick={() => setFilters(showClass ? {} : {classId: filters.classId})}>Clear</button>}</div>;
+  return <div className="filter-bar" aria-label="Academic filters">{showClass && select("classId", "All classes", "classes")}{showBatch && select("batchId", "All batches", "batches")}{select("subjectId", "All subjects", "subjects")}{showStaff && list(data, "staff").length > 1 && select("staffId", "All staff", "staff")}{dates && <><label>From <input aria-label="From date" type="date" value={filters.from ?? ""} max={filters.to} onChange={e => setFilters({ ...filters, from: e.target.value || undefined })} /></label><label>To <input aria-label="To date" type="date" value={filters.to ?? ""} min={filters.from} onChange={e => setFilters({ ...filters, to: e.target.value || undefined })} /></label></>}{Object.entries(filters).some(([key,value]) => value && (showClass || key !== "classId")) && <button className="button button-ghost" onClick={() => setFilters(showClass ? {} : {classId: filters.classId})}>Clear</button>}</div>;
 }
 function Trend({ data, filters, today, metric = "Attendance" }: { data: Data; filters: Filters; today: string; metric: "Attendance" | "Assessment" | "Submissions" }) {
   const reduced = useReducedMotion();
@@ -195,7 +195,16 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
       {activeStaffReport && <button type="button" className="button button-secondary" onClick={() => chooseStaff("")}><ArrowLeft size={16} /> All staff analytics</button>}
       <Link className="button button-primary" href={role === "admin" ? reportHref : base + "/class-sessions?create=1"}>{role === "admin" ? <FileCheck2 size={17} /> : <Plus size={17} />} {role === "admin" ? "View reports" : "Record session"}</Link>
     </PageHeading>
-    {showFilters && !activeStudentReport && !activeStaffReport && <FilterBar data={data} filters={filters} setFilters={setFilters} showStaff={role === "admin" && analytics !== "staff"} />}
+    {showFilters && !activeStudentReport && !activeStaffReport && (
+      <FilterBar
+        data={data}
+        filters={filters}
+        setFilters={setFilters}
+        showClass={analytics !== "students"}
+        showBatch={analytics !== "students"}
+        showStaff={role === "admin" && analytics !== "staff" && analytics !== "students"}
+      />
+    )}
     {analytics === "staff" && (
       <section className="sa-picker no-print" aria-label="Staff report selection">
         <label htmlFor="sa-staff"><GraduationCap size={19} /> Staff member</label>

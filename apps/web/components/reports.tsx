@@ -437,7 +437,14 @@ export function ReportPage({
           </div>
 
           {(!staffAnalytics || showReportFilters) && <div className="report-inline-filters">
-            <FilterBar data={data} filters={filters} showStaff={!staffAnalytics} setFilters={handleFilterChange} />
+            <FilterBar
+              data={data}
+              filters={filters}
+              showClass={!(embeddedAnalytics && isStudentView)}
+              showBatch={!(embeddedAnalytics && isStudentView)}
+              showStaff={!staffAnalytics && !(embeddedAnalytics && isStudentView)}
+              setFilters={handleFilterChange}
+            />
           </div>}
         </div>
       )}
