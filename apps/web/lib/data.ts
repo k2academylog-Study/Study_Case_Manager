@@ -238,7 +238,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     const builders = psychologyTables.map(table => {
       const columns =
         table === "students"
-          ? "id,name,batch_id,class_id,admission_number,stream,academic_status,active,created_at"
+          ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
             + (route === "psychology/student-details" ? ",school_name" : "")
           : "*";
       let q = user.client.from(table).select(columns);
@@ -334,7 +334,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   const buildTableQuery = (table: string, start: number, requested: number) => {
     const columns =
       table === "students"
-        ? "id,name,batch_id,class_id,admission_number,stream,academic_status,active,created_at"
+        ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
         : table === "profiles"
         ? "id,institution_id,staff_id,display_name,active,created_at"
         : "*";
@@ -473,23 +473,43 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
 
   const data = Object.fromEntries([...batchEntries, ...nonBatchEntries]);
   const visibleStudents = list(data, "students");
-  if (
-    visibleStudents.length > 0 &&
-    ["upload-marks", "marks", "assessments", "assignments", "class-sessions", "attendance", "student-performance", "reports", "reporting", "dashboard"].includes(root)
-  ) {
+  const needsSchool = ["upload-marks", "marks", "assessments", "assignments", "class-sessions", "attendance", "student-performance", "reports", "reporting", "dashboard"].includes(root);
+  const needsClass =
+    ["analytics", "reports", "reporting", "dashboard", "students", "student-performance"].includes(root) &&
+    visibleStudents.some(s => !s.batch_id);
+  if (visibleStudents.length > 0 && (needsSchool || needsClass)) {
     const studentIds = visibleStudents.map(s => String(s.id));
-    const schoolRows = await execWithContext<{ id: string; school_name: string | null }>(
-      { asService: true },
-      "SELECT id::text AS id, school_name FROM public.students WHERE institution_id = $1 AND id = ANY($2::uuid[])",
-      [user.institution_id, studentIds]
-    )
-      .then(r => r.rows)
-      .catch(() => null);
-    if (Array.isArray(schoolRows) && schoolRows.length > 0) {
-      const byId = new Map(schoolRows.map(r => [r.id, r.school_name]));
-      data.students = visibleStudents.map(s =>
-        byId.has(String(s.id)) ? { ...s, school_name: byId.get(String(s.id)) ?? null } : s
-      );
+    const [schoolRows, classRows] = await Promise.all([
+      needsSchool
+        ? execWithContext<{ id: string; school_name: string | null }>(
+            { asService: true },
+            "SELECT id::text AS id, school_name FROM public.students WHERE institution_id = $1 AND id = ANY($2::uuid[])",
+            [user.institution_id, studentIds]
+          )
+            .then(r => r.rows)
+            .catch(() => null)
+        : Promise.resolve(null),
+      needsClass
+        ? execWithContext<{ id: string; class_id: string | null }>(
+            { asService: true },
+            "SELECT id::text AS id, class_id::text AS class_id FROM public.students WHERE institution_id = $1 AND id = ANY($2::uuid[])",
+            [user.institution_id, studentIds]
+          )
+            .then(r => r.rows)
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const schoolById = Array.isArray(schoolRows) ? new Map(schoolRows.map(r => [r.id, r.school_name])) : null;
+    const classById = Array.isArray(classRows) ? new Map(classRows.map(r => [r.id, r.class_id])) : null;
+    if ((schoolById && schoolById.size > 0) || (classById && classById.size > 0)) {
+      data.students = visibleStudents.map(s => {
+        const sid = String(s.id);
+        return {
+          ...s,
+          ...(schoolById && schoolById.has(sid) ? { school_name: schoolById.get(sid) ?? null } : {}),
+          ...(classById && classById.has(sid) ? { class_id: classById.get(sid) ?? null } : {}),
+        };
+      });
     }
   }
   if (root === "exam-schedule" && user.role === "admin") data.exam_schedule_schools = examSchools;
