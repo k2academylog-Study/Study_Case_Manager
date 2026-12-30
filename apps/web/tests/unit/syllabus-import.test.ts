@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseCommand } from "../../lib/command";
 import { applyDemo } from "../../lib/demo-command";
 import {
+  parseChapterImportRows,
   parseSyllabusImportRows,
   readSpreadsheet,
 } from "../../lib/spreadsheet";
@@ -76,6 +77,35 @@ describe("syllabus CSV template & hierarchical import", () => {
       ],
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it("allows importing more than 300 syllabus, chapter, and student rows", () => {
+    const largeSyllabusRaw = Array.from({ length: 650 }, (_, idx) => ({
+      "chapter no": String(Math.floor(idx / 5) + 1),
+      "chapter name": `Chapter ${Math.floor(idx / 5) + 1}`,
+      topics: `Topic ${(idx % 5) + 1}`,
+      subtopics: `Subtopic ${idx + 1}`,
+    }));
+    const syllabusParsed = parseSyllabusImportRows(largeSyllabusRaw);
+    expect(syllabusParsed).toHaveLength(650);
+
+    const syllabusCmd = parseCommand({
+      operation: "import-syllabus",
+      syllabusId: SYL_ID,
+      rows: syllabusParsed,
+    });
+    expect(syllabusCmd.success).toBe(true);
+
+    const chapterRows = Array.from({ length: 450 }, (_, idx) => ({ name: `Chapter ${idx + 1}` }));
+    expect(parseChapterImportRows(chapterRows)).toHaveLength(450);
+
+    const studentRows = Array.from({ length: 500 }, (_, idx) => ({ name: `Student ${idx + 1}` }));
+    const studentCmd = parseCommand({
+      operation: "import",
+      module: "students",
+      rows: studentRows,
+    });
+    expect(studentCmd.success).toBe(true);
   });
 
   it("inserts deduplicated chapters, topics, and subtopics atomically inside importSyllabusHierarchy", async () => {

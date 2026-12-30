@@ -763,7 +763,14 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
   }:undefined;
   const [pendingImport,setPendingImport]=useState<ReturnType<typeof prepareStudentImport>|null>(null);
   async function saveImport(rows:Record<string,unknown>[]){
-    await run({operation:"import",module:module as "students"|"staff"|"topics"|"subtopics",rows});
+    const chunkSize = 300;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      await run({
+        operation: "import",
+        module: module as "students" | "staff" | "topics" | "subtopics",
+        rows: rows.slice(i, i + chunkSize),
+      });
+    }
     setNotice({success:rows.length+" records imported."});
   }
   async function importRows(file?:File){
@@ -772,7 +779,7 @@ export function ModulePage({module,data,base,editable,run,create=false,openRoste
     try{
       const source=await readSpreadsheet(file);
       const sheet=source.filter(row=>Object.values(row).some(v=>String(v??"").trim()));
-      if(!sheet.length || sheet.length>300)throw new Error("Import between 1 and 300 rows.");
+      if(!sheet.length)throw new Error("No rows found to import.");
       if(module==="students" && !("class_id" in sheet[0])){
         const today=dateKey(new Date(),String(list(data,"institution_settings")[0]?.timezone??"Asia/Kolkata"));
         const plan=prepareStudentImport(sheet,data,today);

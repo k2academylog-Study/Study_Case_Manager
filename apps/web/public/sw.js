@@ -1,5 +1,5 @@
 /* SCM only. Bump this version when changing the offline assets or worker. */
-const VERSION = "v1-d5d4abe11f57888d";
+const VERSION = "v1-f29b46202e040baf";
 const CACHE_PREFIX = "scm-pwa-static-";
 const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE = "/scm/";

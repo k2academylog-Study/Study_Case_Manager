@@ -67,7 +67,7 @@ const schema=z.discriminatedUnion("operation",[
     })).min(1).max(5000),
   }),
   z.object({operation:z.literal("save"),module:z.string().max(60),id,values:z.record(z.string(),z.unknown()),create:z.boolean(),weeks:z.number().int().min(1).max(52).optional()}),
-  z.object({operation:z.literal("import"),module:z.enum(["students","staff","chapters","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1).max(300)}),
+  z.object({operation:z.literal("import"),module:z.enum(["students","staff","chapters","topics","subtopics"]),rows:z.array(z.record(z.string(),z.unknown())).min(1)}),
   z.object({
     operation:z.literal("session"),
     session:z.object({
@@ -139,7 +139,7 @@ const schema=z.discriminatedUnion("operation",[
     syllabusId: id,
     rows: z.array(z.object({
       chapterName: z.string().trim().min(1).max(250),
-      chapterPosition: z.number().int().min(1).max(1000),
+      chapterPosition: z.number().int().min(1),
       topicName: z.string().trim().max(250).nullable().optional(),
       topicDescription: z.string().trim().max(8000).nullable().optional(),
       estimatedMinutes: z.number().int().min(1).max(10000).optional(),
@@ -147,7 +147,7 @@ const schema=z.discriminatedUnion("operation",[
       subtopicName: z.string().trim().max(250).nullable().optional(),
       subtopicMinutes: z.number().int().min(1).max(10000).optional(),
       subtopicDescription: z.string().trim().max(8000).nullable().optional(),
-    })).min(1).max(300),
+    })).min(1),
   }),
 ]);
 export type Command = z.infer<typeof schema>;

@@ -1,5 +1,4 @@
 export async function readSpreadsheet(file:File){
-  if(file.size>3_000_000)throw new Error("Use a CSV or Excel file under 3 MB.");
   if(file.name.toLowerCase().endsWith(".csv"))return parseCsv(await file.text());
   if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("Select a CSV or XLSX spreadsheet.");
   const {Workbook}=await import("exceljs");
@@ -7,7 +6,7 @@ export async function readSpreadsheet(file:File){
   await workbook.xlsx.load(await file.arrayBuffer());
   const worksheet=workbook.worksheets[0];
   if(!worksheet)return [];
-  if(worksheet.rowCount>2001 || worksheet.columnCount>80)throw new Error("The spreadsheet is too large.");
+  if(worksheet.columnCount>200)throw new Error("The spreadsheet has too many columns.");
   const headers:Array<string>=[];
   worksheet.getRow(1).eachCell((cell,index)=>{headers[index]=cell.text.trim().toLowerCase().replace(/^\ufeff/,"");});
   const rows:Record<string,string>[]=[];
@@ -45,7 +44,6 @@ export function downloadCsv(title:string, columns:string[], rows:unknown[][]){
 }
 export function parseChapterImportRows(rows:Record<string,string>[], startingPosition=1){
   if(!rows.length)throw new Error("No chapter rows found in the file.");
-  if(rows.length>300)throw new Error("Import between 1 and 300 chapters at a time.");
   return rows.map((row,index)=>{
     const rawName=row.name??row["chapter name"]??row.chapter_name??row.chapter??row.title??"";
     const name=String(rawName).trim();
@@ -77,7 +75,6 @@ export function parseSyllabusImportRows(
 ): SyllabusImportRow[] {
   const nonEmpty = rows.filter(row => Object.values(row).some(v => String(v ?? "").trim()));
   if (!nonEmpty.length) throw new Error("No syllabus rows found in the file.");
-  if (nonEmpty.length > 300) throw new Error("Import between 1 and 300 syllabus rows at a time.");
 
   const chapterPositions = new Map<string, number>();
   for (const ch of existingChapters) {
@@ -105,8 +102,8 @@ export function parseSyllabusImportRows(
     let chapterPosition: number;
     if (orderText) {
       chapterPosition = Number(orderText);
-      if (!Number.isInteger(chapterPosition) || chapterPosition < 1 || chapterPosition > 1000) {
-        throw new Error(`${rowLabel}: Chapter number must be a whole number between 1 and 1000.`);
+      if (!Number.isInteger(chapterPosition) || chapterPosition < 1) {
+        throw new Error(`${rowLabel}: Chapter number must be a whole number starting from 1.`);
       }
       if (!chapterPositions.has(chapterKey)) {
         chapterPositions.set(chapterKey, chapterPosition);

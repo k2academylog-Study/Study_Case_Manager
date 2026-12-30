@@ -240,14 +240,25 @@ export function SubjectsSyllabus({
     setNotice({});
     try {
       const syllabusId = await ensureCurriculum();
-      const res = (await run({
-        operation: "import-syllabus",
-        syllabusId,
-        rows: importRows,
-      })) as { created?: { chapters?: number; topics?: number; subtopics?: number } } | undefined;
-      const chCount = res?.created?.chapters ?? new Set(importRows.map(r => r.chapterName.toLowerCase())).size;
-      const topCount = res?.created?.topics ?? new Set(importRows.filter(r => r.topicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}`)).size;
-      const subCount = res?.created?.subtopics ?? new Set(importRows.filter(r => r.topicName && r.subtopicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}:${r.subtopicName!.toLowerCase()}`)).size;
+      const chunkSize = 300;
+      let chCount = 0;
+      let topCount = 0;
+      let subCount = 0;
+      for (let i = 0; i < importRows.length; i += chunkSize) {
+        const res = (await run({
+          operation: "import-syllabus",
+          syllabusId,
+          rows: importRows.slice(i, i + chunkSize),
+        })) as { created?: { chapters?: number; topics?: number; subtopics?: number } } | undefined;
+        chCount += res?.created?.chapters ?? 0;
+        topCount += res?.created?.topics ?? 0;
+        subCount += res?.created?.subtopics ?? 0;
+      }
+      if (!chCount && !topCount && !subCount) {
+        chCount = new Set(importRows.map(r => r.chapterName.toLowerCase())).size;
+        topCount = new Set(importRows.filter(r => r.topicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}`)).size;
+        subCount = new Set(importRows.filter(r => r.topicName && r.subtopicName).map(r => `${r.chapterName.toLowerCase()}:${r.topicName!.toLowerCase()}:${r.subtopicName!.toLowerCase()}`)).size;
+      }
       setModalType(null);
       setNotice({
         success: `Imported into ${String(currentSubject?.name ?? "subject")}: ${chCount} ${chCount === 1 ? "chapter" : "chapters"}, ${topCount} ${topCount === 1 ? "topic" : "topics"}, ${subCount} ${subCount === 1 ? "subtopic" : "subtopics"}.`
@@ -1072,7 +1083,7 @@ export function SubjectsSyllabus({
             <Notice>
               Keep the four headings and replace the examples. Use one row per subtopic, repeating the chapter number, chapter name and topic.
               Leave Subtopics blank if the topic has none.
-              Upload up to 300 rows per CSV or Excel (.xlsx) file, up to 3 MB.
+              Upload a CSV or Excel (.xlsx) file with as many rows as needed.
             </Notice>
             <div className="row-field">
               <SyllabusTemplateLink />
@@ -1114,7 +1125,7 @@ export function SubjectsSyllabus({
                         </tr>
                       </thead>
                       <tbody>
-                        {importRows.map((row, idx) => (
+                        {importRows.slice(0, 200).map((row, idx) => (
                           <tr key={idx}>
                             <td>{row.chapterPosition}</td>
                             <td><strong>{row.chapterName}</strong></td>
@@ -1125,6 +1136,11 @@ export function SubjectsSyllabus({
                       </tbody>
                     </table>
                   </div>
+                  {importRows.length > 200 && (
+                    <small style={{ color: "var(--muted)" }}>
+                      Showing first 200 of {importRows.length} rows in preview (all {importRows.length} rows will be imported).
+                    </small>
+                  )}
                 </>
               );
             })()}

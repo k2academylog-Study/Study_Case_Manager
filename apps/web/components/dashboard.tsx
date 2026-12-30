@@ -95,7 +95,7 @@ function assessmentBadge(type: unknown) {
 export function Dashboard({ data, role, base, name, demo, staffId, analytics, initialStudentId, renderStudentReport, initialStaffId, renderStaffReport }: { data: Data; role: Role; base: string; name: string; demo: boolean; staffId?: string | null; analytics?: string; initialStudentId?: string; renderStudentReport?: (studentId: string) => ReactNode; initialStaffId?: string; renderStaffReport?: (staffId: string) => ReactNode }) {
   const academic = analytics === "academic";
   const [filters, setFilters] = useState<Filters>({});
-  const [showFilters, setShowFilters] = useState(Boolean(analytics) && analytics !== "staff");
+  const [showFilters, setShowFilters] = useState(Boolean(analytics) && analytics !== "staff" && analytics !== "students");
   const [metric, setMetric] = useState<"Attendance" | "Assessment" | "Submissions">("Attendance");
   const [activeStaffFilter, setActiveStaffFilter] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId ?? "");
@@ -186,8 +186,8 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
     setStaffSearch("");
     setSelectedStaffId(id);
   }
-  return <div className={analytics === "staff" ? "dashboard staff-analytics" : "dashboard"}>
-    <PageHeading title={title} detail={analytics === "staff" ? "Monitor teaching activity, syllabus progress, and practice mode completion across faculty." : academic ? "Compare attendance, assessment results, submissions, and syllabus coverage." : analytics ? "Review performance and academic operations across your institution." : "Here’s what’s happening across your academic workspace today."}>
+  return <div className={analytics === "staff" || analytics === "students" ? "dashboard staff-analytics" : "dashboard"}>
+    <PageHeading title={title} detail={analytics === "staff" ? "Monitor teaching activity, syllabus progress, and practice mode completion across faculty." : analytics === "students" ? "Monitor student attendance, assessment trends, and inspect individual student reports." : academic ? "Compare attendance, assessment results, submissions, and syllabus coverage." : analytics ? "Review performance and academic operations across your institution." : "Here’s what’s happening across your academic workspace today."}>
       {!activeStudentReport && !activeStaffReport && <button className={"button button-secondary" + (Object.values(filters).some(Boolean) ? " filter-active" : "")} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Layers size={16} /> Filters</button>}
       {activeStudentReport && <button type="button" className="button button-secondary" onClick={() => setSelectedStudentId("")}><ArrowLeft size={16} /> All student analytics</button>}
       {activeStaffReport && <button type="button" className="button button-secondary" onClick={() => chooseStaff("")}><ArrowLeft size={16} /> All staff analytics</button>}
@@ -217,42 +217,35 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
       </section>
     )}
     {analytics === "students" && (
-      <section className="panel dashboard-panel no-print" style={{ marginBottom: 16 }}>
-        <div className="panel-head" style={{ marginBottom: 10 }}>
-          <div>
-            <h2>View particular student report</h2>
-            <p>Select a student to inspect their full Day, Week, Month, or All-time attendance, missed chapters/topics/subtopics, late submissions, and scores.</p>
-          </div>
+      <section className="sa-picker no-print" aria-label="Student report selection">
+        <label htmlFor="sa-student"><UsersRound size={19} /> Student</label>
+        <div className="sa-search">
+          <Search size={16} />
+          <input
+            type="search"
+            aria-label="Search student"
+            placeholder="Search name or admission no."
+            value={studentSearch}
+            onChange={e => setStudentSearch(e.target.value)}
+          />
         </div>
-        <div className="filter-bar" style={{ marginBottom: 0 }}>
-          <div style={{ position: "relative", flex: "1 1 200px", maxWidth: 280 }}>
-            <Search size={14} style={{ position: "absolute", left: 10, top: 11, color: "#64748b" }} />
-            <input
-              type="text"
-              aria-label="Search student"
-              placeholder="Search student name or admission no.…"
-              value={studentSearch}
-              onChange={e => setStudentSearch(e.target.value)}
-              style={{ width: "100%", paddingLeft: 30 }}
-            />
-          </div>
-          <select
-            aria-label="Select student for report"
-            value={selectedStudentId}
-            onChange={e => setSelectedStudentId(e.target.value)}
-            style={{ flex: "1 1 260px", minWidth: 220 }}
-          >
-            <option value="">All students overview — choose a student ({analyticsStudents.length})</option>
-            {analyticsStudents.map(s => (
-              <option key={s.id} value={s.id}>
-                {String(s.name)} ({String(s.admission_number ?? "—")} · {rowName(data, "batches", s.batch_id)})
-              </option>
-            ))}
-          </select>
-          {selectedStudentId && (
-            <button type="button" className="button button-ghost" onClick={() => setSelectedStudentId("")}>Clear student</button>
-          )}
-        </div>
+        <select
+          id="sa-student"
+          aria-label="Select student for report"
+          value={selectedStudentId}
+          onChange={e => setSelectedStudentId(e.target.value)}
+        >
+          <option value="">All students ({analyticsStudents.length})</option>
+          {analyticsStudents.map(s => (
+            <option key={s.id} value={s.id}>
+              {String(s.name)} ({String(s.admission_number ?? "—")} · {rowName(data, "batches", s.batch_id)})
+            </option>
+          ))}
+        </select>
+        {(selectedStudentId || studentSearch) && (
+          <button type="button" className="button button-ghost" onClick={() => { setStudentSearch(""); setSelectedStudentId(""); }}>Clear student</button>
+        )}
+        {studentSearch && <small role="status">{analyticsStudents.length} matching students</small>}
       </section>
     )}
     {activeStudentReport ? (
@@ -366,6 +359,48 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
             </section>
           </>;
         })()}
+        {analytics === "students" && (() => {
+          const avgScore = average(marks(data, scoped.scores));
+          const supportIds = new Set(needsSupport.map(item => String(item.student.id)));
+          const streakAlertCount = scoped.students.filter(student => !supportIds.has(String(student.id)) && absenceAlerts.has(String(student.id))).length;
+          const totalAlerts = needsSupport.length + streakAlertCount;
+          return (
+            <div className="sa-overview-kpis" aria-label="Student summary metrics">
+              <div className="sa-kpi-card">
+                <div className="sa-kpi-top">
+                  <span>Students in scope</span>
+                  <span className="sa-kpi-icon cobalt"><UsersRound size={17} /></span>
+                </div>
+                <strong>{analyticsStudents.length}</strong>
+                <small>{studentSearch || Object.values(filters).some(Boolean) ? "Matching active filter" : "Active enrolled students"}</small>
+              </div>
+              <div className="sa-kpi-card">
+                <div className="sa-kpi-top">
+                  <span>Attendance rate</span>
+                  <span className="sa-kpi-icon emerald"><ClipboardCheck size={17} /></span>
+                </div>
+                <strong>{pct(totalAttendance)}</strong>
+                <small>Recorded class average</small>
+              </div>
+              <div className="sa-kpi-card">
+                <div className="sa-kpi-top">
+                  <span>Assessment average</span>
+                  <span className="sa-kpi-icon blue"><ChartNoAxesCombined size={17} /></span>
+                </div>
+                <strong>{pct(avgScore)}</strong>
+                <small>{work.handedIn} / {work.expected} assignments submitted</small>
+              </div>
+              <div className="sa-kpi-card">
+                <div className="sa-kpi-top">
+                  <span>Need support</span>
+                  <span className="sa-kpi-icon crimson"><Activity size={17} /></span>
+                </div>
+                <strong>{totalAlerts}</strong>
+                <small>{totalAlerts > 0 ? "Threshold or attendance alerts" : "No threshold alerts"}</small>
+              </div>
+            </div>
+          );
+        })()}
         {analytics === "staff" && role === "admin" && (
           <StaffPracticeCoverage data={data} filters={filters} selectedStaffId="" through={filters.to || today} />
         )}
@@ -377,7 +412,7 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
             <Stat index={3} title="Pending records" value={pastWithoutSession.length} note="Sessions awaiting entry" icon={CalendarClock} tone="crimson" link={base + "/class-sessions"} />
           </div>
         )}
-        {!academic && analytics !== "staff" && <div className="dashboard-grid">
+        {!academic && analytics !== "staff" && analytics !== "students" && <div className="dashboard-grid">
           <section className="panel dashboard-panel panel-accent-cobalt"><div className="panel-head"><div className="panel-title-group"><span className="feature-icon cobalt"><ChartNoAxesCombined size={19} /></span><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div></div>{staffSubjectScope && staffSubjectScope.handledSubjects.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>{staffSubjectScope.handledSubjects.map(sub => <span key={sub.id} style={{ display: "inline-flex", alignItems: "center", padding: "3px 10px", borderRadius: 999, fontSize: ".78rem", fontWeight: 700, background: "var(--cobalt-soft)", color: "var(--cobalt-dark)", border: "1px solid var(--cobalt-line)" }}>{sub.name}</span>)}</div>}{bySubject.length ? <div className="subject-rows">{bySubject.slice(0, 8).map(row => <div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"] ?? 0} label={row.name + " average score"} /><strong className={"score-badge " + subjectTone(row["Average score"])}>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div> : <Empty text={staffSubjectScope && staffSubjectScope.handledSubjects.length > 0 ? "Subject metrics will appear once sessions or assessments are recorded." : ""} />}</section>
           {upcomingEvents}
         </div>}
@@ -386,14 +421,30 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
           {academic ? upcomingEvents : <section className="panel dashboard-panel panel-accent-cobalt"><div className="panel-head"><div className="panel-title-group"><span className="feature-icon blue"><Activity size={19} /></span><div><h2>{firstChart}</h2><p>{analytics === "staff" ? "Completed teaching hours by staff member" : "Weekly trends for the selected academic scope"}</p></div></div>{analytics !== "staff" && <select aria-label="Trend metric" value={metric} onChange={e => setMetric(e.target.value as typeof metric)}><option>Attendance</option><option>Assessment</option><option>Submissions</option></select>}</div>
             {analytics === "staff" ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={235} minWidth={0}><BarChart data={analyticsStaff.map(s => ({ name: String(s.name).split(" ")[0], hours: Math.round(scoped.sessions.filter(c => scoped.assignments.some(a => a.id === c.staff_assignment_id && a.staff_id === s.id)).reduce((sum, c) => sum + Number(c.duration_minutes), 0) / 6) / 10 }))}><CartesianGrid stroke="#edf0f5" vertical={false} /><XAxis dataKey="name" tick={{ fontSize: 12 }} /><YAxis tickFormatter={v => `${v}h`} /><Tooltip formatter={v => [`${v} hrs`, "Teaching hours"]} contentStyle={{ borderRadius: 10, border: "1px solid #dbeafe", boxShadow: "0 10px 24px rgba(15, 35, 95, 0.12)" }} /><Bar dataKey="hours" fill="var(--cobalt)" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></div> : <Trend data={data} filters={filters} today={today} metric={metric} />}
           </section>}
-          <section className="panel dashboard-panel panel-accent-indigo"><div className="panel-head"><div className="panel-title-group"><span className="feature-icon indigo"><CalendarClock size={19} /></span><div><h2>{analytics ? "Academic snapshot" : "Today at a glance"}</h2><p>{analytics ? "Progress in the selected scope" : "Classes and work that need your attention"}</p></div></div></div>
-            <div className="snapshot">{[
-              [academic ? "Scheduled today" : "Scheduled classes", activeSession.length, CalendarDays, "cobalt", "calendar"], [academic ? "Completed today" : "Completed sessions", latest.sessions.length, ClipboardCheck, "emerald", "class-sessions"], ["Pending session records", pastWithoutSession.length, ClipboardList, "crimson", "class-sessions"],
-              ...(role === "admin" ? [["Overdue assignments", work.overdue, BookOpen, "amber", "class-sessions"], ["Assessment average", pct(average(marks(data, scoped.scores))), Activity, "indigo", "#staff-assessments"]] : []),
-            ].map(([text, value, icon, tone, url]) => { const Icon = icon as LucideIcon; return <Link href={base + "/" + url} key={String(text)}><span className={"small-icon " + tone}><Icon size={16} /></span><span>{String(text)}</span><strong className="snapshot-value">{String(value)}</strong><ArrowUpRight size={14} className="snapshot-arrow" /></Link>; })}</div>
-          </section>
+          {analytics === "students" ? (
+            <section className="panel dashboard-panel panel-accent-indigo">
+              <div className="panel-head">
+                <div className="panel-title-group">
+                  <span className="feature-icon indigo"><ChartNoAxesCombined size={19} /></span>
+                  <div>
+                    <h2>Performance by cohort</h2>
+                    <p>Average finalized assessment results</p>
+                  </div>
+                </div>
+                {role === "admin" && <select aria-label="Performance grouping" value={cohort} onChange={e => setCohort(e.target.value as typeof cohort)}><option value="class">Class</option><option value="batch">Batch</option></select>}
+              </div>
+              {cohortMetrics.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={221} minWidth={0}><BarChart data={cohortMetrics}><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={value => value + "%"} /><Tooltip formatter={value => [String(value) + "%", "Average score"]} /><Bar dataKey="average" fill="var(--cobalt-bright)" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div> : <Empty title="No assessment results" />}
+            </section>
+          ) : (
+            <section className="panel dashboard-panel panel-accent-indigo"><div className="panel-head"><div className="panel-title-group"><span className="feature-icon indigo"><CalendarClock size={19} /></span><div><h2>{analytics ? "Academic snapshot" : "Today at a glance"}</h2><p>{analytics ? "Progress in the selected scope" : "Classes and work that need your attention"}</p></div></div></div>
+              <div className="snapshot">{[
+                [academic ? "Scheduled today" : "Scheduled classes", activeSession.length, CalendarDays, "cobalt", "calendar"], [academic ? "Completed today" : "Completed sessions", latest.sessions.length, ClipboardCheck, "emerald", "class-sessions"], ["Pending session records", pastWithoutSession.length, ClipboardList, "crimson", "class-sessions"],
+                ...(role === "admin" ? [["Overdue assignments", work.overdue, BookOpen, "amber", "class-sessions"], ["Assessment average", pct(average(marks(data, scoped.scores))), Activity, "indigo", "#staff-assessments"]] : []),
+              ].map(([text, value, icon, tone, url]) => { const Icon = icon as LucideIcon; return <Link href={base + "/" + url} key={String(text)}><span className={"small-icon " + tone}><Icon size={16} /></span><span>{String(text)}</span><strong className="snapshot-value">{String(value)}</strong><ArrowUpRight size={14} className="snapshot-arrow" /></Link>; })}</div>
+            </section>
+          )}
         </div>
-        {(role !== "admin" || (Boolean(analytics) && analytics !== "staff")) && (
+        {(role !== "admin" || (Boolean(analytics) && analytics !== "staff" && analytics !== "students")) && (
           <>
             {!academic && <div className="dashboard-grid">
               <section className="panel dashboard-panel"><div className="panel-head"><div><h2>Subject performance</h2><p>Average finalized score and weighted syllabus progress</p></div></div>{bySubject.length ? <div className="subject-rows">{bySubject.slice(0, 8).map(row => <div key={row.name}><span>{row.name}</span><AnimatedProgressBar percentage={row["Average score"] ?? 0} label={row.name + " average score"} /><strong>{pct(row["Average score"])}</strong><small>{pct(row.Syllabus)} syllabus</small></div>)}</div> : <Empty />}</section>
@@ -456,7 +507,7 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
             ) : <Empty title="No matching students" />}
           </section>
         )}
-        {role === "admin" && (
+        {role === "admin" && analytics !== "students" && (
           <section id="staff-assessments" className="panel dashboard-panel panel-accent-emerald" style={{ marginTop: 16 }}>
             <div className="panel-head" style={{ alignItems: "center" }}>
               <div className="panel-title-group">

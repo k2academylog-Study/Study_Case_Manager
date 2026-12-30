@@ -788,6 +788,7 @@ export function Workspace({
           second === "students"
             ? (studentId: string) => (
               <ReportPage
+                key={studentId}
                 data={data}
                 base={base}
                 demo={demo}
@@ -804,6 +805,7 @@ export function Workspace({
           second === "staff"
             ? (targetStaffId: string) => (
               <ReportPage
+                key={targetStaffId}
                 data={data}
                 base={base}
                 demo={demo}

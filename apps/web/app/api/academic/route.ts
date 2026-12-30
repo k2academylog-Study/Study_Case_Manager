@@ -335,7 +335,7 @@ async function cascadeDeleteStaffAssignments(service: ReturnType<typeof serviceD
 }
 export async function POST(request: Request) {
   if (!isScmRequestOrigin(request)) return fail("Invalid request origin.", 403);
-  if (Number(request.headers.get("content-length") ?? 0) > 2_000_000) return fail("The request is too large.", 413);
+  if (Number(request.headers.get("content-length") ?? 0) > 20_000_000) return fail("The request is too large.", 413);
   const portal = resolvePortalFromRequestParts({ queryPortal: new URL(request.url).searchParams.get("portal") });
   const user = await actor(portal);
   if (!user) return fail("Sign in to continue.", 401);
@@ -345,7 +345,7 @@ export async function POST(request: Request) {
   }
   if (!await apiAllowed(user.client, "academic")) return fail("Too many academic requests. Try again shortly.", 429);
   const json = await request.text();
-  if (json.length > 2_000_000) return fail("The request is too large.", 413);
+  if (json.length > 20_000_000) return fail("The request is too large.", 413);
   let body: unknown;
   try { body = JSON.parse(json); } catch { return fail("Invalid JSON request."); }
   const parsed = parseCommand(body);
