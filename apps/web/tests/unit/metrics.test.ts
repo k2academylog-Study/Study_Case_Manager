@@ -189,6 +189,28 @@ describe("workspace integrity",()=>{
     ]);
     expect(result.staffSyllabusCompare?.[0]).toMatchObject({target:80,actual:50,gap:-30});
   });
+  it("includes unbatched and class-enrolled students in scope across filters",()=>{
+    const data=demoData("2026-11-30");
+    const firstClass=data.classes[0];
+    const unbatchedStudent={
+      id:"00000000-0000-4000-8000-000000009901",
+      name:"Unbatched Student",
+      admission_number:"SCM-9901",
+      class_id:firstClass.id,
+      batch_id:null,
+      academic_status:"enrolled",
+      active:true,
+    };
+    const next={...data,students:[...data.students,unbatchedStudent]};
+    const allScoped=scope(next,{});
+    expect(allScoped.students.some(s=>s.id===unbatchedStudent.id)).toBe(true);
+    const classScoped=scope(next,{classId:firstClass.id});
+    expect(classScoped.students.some(s=>s.id===unbatchedStudent.id)).toBe(true);
+    const otherClass=data.classes.find(c=>c.id!==firstClass.id);
+    if(otherClass){
+      expect(scope(next,{classId:otherClass.id}).students.some(s=>s.id===unbatchedStudent.id)).toBe(false);
+    }
+  });
   it("scopes students strictly to selected class, batch, and subject filters",()=>{
     const data=demoData("2026-11-30");
     const classIds=[...new Set(data.batches.map(b=>String(b.class_id)))];

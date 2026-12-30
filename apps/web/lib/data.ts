@@ -238,7 +238,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
     const builders = psychologyTables.map(table => {
       const columns =
         table === "students"
-          ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
+          ? "id,name,batch_id,class_id,admission_number,stream,academic_status,active,created_at"
             + (route === "psychology/student-details" ? ",school_name" : "")
           : "*";
       let q = user.client.from(table).select(columns);
@@ -334,7 +334,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   const buildTableQuery = (table: string, start: number, requested: number) => {
     const columns =
       table === "students"
-        ? "id,name,batch_id,admission_number,stream,academic_status,active,created_at"
+        ? "id,name,batch_id,class_id,admission_number,stream,academic_status,active,created_at"
         : table === "profiles"
         ? "id,institution_id,staff_id,display_name,active,created_at"
         : "*";

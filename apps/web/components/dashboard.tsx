@@ -100,6 +100,8 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
   const [activeStaffFilter, setActiveStaffFilter] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId ?? "");
   const [studentSearch, setStudentSearch] = useState("");
+  const [studentPage, setStudentPage] = useState(0);
+  const [showAllStudents, setShowAllStudents] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState(initialStaffId ?? "");
   const [staffSearch, setStaffSearch] = useState("");
   const today = dateKey(new Date(), String(list(data, "institution_settings")[0]?.timezone ?? "Asia/Kolkata"));
@@ -236,11 +238,18 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
           onChange={e => setSelectedStudentId(e.target.value)}
         >
           <option value="">All students ({analyticsStudents.length})</option>
-          {analyticsStudents.map(s => (
-            <option key={s.id} value={s.id}>
-              {String(s.name)} ({String(s.admission_number ?? "—")} · {rowName(data, "batches", s.batch_id)})
-            </option>
-          ))}
+          {analyticsStudents.map(s => {
+            const rosterLabel = s.batch_id
+              ? rowName(data, "batches", s.batch_id)
+              : s.class_id
+                ? rowName(data, "classes", s.class_id)
+                : "—";
+            return (
+              <option key={s.id} value={s.id}>
+                {String(s.name)} ({String(s.admission_number ?? "—")} · {rosterLabel})
+              </option>
+            );
+          })}
         </select>
         {(selectedStudentId || studentSearch) && (
           <button type="button" className="button button-ghost" onClick={() => { setStudentSearch(""); setSelectedStudentId(""); }}>Clear student</button>
@@ -481,32 +490,93 @@ export function Dashboard({ data, role, base, name, demo, staffId, analytics, in
             return <tr key={student.id} className={alertMeta ? "absence-alert-row" : undefined}><td><Link href={base + "/students/" + student.id} className="person-cell"><Initials name={String(student.name)} /><span className={alertMeta ? "absence-alert-name" : undefined} title={alertMeta?.title}>{String(student.name)}</span></Link></td><td>{pct(rate)}</td><td>{pct(score)}</td><td>{issues.join(" and ")}</td>{analytics === "students" && renderStudentReport && <td><button type="button" className="text-link" onClick={() => setSelectedStudentId(student.id)}>View report</button></td>}</tr>;
           })}</tbody></table></div> : <Empty title="No threshold alerts" />;
         })()}</section>}
-        {analytics === "students" && renderStudentReport && (
-          <section className="panel dashboard-panel" style={{ marginTop: 16 }}>
-            <div className="panel-head"><div><h2>Student reports directory</h2><p>Click any student below to view their Day, Week, Month, or All-time complete report.</p></div></div>
-            {analyticsStudents.length ? (
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr><th>Student</th><th>Admission no.</th><th>Class &amp; batch</th><th>Status</th><th>Report</th></tr>
-                  </thead>
-                  <tbody>
-                    {analyticsStudents.slice(0, 25).map(student => (
-                      <tr key={student.id}>
-                        <td><span className="person-cell"><Initials name={String(student.name)} />{String(student.name)}</span></td>
-                        <td>{String(student.admission_number ?? "—")}</td>
-                        <td>{rowName(data, "batches", student.batch_id)}</td>
-                        <td><Status value={student.academic_status} /></td>
-                        <td><button type="button" className="text-link" onClick={() => setSelectedStudentId(student.id)}>View report</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {analyticsStudents.length > 25 && <p style={{ marginTop: 8, fontSize: ".82rem", color: "#64748b" }}>Showing 25 of {analyticsStudents.length} students. Use the search box or selector above to pick any student.</p>}
+        {analytics === "students" && renderStudentReport && (() => {
+          const perPage = 25;
+          const totalStudents = analyticsStudents.length;
+          const pageCount = Math.max(1, Math.ceil(totalStudents / perPage));
+          const safePage = Math.min(studentPage, pageCount - 1);
+          const visibleStudents = showAllStudents
+            ? analyticsStudents
+            : analyticsStudents.slice(safePage * perPage, safePage * perPage + perPage);
+          const startIdx = totalStudents === 0 ? 0 : showAllStudents ? 1 : safePage * perPage + 1;
+          const endIdx = showAllStudents ? totalStudents : Math.min(totalStudents, safePage * perPage + perPage);
+          return (
+            <section className="panel dashboard-panel sa-directory" style={{ marginTop: 16 }}>
+              <div className="panel-head">
+                <div className="panel-title-group">
+                  <span className="feature-icon cobalt"><UsersRound size={19} /></span>
+                  <div>
+                    <h2>Student reports directory</h2>
+                    <p>Click any student below to view their Day, Week, Month, or All-time complete report.</p>
+                  </div>
+                </div>
+                <span className="sa-count-pill">{totalStudents} {totalStudents === 1 ? "student" : "students"}</span>
               </div>
-            ) : <Empty title="No matching students" />}
-          </section>
-        )}
+              {totalStudents ? (
+                <>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr><th>Student</th><th>Admission no.</th><th>Class &amp; batch</th><th>Attendance</th><th>Assessment</th><th>Status</th><th>Report</th></tr>
+                      </thead>
+                      <tbody>
+                        {visibleStudents.map(student => {
+                          const rosterLabel = student.batch_id
+                            ? rowName(data, "batches", student.batch_id)
+                            : student.class_id
+                              ? rowName(data, "classes", student.class_id)
+                              : "—";
+                          const stuRecords = scoped.records.filter(r => String(r.student_id) === String(student.id));
+                          const stuScores = scoped.scores.filter(r => String(r.student_id) === String(student.id));
+                          const stuRate = attendance(stuRecords, settings).rate;
+                          const stuScore = average(marks(data, stuScores));
+                          const alert = absenceAlerts.get(String(student.id));
+                          const alertMeta = alert ? formatAbsenceAlert(alert, filters.subjectId) : null;
+                          return (
+                            <tr key={student.id} className={alertMeta ? "absence-alert-row" : undefined}>
+                              <td><span className="person-cell"><Initials name={String(student.name)} /><span className={alertMeta ? "absence-alert-name" : undefined} title={alertMeta?.title}>{String(student.name)}</span></span></td>
+                              <td data-label="Admission no.">{String(student.admission_number ?? "—")}</td>
+                              <td data-label="Class & batch">{rosterLabel}</td>
+                              <td data-label="Attendance">{pct(stuRate)}</td>
+                              <td data-label="Assessment">{pct(stuScore)}</td>
+                              <td data-label="Status"><Status value={student.academic_status} /></td>
+                              <td><button type="button" className="text-link" onClick={() => setSelectedStudentId(student.id)}>View report <ArrowUpRight size={14} /></button></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {totalStudents > perPage && (
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
+                      <small style={{ color: "#64748b", fontSize: ".82rem" }}>
+                        Showing {startIdx}–{endIdx} of {totalStudents} students
+                      </small>
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        {!showAllStudents && (
+                          <>
+                            <button type="button" className="button button-secondary" disabled={safePage === 0} onClick={() => setStudentPage(p => Math.max(0, p - 1))} style={{ minHeight: 34, padding: "4px 12px", fontSize: ".82rem" }}>
+                              Previous
+                            </button>
+                            <span style={{ fontSize: ".82rem", color: "#475569", fontWeight: 600 }}>
+                              Page {safePage + 1} of {pageCount}
+                            </span>
+                            <button type="button" className="button button-secondary" disabled={safePage >= pageCount - 1} onClick={() => setStudentPage(p => Math.min(pageCount - 1, p + 1))} style={{ minHeight: 34, padding: "4px 12px", fontSize: ".82rem" }}>
+                              Next
+                            </button>
+                          </>
+                        )}
+                        <button type="button" className="button button-ghost" onClick={() => setShowAllStudents(prev => !prev)} style={{ minHeight: 34, padding: "4px 12px", fontSize: ".82rem" }}>
+                          {showAllStudents ? `Show ${perPage} per page` : `Show all ${totalStudents}`}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : <Empty title="No matching students" />}
+            </section>
+          );
+        })()}
         {role === "admin" && analytics !== "students" && (
           <section id="staff-assessments" className="panel dashboard-panel panel-accent-emerald" style={{ marginTop: 16 }}>
             <div className="panel-head" style={{ alignItems: "center" }}>

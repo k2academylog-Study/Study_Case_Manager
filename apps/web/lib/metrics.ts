@@ -102,7 +102,30 @@ export function scope(data:Data, filters:Filters) {
   const ids = new Set(assignments.map(r=>r.id));
   const hasTeachingFilter = Boolean(filters.subjectId || filters.staffId);
   const assignedBatchIds = new Set(assignments.map(r=>r.batch_id));
-  const students = list(data,"students").filter(r=>batchIds.has(String(r.batch_id)) && (!hasTeachingFilter || assignedBatchIds.has(r.batch_id)));
+  const activeEnrollments = list(data,"student_enrollments").filter(e=>
+    (!e.starts_on || !filters.to || String(e.starts_on)<=filters.to)
+    && (!e.ends_on || !filters.from || String(e.ends_on)>=filters.from)
+  );
+  const enrolledInScope = new Set(activeEnrollments.filter(e=>batchIds.has(String(e.batch_id))).map(e=>String(e.student_id)));
+  const enrolledInAssigned = new Set(activeEnrollments.filter(e=>assignedBatchIds.has(String(e.batch_id))).map(e=>String(e.student_id)));
+  const assignedRosterClassIds = new Set(
+    batches.filter(b=>b.is_class_roster && assignedBatchIds.has(String(b.id))).map(b=>String(b.class_id))
+  );
+  const students = list(data,"students").filter(r=>{
+    const sid = String(r.id);
+    const batchId = r.batch_id ? String(r.batch_id) : "";
+    const classId = r.class_id ? String(r.class_id) : "";
+    const matchesScope = filters.batchId
+      ? batchId===filters.batchId || enrolledInScope.has(sid)
+      : (batchId && batchIds.has(batchId))
+        || enrolledInScope.has(sid)
+        || (!filters.classId ? !batchId : classId===filters.classId);
+    if(!matchesScope) return false;
+    if(!hasTeachingFilter) return true;
+    return (batchId && assignedBatchIds.has(batchId))
+      || enrolledInAssigned.has(sid)
+      || (!batchId && Boolean(classId) && assignedRosterClassIds.has(classId));
+  });
   const scheduled = list(data,"timetable_entries").filter(r=>{
     if(!inRange(r.starts_at,filters.from,filters.to))return false;
     if(r.staff_assignment_id)return ids.has(String(r.staff_assignment_id));
