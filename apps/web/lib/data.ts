@@ -475,7 +475,7 @@ export async function loadData(route: string, options: DataOptions = {}): Promis
   const visibleStudents = list(data, "students");
   const needsSchool = ["upload-marks", "marks", "assessments", "assignments", "class-sessions", "attendance", "student-performance", "reports", "reporting", "dashboard"].includes(root);
   const needsClass =
-    ["analytics", "reports", "reporting", "dashboard", "students", "student-performance"].includes(root) &&
+    ["analytics", "reports", "reporting", "dashboard", "students", "student-performance", "ai"].includes(root) &&
     visibleStudents.some(s => !s.batch_id);
   if (visibleStudents.length > 0 && (needsSchool || needsClass)) {
     const studentIds = visibleStudents.map(s => String(s.id));

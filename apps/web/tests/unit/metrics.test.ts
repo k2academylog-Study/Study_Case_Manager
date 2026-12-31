@@ -210,6 +210,19 @@ describe("workspace integrity",()=>{
     if(otherClass){
       expect(scope(next,{classId:otherClass.id}).students.some(s=>s.id===unbatchedStudent.id)).toBe(false);
     }
+    const oldBatch=data.batches.find(b=>b.class_id===firstClass.id)!;
+    const newBatch=data.batches.find(b=>b.class_id!==firstClass.id)!;
+    const movedStudent=data.students[0];
+    const movedData={
+      ...data,
+      students:data.students.map(s=>s.id===movedStudent.id?{...s,batch_id:newBatch.id,class_id:newBatch.class_id}:s),
+      student_enrollments:[
+        {id:"enr-old",student_id:movedStudent.id,batch_id:oldBatch.id,starts_on:"2026-04-01",ends_on:"2026-09-30"},
+        {id:"enr-new",student_id:movedStudent.id,batch_id:newBatch.id,starts_on:"2026-10-01",ends_on:null},
+      ],
+    };
+    expect(scope(movedData,{classId:firstClass.id}).students.some(s=>s.id===movedStudent.id)).toBe(false);
+    expect(scope(movedData,{classId:String(newBatch.class_id)}).students.some(s=>s.id===movedStudent.id)).toBe(true);
   });
   it("scopes students strictly to selected class, batch, and subject filters",()=>{
     const data=demoData("2026-11-30");

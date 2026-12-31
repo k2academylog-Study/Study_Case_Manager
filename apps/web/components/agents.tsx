@@ -63,7 +63,10 @@ export function PerformanceAgent({data,base,enabled,demo,accountId}:{data:Data;b
   const [error,setError]=useState("");
   const analysisRef=useRef<HTMLDivElement>(null);
   const scopedStudents=useMemo(
-    ()=>scope(data,{classId:filters.classId,batchId:filters.batchId,subjectId:filters.subjectId}).students.filter(r=>r.active!==false),
+    ()=>scope(data,{classId:filters.classId,batchId:filters.batchId,subjectId:filters.subjectId}).students
+      .filter(r=>r.active!==false)
+      .slice()
+      .sort((a,b)=>String(a.name).localeCompare(String(b.name))),
     [data,filters.classId,filters.batchId,filters.subjectId]
   );
   useEffect(()=>{
@@ -117,7 +120,7 @@ export function PerformanceAgent({data,base,enabled,demo,accountId}:{data:Data;b
   {runStatus!=="idle"&&<div style={{marginBottom:12}}><span className={"ai-status-pill "+(runStatus==="completed"?"good":runStatus==="failed"?"bad":"")} role="status"><span className="ai-status-dot" aria-hidden="true"/>{runStatusLabel[runStatus]}</span></div>}
   <div className="module-hero"><span className="feature-icon cobalt"><Activity size={21}/></span><div><h2>Evidence-based academic review</h2><p>Use attendance, assessment trends, and assignment data alongside teacher observations.</p></div></div>
   <FilterBar data={data} filters={filters} setFilters={setFilters} showStaff={false}/>
-  <div className="padded-panel panel"><label className="stack-field">Student scope<select value={student} onChange={e=>setStudent(e.target.value)}><option value="">All eligible students</option>{scopedStudents.map(row=><option key={row.id} value={row.id}>{String(row.name)}</option>)}</select></label></div>
+  <div className="padded-panel panel"><label className="stack-field">Student scope<select value={student} onChange={e=>setStudent(e.target.value)}><option value="">{scopedStudents.length ? `All eligible students (${scopedStudents.length})` : "No students in selected scope"}</option>{scopedStudents.map(row=><option key={row.id} value={row.id}>{String(row.name)}{row.admission_number ? ` · ${String(row.admission_number)}` : ""}</option>)}</select></label></div>
   {error&&<Notice type="error">{error}</Notice>}
   <div ref={analysisRef}/>
   {busy&&!analysis?<SkeletonLoader variant="ai" label="Processing student performance analysis"/>:analysis?<><div className="report-kpis"><div><span>Students analyzed</span><strong><AnimatedCounter value={analysis.analyzed}/></strong></div><div><span>Average attendance</span><strong><AnimatedCounter value={analysis.average_attendance} suffix="%"/></strong></div><div><span>Average assessment</span><strong><AnimatedCounter value={analysis.average_assessment} suffix="%"/></strong></div><div><span>Review findings</span><strong><AnimatedCounter value={analysis.findings.length}/></strong></div></div>{analysis.missing.length>0&&<Notice>Missing data · {analysis.missing.join(", ")}</Notice>}

@@ -104,7 +104,7 @@ export function scope(data:Data, filters:Filters) {
   const assignedBatchIds = new Set(assignments.map(r=>r.batch_id));
   const activeEnrollments = list(data,"student_enrollments").filter(e=>
     (!e.starts_on || !filters.to || String(e.starts_on)<=filters.to)
-    && (!e.ends_on || !filters.from || String(e.ends_on)>=filters.from)
+    && (!e.ends_on || Boolean(filters.from && String(e.ends_on)>=filters.from))
   );
   const enrolledInScope = new Set(activeEnrollments.filter(e=>batchIds.has(String(e.batch_id))).map(e=>String(e.student_id)));
   const enrolledInAssigned = new Set(activeEnrollments.filter(e=>assignedBatchIds.has(String(e.batch_id))).map(e=>String(e.student_id)));
